@@ -4,7 +4,9 @@
  */
 const express = require('express');
 const db = require('../db/connection');
-const { buildBusinessContext, searchKnowledge, buildSystemPrompt, isAIEnabled, generate, unavailableNotice, loadHistory } = require('../services/ai');
+const { isAIEnabled, loadHistory } = require('../services/ai');
+const { answerCustomer } = require('../services/assistant');
+const telegram = require('../services/telegram');
 const { authenticate, resolveBusiness } = require('../middleware/auth');
 const config = require('../config');
 const { isUuid } = require('../lib/tenant');
@@ -19,8 +21,9 @@ const router = express.Router();
 router.get('/status', authenticate, resolveBusiness, async (req, res) => {
   try {
     const business = await db('businesses').where({ id: req.businessId }).first();
-    const baseUrl = `${req.protocol}://${req.get('host')}`;
-    // "Connected" means a verified message has actually arrived on the channel.
+    const baseUrl = config.publicUrl || `${req.protocol}://${req.get('host')}`;
+    const bot = await telegram.getConnection(business.id);
+    // For WhatsApp, "connected" means that a verified message has arrived.
     const whatsappLinked = !!(await db('channel_connections').where({ business_id: business.id, channel: 'whatsapp' }).first('id'));
     const seen = await db('webhook_events').where({ business_id: business.id }).distinct('channel').pluck('channel');
 
@@ -35,7 +38,10 @@ router.get('/status', authenticate, resolveBusiness, async (req, res) => {
         },
         telegram: {
           enabled: webhookAuth.telegramWebhooksEnabled(),
-          connected: seen.includes('telegram'),
+          can_connect: telegram.canConnect(),
+          connected: !!bot?.token,
+          bot_username: bot?.username || null,
+          needs_reconnect: !!bot && !bot.token, // the server's secret has changed
           webhook_url: `${baseUrl}/api/integrations/telegram/webhook?business_id=${business.id}`,
         },
         whatsapp: {
@@ -62,6 +68,37 @@ router.get('/telegram/webhook-secret', authenticate, resolveBusiness, (req, res)
   }
   res.set('Cache-Control', 'no-store');
   return res.json({ success: true, data: { secret_token: webhookAuth.telegramSecretFor(req.businessId) } });
+});
+
+// ── POST/DELETE /api/integrations/telegram/connection ─
+// The owner's own bot: messages arrive here and replies can be sent from it.
+function ownerOnly(req, res, next) {
+  if (req.memberRole === 'owner') return next();
+  return res.status(403).json({ success: false, error: 'Only the business owner can change this' });
+}
+
+function sendConnectionError(res, err) {
+  if (err instanceof telegram.UserError) return res.status(err.status).json({ success: false, error: err.message });
+  console.error('Telegram connection error:', err.message);
+  return res.status(500).json({ success: false, error: 'Something went wrong' });
+}
+
+router.post('/telegram/connection', authenticate, resolveBusiness, ownerOnly, async (req, res) => {
+  try {
+    const { username } = await telegram.connect(req.businessId, req.body.token);
+    return res.status(201).json({ success: true, data: { bot_username: username } });
+  } catch (err) {
+    return sendConnectionError(res, err);
+  }
+});
+
+router.delete('/telegram/connection', authenticate, resolveBusiness, ownerOnly, async (req, res) => {
+  try {
+    await telegram.disconnect(req.businessId);
+    return res.json({ success: true });
+  } catch (err) {
+    return sendConnectionError(res, err);
+  }
 });
 
 // ── POST /api/integrations/simulate ───────────────
@@ -135,27 +172,13 @@ router.post('/simulate', authenticate, resolveBusiness, async (req, res) => {
       content: message.trim(),
     });
 
-    // 4. Build context & generate grounded reply
-    const businessContext = await buildBusinessContext(business.id);
-    const knowledgeSnippets = await searchKnowledge(business.id, message);
-    let augmented = businessContext;
-    if (knowledgeSnippets.length > 0) {
-      augmented += '\n\nRelevant Knowledge:\n' + knowledgeSnippets.join('\n---\n');
+    // 4. Answer as a real channel would
+    const answer = await answerCustomer({
+      business, conversationId: conv.id, text: message.trim(), type: `${channel}_simulation`, userId: req.userId,
+    });
+    if (answer.content !== null) {
+      await db('messages').insert({ conversation_id: conv.id, role: answer.role, content: answer.content });
     }
-
-    const systemPrompt = buildSystemPrompt(augmented, true);
-    const llmResult = await generate({
-      businessId: business.id, userId: req.userId, type: `${channel}_simulation`,
-      messages: [{ role: 'user', content: message.trim() }], systemPrompt,
-    });
-
-    const answered = llmResult.status === 'ok';
-    const reply = answered ? llmResult.content : unavailableNotice(business, message);
-    await db('messages').insert({
-      conversation_id: conv.id,
-      role: answered ? 'assistant' : 'system',
-      content: reply,
-    });
 
     await db('analytics_events').insert({
       business_id: business.id,
@@ -166,8 +189,8 @@ router.post('/simulate', authenticate, resolveBusiness, async (req, res) => {
     return res.json({
       success: true,
       data: {
-        reply,
-        ai_status: llmResult.status,
+        reply: answer.content,
+        ai_status: answer.status,
         lead,
         conversation_id: conv.id,
         channel,
@@ -179,13 +202,6 @@ router.post('/simulate', authenticate, resolveBusiness, async (req, res) => {
   }
 });
 
-/** Telegram refuses longer messages, and the customer would get nothing. */
-const TELEGRAM_MAX_LENGTH = 4096;
-
-function fitTelegram(text) {
-  if (text.length <= TELEGRAM_MAX_LENGTH) return text;
-  return `${text.slice(0, TELEGRAM_MAX_LENGTH - 1).replace(/[\uD800-\uDBFF]$/, '')}…`;
-}
 
 /** What the customer wrote. Text sent with a photo or file is its caption. */
 function telegramText(message) {
@@ -200,8 +216,11 @@ router.post('/telegram/webhook', async (req, res) => {
   if (!webhookAuth.telegramWebhooksEnabled()) return res.sendStatus(503);
 
   // Authenticate before reading anything else from the request.
-  const businessId = req.query.business_id;
-  if (!isUuid(businessId) || !webhookAuth.verifyTelegram(req, businessId.toLowerCase())) {
+  // A bot connected under Integrations also sends its bot_id; one registered
+  // by hand does not.
+  const { business_id: businessId, bot_id: botId } = req.query;
+  if (!isUuid(businessId) || (botId !== undefined && !/^\d{1,20}$/.test(botId))
+    || !webhookAuth.verifyTelegram(req, businessId.toLowerCase(), botId)) {
     return res.sendStatus(401);
   }
 
@@ -217,6 +236,9 @@ router.post('/telegram/webhook', async (req, res) => {
   let claim = null;
   let exchange = null;
   try {
+    // A bot that was disconnected or replaced must not go on answering.
+    if (botId && !(await telegram.isConnectedBot(businessId, botId))) return res.sendStatus(401);
+
     const { chat, from } = update.message;
     const business = await db('businesses').where({ id: businessId }).first();
     if (!business) return res.sendStatus(401);
@@ -265,24 +287,13 @@ router.post('/telegram/webhook', async (req, res) => {
     await db('messages').insert({ ...exchange, role: 'user', content: text });
     await db('conversations').where({ id: conversationId, business_id: business.id }).update({ updated_at: new Date() });
 
-    // Build context & reply
-    const businessContext = await buildBusinessContext(business.id);
-    const knowledgeSnippets = await searchKnowledge(business.id, text);
-    let augmented = businessContext;
-    if (knowledgeSnippets.length > 0) {
-      augmented += '\n\nRelevant Knowledge:\n' + knowledgeSnippets.join('\n---\n');
-    }
-
-    const systemPrompt = buildSystemPrompt(augmented, true);
-    const result = await generate({
-      businessId: business.id, visitor: telegramVisitor(senderId, business.id), type: 'telegram_webhook',
-      messages: [...history, { role: 'user', content: text }], systemPrompt,
+    const answer = await answerCustomer({
+      business, conversationId, history, text,
+      type: 'telegram_webhook', visitor: telegramVisitor(senderId, business.id),
     });
-
-    // Store exactly what is sent. A notice is "system", never an AI answer.
-    const answered = result.status === 'ok';
-    const reply = fitTelegram(answered ? result.content : unavailableNotice(business, text));
-    await db('messages').insert({ ...exchange, role: answered ? 'assistant' : 'system', content: reply });
+    // Store exactly what is sent.
+    const reply = answer.content === null ? null : telegram.fit(answer.content);
+    if (reply !== null) await db('messages').insert({ ...exchange, role: answer.role, content: reply });
 
     await db('analytics_events').insert({
       business_id: business.id,
@@ -291,11 +302,8 @@ router.post('/telegram/webhook', async (req, res) => {
     });
     await webhookAuth.completeEvent(event);
 
-    return res.json({
-      method: 'sendMessage',
-      chat_id: chat.id,
-      text: reply,
-    });
+    if (reply === null) return res.sendStatus(200); // the owner is answering this customer
+    return res.json({ method: 'sendMessage', chat_id: chat.id, text: reply });
   } catch (err) {
     console.error('Telegram webhook error:', err);
     // Telegram will send this message again; do not keep it twice.

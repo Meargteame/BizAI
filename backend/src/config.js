@@ -65,6 +65,18 @@ function resolveProxyHops() {
   return 0;
 }
 
+/** Where the internet reaches this server. Telegram only delivers to https. */
+function resolvePublicUrl() {
+  const raw = (process.env.PUBLIC_URL || '').trim();
+  if (!raw) return '';
+  try {
+    const url = new URL(raw);
+    if (url.protocol === 'https:') return url.origin;
+  } catch { /* reported below */ }
+  console.warn('PUBLIC_URL must be an https address, such as https://bizai.example.com. Ignoring it.');
+  return '';
+}
+
 const config = {
   port: parseInt(process.env.PORT || '3000', 10),
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -89,6 +101,7 @@ const config = {
   whatsappVerifyToken: process.env.WHATSAPP_VERIFY_TOKEN || '',
 
   trustProxyHops: resolveProxyHops(),
+  publicUrl: resolvePublicUrl(),
 
   // CORS
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',

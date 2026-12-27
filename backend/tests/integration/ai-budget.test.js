@@ -88,6 +88,9 @@ test('Broken limit settings fall back to a limit, never to unlimited', async () 
   const cases = [
     ['AI_DAILY_BUDGET_USD', 'aiDailyBudgetUsd', { '': 1, abc: 1, '-5': 1, Infinity: 1, 0: 0, 2.5: 2.5 }],
     ['AI_VISITOR_BUDGET_PERCENT', 'aiVisitorBudgetPercent', { '': 20, abc: 20, '-5': 20, 0: 20, 101: 20, 100: 100, 35: 35 }],
+    ['PUBLIC_URL', 'publicUrl', {
+      '': '', 'http://a.example': '', nonsense: '', 'https://a.example': 'https://a.example', 'https://a.example/x/': 'https://a.example',
+    }],
     ['TRUST_PROXY_HOPS', 'trustProxyHops', { '': 0, true: 0, '-1': 0, 1.5: 0, 99: 0, 0: 0, 2: 2 }],
   ];
   const script = `

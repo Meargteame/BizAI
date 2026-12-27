@@ -44,6 +44,7 @@ async function startTestApp({ seed = false, env = {} } = {}) {
     AI_DAILY_BUDGET_USD: '',
     AI_VISITOR_BUDGET_PERCENT: '',
     TRUST_PROXY_HOPS: '',
+    PUBLIC_URL: '',
     CHANNEL_WEBHOOK_SECRET: crypto.randomBytes(32).toString('hex'),
     WHATSAPP_APP_SECRET: 'test-app-secret',
     WHATSAPP_VERIFY_TOKEN: 'test-verify-token',
@@ -82,8 +83,16 @@ async function startTestApp({ seed = false, env = {} } = {}) {
     // Intercept AI calls; everything else uses the network normally.
     const realFetch = globalThis.fetch;
     const ai = { calls: [], handler: null };
+    const telegram = { calls: [], handler: () => ({ ok: true, result: true }) };
     globalThis.fetch = async (input, init) => {
       const target = String(input?.url || input);
+      const bot = target.match(/^https:\/\/api\.telegram\.org\/bot([^/]+)\/(\w+)$/);
+      if (bot) {
+        const call = { token: bot[1], method: bot[2], params: JSON.parse(init.body) };
+        telegram.calls.push(call);
+        const body = await telegram.handler(call);
+        return new Response(JSON.stringify(body), { status: body.error_code || 200 });
+      }
       if (!target.includes(AI_HOST)) return realFetch(input, init);
       const call = { url: target, headers: init.headers, body: JSON.parse(init.body), signal: init.signal };
       ai.calls.push(call);
@@ -115,7 +124,7 @@ async function startTestApp({ seed = false, env = {} } = {}) {
     };
 
     return {
-      url, db, ai, request, createOwner,
+      url, db, ai, telegram, request, createOwner,
       migrateAgain: () => runScript('migrate.js', process.env),
       close: async () => {
         globalThis.fetch = realFetch;

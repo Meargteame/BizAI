@@ -92,7 +92,7 @@ test('Channel webhooks reject forged, unauthorized and replayed messages', async
     assert.strictEqual((await request('GET', '/api/integrations/telegram/webhook-secret')).status, 401);
     const status = await request('GET', '/api/integrations/status', { token: first.token });
     assert.ok(!status.text.includes(secret));
-    assert.strictEqual(status.body.data.telegram.connected, true);
+    assert.strictEqual(status.body.data.telegram.connected, false, 'no bot is connected under Integrations');
     assert.strictEqual(status.body.data.whatsapp.connected, false);
   });
 

@@ -9,7 +9,7 @@
 
 **BizAI** empowers business owners to give their business information—products, services, prices in Ethiopian Birr (ETB), policies, opening hours, and FAQs—to an AI business assistant. The assistant answers customer inquiries on a **public web page**, captures leads, drafts follow-up messages in **Amharic and English**, and takes appointment requests.
 
-**Channel status:** Telegram can receive and answer messages, and the chats appear under Conversations, but the webhook must be registered by hand. WhatsApp messages are recorded as leads only; BizAI does not reply there. Follow-ups are drafted for you to send; nothing is sent automatically.
+**Channel status:** Telegram can receive and answer messages, and the chats appear under Conversations. Owners connect their own bot under Integrations; the server needs `CHANNEL_WEBHOOK_SECRET` and an https `PUBLIC_URL` for this. Owners can reply to web and Telegram chats themselves, which pauses the AI in that chat for 12 hours. WhatsApp messages are recorded as leads only; BizAI does not reply there. Follow-ups are drafted for you to send; nothing is sent automatically.
 
 ---
 

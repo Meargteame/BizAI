@@ -5,7 +5,8 @@ const config = require('../config');
 const { isUuid } = require('../lib/tenant');
 const { webVisitor, networkOf } = require('../lib/visitor');
 const { isValidDate, isValidTime, isPast } = require('../lib/booking');
-const { buildBusinessContext, searchKnowledge, buildSystemPrompt, isAIEnabled, generate, unavailableNotice, loadHistory } = require('../services/ai');
+const { isAIEnabled, loadHistory } = require('../services/ai');
+const { answerCustomer, isPaused } = require('../services/assistant');
 
 const router = express.Router();
 
@@ -35,6 +36,40 @@ const publicLimiter = rateLimit({
   max: config.publicRateLimitPerMinute,
   keyGenerator: (req) => networkOf(req.ip),
   message: { success: false, error: 'Too many requests. Please try again shortly.' },
+});
+
+// ── GET /api/public/chat/:slug/:conversationId ───
+// The customer's own conversation, so that the chat page can show the owner's
+// replies and survive a reload. The random conversation ID is the only key to
+// it. An open page asks every few seconds, so this has its own, higher limit.
+router.get('/chat/:slug/:conversationId', rateLimit({
+  windowMs: 60 * 1000,
+  max: config.publicRateLimitPerMinute * 10,
+  keyGenerator: (req) => networkOf(req.ip),
+  message: { success: false, error: 'Too many requests. Please try again shortly.' },
+}), async (req, res) => {
+  try {
+    const { slug, conversationId } = req.params;
+    const conversation = isUuid(conversationId) && await db('conversations as c')
+      .join('businesses as b', 'b.id', 'c.business_id')
+      .where({ 'c.id': conversationId, 'b.slug': slug, 'c.is_public': true, 'c.channel': 'web_widget' })
+      .first('c.id', 'c.lead_id');
+    if (!conversation) return res.status(404).json({ success: false, error: 'Conversation not found' });
+
+    const messages = await db('messages')
+      .where({ conversation_id: conversation.id })
+      .orderBy('created_at', 'desc')
+      .limit(100)
+      .select('id', 'role', 'content');
+    res.set('Cache-Control', 'no-store');
+    return res.json({
+      success: true,
+      data: { messages: messages.reverse(), ai_paused: await isPaused(conversation.id), has_contact: !!conversation.lead_id },
+    });
+  } catch (err) {
+    console.error('Public conversation error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to load conversation' });
+  }
 });
 
 router.use(publicLimiter);
@@ -182,41 +217,24 @@ router.post('/chat/:slug', async (req, res) => {
 
     // Fetch message history for context
     const pastMessages = await loadHistory(convId, 16);
-    const historyForLLM = [...pastMessages];
-    historyForLLM.push({ role: 'user', content: message.trim() });
 
     // Save user's message
-    await db('messages').insert({
+    const [sentMsg] = await db('messages').insert({
       conversation_id: convId,
       role: 'user',
       content: message.trim(),
-    });
+    }).returning('id');
 
-    // Build context
-    const businessContext = await buildBusinessContext(business.id);
-    const knowledgeSnippets = await searchKnowledge(business.id, message);
-    let augmented = businessContext;
-    if (knowledgeSnippets.length > 0) {
-      augmented += '\n\nKnowledge Base:\n' + knowledgeSnippets.join('\n---\n');
+    const answer = await answerCustomer({
+      business, conversationId: convId, history: pastMessages, text: message.trim(),
+      type: 'public_chat', visitor: webVisitor(req, business.id),
+    });
+    let savedMsg = null;
+    if (answer.content !== null) {
+      [savedMsg] = await db('messages').insert({
+        conversation_id: convId, role: answer.role, content: answer.content,
+      }).returning('id');
     }
-
-    const systemPrompt = buildSystemPrompt(augmented, true);
-
-    // Call LLM
-    const llmResult = await generate({
-      businessId: business.id, visitor: webVisitor(req, business.id), type: 'public_chat',
-      messages: historyForLLM, systemPrompt,
-    });
-
-    const answered = llmResult.status === 'ok';
-    const reply = answered ? llmResult.content : unavailableNotice(business, message);
-
-    // Save the reply. A notice is stored as "system", never as an AI answer.
-    const [savedMsg] = await db('messages').insert({
-      conversation_id: convId,
-      role: answered ? 'assistant' : 'system',
-      content: reply,
-    }).returning('*');
 
     // Log analytics event
     await db('analytics_events').insert({
@@ -228,15 +246,16 @@ router.post('/chat/:slug', async (req, res) => {
     return res.json({
       success: true,
       data: {
-        reply,
-        ai_status: llmResult.status, // ok | disabled | limited | error
+        reply: answer.content, // null while a person is handling the conversation
+        ai_status: answer.status, // ok | disabled | limited | error | paused
         conversation_id: convId,
-        message_id: savedMsg.id,
+        sent_message_id: sentMsg.id,
+        message_id: savedMsg?.id || null,
         // Ask for contact details once the customer is engaged and not yet
         // known, or at once when the AI could not help them.
         capture_lead: business.ai_can_capture_leads
           && !leadId && !conversation.lead_id
-          && (!answered || pastMessages.some((m) => m.role === 'user')),
+          && (answer.role === 'system' || pastMessages.some((m) => m.role === 'user')),
       },
     });
   } catch (err) {

@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import api from '../lib/api';
+import usePolling from '../lib/usePolling';
 import { SendIcon, CalendarIcon } from '../components/icons/Icons';
 
 const WELCOME = "👋 Hello! I'm your AI assistant. How can I help you today?\n\nSelam! AI assistant neger. Hulum nen metaheQ yiChalal? 🇪🇹";
@@ -97,6 +98,34 @@ export default function PublicWidgetPage() {
   const [leadCaptured, setLeadCaptured] = useState(false);
   const [apptBooked, setApptBooked] = useState(false);
   const bottomRef = useRef(null);
+  const shown = useRef(new Set()); // IDs of messages already on the page
+  const sendingRef = useRef(false);
+
+  // Kept for this browser tab only, so a reload does not lose the chat.
+  const storageKey = `bizai_chat_${slug}`;
+
+  const restored = useRef(true); // false until a saved chat has been loaded
+
+  /** Loads a saved chat the first time, and later adds what is new in it. */
+  const fetchChat = async (id) => {
+    const { data } = await api.get(`/public/chat/${slug}/${id}`);
+    if (sendingRef.current) return; // the answer on its way brings its own IDs
+    const all = data.data.messages;
+    if (!restored.current) {
+      restored.current = true;
+      setMessages(ms => [ms[0], ...all]); // after the welcome text
+    } else {
+      // What the customer wrote is already on the page.
+      const fresh = all.filter(m => !shown.current.has(m.id) && m.role !== 'user');
+      if (fresh.length) setMessages(ms => [...ms, ...fresh]);
+    }
+    all.forEach(m => shown.current.add(m.id));
+    if (data.data.has_contact) setLeadCaptured(true);
+  };
+
+  usePolling(async () => {
+    if (convId && !sendingRef.current) await fetchChat(convId).catch(() => {});
+  }, 8000);
 
   useEffect(() => {
     const load = async () => {
@@ -106,6 +135,18 @@ export default function PublicWidgetPage() {
           setBusiness(data.data.business);
           setAiEnabled(!!data.data.ai_enabled);
           setMessages([{ role: 'assistant', content: `${WELCOME}\n\n— ${data.data.business.name}` }]);
+          shown.current = new Set();
+          const previous = sessionStorage.getItem(storageKey);
+          if (previous) {
+            restored.current = false;
+            const gone = await fetchChat(previous).then(() => false, (err) => err.response?.status === 404);
+            if (gone) {
+              restored.current = true;
+              sessionStorage.removeItem(storageKey); // start a new chat
+            } else {
+              setConvId(previous); // if loading failed, polling tries again
+            }
+          }
         } else {
           setNotFound(true);
         }
@@ -127,6 +168,7 @@ export default function PublicWidgetPage() {
     setInput('');
     setMessages(ms => [...ms, { role: 'user', content: msg }]);
     setSending(true);
+    sendingRef.current = true;
 
     try {
       const { data } = await api.post(`/public/chat/${slug}`, {
@@ -135,8 +177,17 @@ export default function PublicWidgetPage() {
       });
       if (data.success) {
         const reply = data.data;
-        if (!convId && reply.conversation_id) setConvId(reply.conversation_id);
-        setMessages(ms => [...ms, { role: 'assistant', content: reply.reply || reply.message || '…' }]);
+        if (reply.conversation_id !== convId) {
+          setConvId(reply.conversation_id);
+          sessionStorage.setItem(storageKey, reply.conversation_id);
+        }
+        [reply.sent_message_id, reply.message_id].forEach(id => id && shown.current.add(id));
+        if (reply.reply) {
+          setMessages(ms => [...ms, { role: 'assistant', content: reply.reply }]);
+        } else if (reply.ai_status === 'paused') {
+          const note = `Your message was sent to ${business.name}. Their reply will appear here.`;
+          setMessages(ms => (ms.some(m => m.content === note) ? ms : [...ms, { role: 'assistant', content: note }]));
+        }
 
         // The server asks for contact details once the customer is engaged
         if (reply.capture_lead && !leadCaptured) setShowLeadForm(true);
@@ -144,6 +195,7 @@ export default function PublicWidgetPage() {
     } catch {
       setMessages(ms => [...ms, { role: 'assistant', content: 'Sorry, I had trouble responding. Please try again.' }]);
     }
+    sendingRef.current = false;
     setSending(false);
   };
 
@@ -211,12 +263,15 @@ export default function PublicWidgetPage() {
               key={i}
               className={`bz-message bz-message--${m.role === 'user' ? 'user' : 'assistant'}`}
             >
-              {m.role === 'assistant' && (
+              {m.role !== 'user' && (
                 <div className="bz-message-avatar" style={{ background: 'var(--accent)', color: 'white', flexShrink: 0 }}>
                   {business?.name?.[0]?.toUpperCase() || '✦'}
                 </div>
               )}
-              <div className="bz-message-bubble">{m.content}</div>
+              <div className="bz-message-bubble">
+                {m.role === 'owner' && <div style={{ fontSize: 11, fontWeight: 600, marginBottom: 2 }}>{business?.name} (staff)</div>}
+                {m.content}
+              </div>
             </div>
           ))}
 

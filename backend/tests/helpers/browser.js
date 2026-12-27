@@ -29,14 +29,29 @@ async function launchBrowser() {
     '--disable-features=OptimizationGuideOnDeviceModel,OptimizationHints',
     '--no-first-run', '--no-default-browser-check', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });
 
+  try {
+    return await driveBrowser(proc, profile);
+  } catch (err) {
+    proc.kill(); // a browser left running would keep the test process alive
+    throw err;
+  }
+}
+
+async function driveBrowser(proc, profile) {
   const portFile = path.join(profile, 'DevToolsActivePort');
   for (let i = 0; !(fs.existsSync(portFile) && fs.readFileSync(portFile, 'utf8').includes('\n')); i++) {
     if (i > 200) throw new Error('Browser did not start');
     await sleep(100);
   }
   const [port, wsPath] = fs.readFileSync(portFile, 'utf8').trim().split('\n');
-  const ws = new WebSocket(`ws://127.0.0.1:${port.trim()}${wsPath.trim()}`);
-  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+  let ws;
+  for (let attempt = 1; ; attempt++) {
+    ws = new WebSocket(`ws://127.0.0.1:${port.trim()}${wsPath.trim()}`);
+    const connected = await new Promise((resolve) => { ws.onopen = () => resolve(true); ws.onerror = () => resolve(false); });
+    if (connected) break;
+    if (attempt === 10) throw new Error('Could not connect to the browser');
+    await sleep(500); // on a busy machine it can need a moment after announcing its port
+  }
 
   let nextId = 1;
   const pending = new Map();
@@ -105,6 +120,12 @@ async function launchBrowser() {
     return {
       evaluate,
       waitFor,
+      /** Saves a picture when E2E_SCREENSHOT_DIR is set, to check a page by eye. */
+      screenshot: async (name) => {
+        if (!process.env.E2E_SCREENSHOT_DIR) return;
+        const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
+        fs.writeFileSync(path.join(process.env.E2E_SCREENSHOT_DIR, `${name}.png`), Buffer.from(data, 'base64'));
+      },
       goto: (url) => cdp('Page.navigate', { url }),
       reload: () => cdp('Page.reload'),
       path: () => evaluate('location.pathname'),

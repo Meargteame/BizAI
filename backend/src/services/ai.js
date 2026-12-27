@@ -239,15 +239,16 @@ function unavailableNotice(business, customerMessage) {
 
 /**
  * The most recent turns of a conversation, oldest first, ready for the LLM.
- * System notices are not part of the dialogue and are left out.
+ * What the owner wrote counts as the business's side of the dialogue. System
+ * notices are not part of it and are left out.
  */
 async function loadHistory(conversationId, limit) {
   const rows = await db('messages')
     .where({ conversation_id: conversationId })
-    .whereIn('role', ['user', 'assistant'])
+    .whereIn('role', ['user', 'assistant', 'owner'])
     .orderBy('created_at', 'desc')
     .limit(limit);
-  const history = rows.reverse().map((m) => ({ role: m.role, content: m.content }));
+  const history = rows.reverse().map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.content }));
   while (history[0]?.role === 'assistant') history.shift(); // dialogue starts with the user
   return history;
 }

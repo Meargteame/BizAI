@@ -17,7 +17,7 @@ test('Core journeys in a browser', async (t) => {
     { cwd: FRONTEND, encoding: 'utf8', env: { ...process.env, NODE_ENV: 'production' }, timeout: 60000 });
   assert.strictEqual(build.status, 0, build.stderr);
 
-  const app = await startTestApp({ env: { FRONTEND_DIST: dist, LLM_API_KEY: 'test-key', LLM_MODEL: 'test-model' } });
+  const app = await startTestApp({ env: { FRONTEND_DIST: dist, LLM_API_KEY: 'test-key', LLM_MODEL: 'test-model', PUBLIC_URL: 'https://bizai.example' } });
   let browser;
   t.after(async () => {
     await browser?.close(); // first, so no page is still loading when the database goes
@@ -32,6 +32,13 @@ test('Core journeys in a browser', async (t) => {
     await page.type('input[name=email]', email);
     await page.type('input[name=password]', pw);
     await page.click('Sign in');
+  };
+
+  // The dashboard lists recent chats too, so wait for something only the inbox has.
+  const openInbox = async (page) => {
+    await page.click('Conversations');
+    await page.waitForPath('/conversations');
+    await page.waitForText('All · ');
   };
 
   await t.test('new owner registers and completes onboarding', async () => {
@@ -98,9 +105,9 @@ test('Core journeys in a browser', async (t) => {
     await signIn(owner);
     await owner.waitForPath('/dashboard');
     await owner.click('Leads');
-    await owner.waitForText('Hana Bekele');
-    assert.ok(await owner.hasText('+251911223344'));
-    await owner.click('Conversations');
+    await owner.waitForText('+251911223344'); // the name alone also appears on the dashboard
+    assert.ok(await owner.hasText('Hana Bekele'));
+    await openInbox(owner);
     await owner.waitForText('Hana Bekele');
   });
 
@@ -117,12 +124,69 @@ test('Core journeys in a browser', async (t) => {
     await owner.goto(`${app.url}/login`);
     await signIn(owner);
     await owner.waitForPath('/dashboard');
-    await owner.click('Conversations');
+    await openInbox(owner);
     await owner.click('Telegram');
     await owner.waitForText('Meron');
     await owner.clickSelector('tbody tr');
     await owner.waitFor('document.querySelector(".bz-modal")?.innerText.includes("A haircut is 300 ETB.")', 'the reply in the conversation');
     assert.ok(await owner.hasText('Do you cut long hair?'));
+  });
+
+  await t.test('the owner takes over a chat, and the customer sees the reply', async () => {
+    const customer = await browser.newPage();
+    await customer.goto(`${app.url}/c/${slug}`);
+    await customer.type('textarea', 'Can you do a wedding on Sunday?');
+    await customer.clickSelector('.bz-chat-input-area button');
+    await customer.waitForText('A haircut is 300 ETB.');
+
+    const owner = await browser.newPage();
+    await owner.goto(`${app.url}/login`);
+    await signIn(owner);
+    await owner.waitForPath('/dashboard');
+    await openInbox(owner);
+    await owner.waitForText('Can you do a wedding on Sunday?');
+    await owner.clickSelector('tbody tr');
+    await owner.type('.bz-modal textarea', 'Yes, we can. This is Abeba.');
+    await owner.click('Send reply');
+    await owner.waitForText('The AI is paused here until');
+    await owner.screenshot('inbox');
+
+    await customer.waitFor('document.body.innerText.includes("Yes, we can. This is Abeba.")', 'the reply on the chat page', 20000);
+    const calls = app.ai.calls.length;
+    await customer.type('textarea', 'Great, thank you!');
+    await customer.clickSelector('.bz-chat-input-area button');
+    await customer.waitForText('Their reply will appear here.');
+    await customer.screenshot('customer');
+    assert.strictEqual(app.ai.calls.length, calls, 'the AI stays quiet');
+
+    await customer.reload();
+    await customer.waitForText('Great, thank you!');
+    assert.ok(await customer.hasText('Yes, we can. This is Abeba.'));
+
+    await owner.waitForText('Great, thank you!');
+    app.ai.handler = () => aiReply('You are welcome!');
+    await owner.click('Let AI answer');
+    await owner.waitForText('The AI answers here.');
+    await owner.waitForText('You are welcome!');
+    await customer.waitFor('document.body.innerText.includes("You are welcome!")', 'the late answer on the chat page', 20000);
+    app.ai.handler = () => aiReply('A haircut is 300 ETB.');
+  });
+
+  await t.test('the owner connects a Telegram bot', async () => {
+    app.telegram.handler = ({ method }) => ({ ok: true, result: method === 'getMe' ? { id: 123456, username: 'abeba_salon_bot' } : true });
+    const owner = await browser.newPage();
+    await owner.goto(`${app.url}/login`);
+    await signIn(owner);
+    await owner.waitForPath('/dashboard');
+    await owner.click('Integrations');
+    await owner.type('input[aria-label="Bot token"]', 'wrong');
+    await owner.click('Connect bot');
+    await owner.waitForText('does not look like a bot token');
+    await owner.type('input[aria-label="Bot token"]', `123456:${'k'.repeat(35)}`);
+    await owner.click('Connect bot');
+    await owner.waitForText('@abeba_salon_bot');
+    await owner.screenshot('integrations');
+    assert.ok(!(await owner.evaluate('document.querySelector("input[aria-label=\\"Bot token\\"]")')));
   });
 
   await t.test('when the AI fails, the customer gets an honest notice and a way to leave details', async () => {

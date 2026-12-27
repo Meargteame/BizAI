@@ -20,16 +20,17 @@ function telegramWebhooksEnabled() {
 /**
  * Per-business value to pass as `secret_token` in Telegram's setWebhook call.
  * Derived from one server secret, so a token for one business is useless for another.
+ * A bot connected by its owner has a secret of its own, tied to its bot ID.
  */
-function telegramSecretFor(businessId) {
+function telegramSecretFor(businessId, botId = null) {
   return crypto
     .createHmac('sha256', config.channelWebhookSecret)
-    .update(`telegram:${businessId}`)
+    .update(botId ? `telegram:${businessId}:${botId}` : `telegram:${businessId}`)
     .digest('hex');
 }
 
-function verifyTelegram(req, businessId) {
-  return safeEqual(req.get('X-Telegram-Bot-Api-Secret-Token'), telegramSecretFor(businessId));
+function verifyTelegram(req, businessId, botId = null) {
+  return safeEqual(req.get('X-Telegram-Bot-Api-Secret-Token'), telegramSecretFor(businessId, botId));
 }
 
 /** Meta signs the exact request bytes with the app secret. */
