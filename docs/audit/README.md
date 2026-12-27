@@ -1,6 +1,6 @@
 # BizAI audit: executive summary
 
-2026-12-27 · No source code was changed.
+2026-12-27 · No source code was changed during the audit. Line references are to the `stage1-baseline` tag; fixes since then are in the [Stage 1 report](../stage-1-report.md).
 
 **BizAI is worth continuing, but not as it is positioned, and it must not hold real customer data yet.** It works as a web FAQ chatbot with an admin panel. Most of what makes the pitch interesting is missing or broken.
 
