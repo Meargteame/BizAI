@@ -4,8 +4,15 @@
  */
 const bcrypt = require('bcryptjs');
 const db = require('./connection');
+const config = require('../config');
 
 async function seed() {
+  // This script empties every table for every business.
+  const host = new URL(config.databaseUrl).hostname;
+  if (config.nodeEnv === 'production' || !['localhost', '127.0.0.1', '[::1]'].includes(host)) {
+    throw new Error('Refusing to seed: this deletes all data and is only allowed on a local development database');
+  }
+
   console.log('🌱 Seeding BizAI database...\n');
 
   // Clear existing data in reverse FK order

@@ -1,29 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const app = require('../src/index');
-const db = require('../src/db/connection');
-
-// Helper to make requests against Express app
-function makeServer() {
-  return new Promise((resolve) => {
-    const server = app.listen(0, () => {
-      const port = server.address().port;
-      resolve({
-        server,
-        url: `http://localhost:${port}`,
-        close: () => new Promise(r => server.close(r)),
-      });
-    });
-  });
-}
+const { startTestApp } = require('./helpers/testApp');
 
 test('BizAI Backend End-to-End Suite', async (t) => {
-  const { server, url, close } = await makeServer();
+  const { url, close } = await startTestApp({ seed: true });
   let token = '';
 
   t.after(async () => {
     await close();
-    await db.destroy();
   });
 
   await t.test('Health check endpoint returns 200', async () => {

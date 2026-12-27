@@ -1,0 +1,128 @@
+/**
+ * Starts the real app against a throwaway database.
+ *
+ * Every test file gets its own `bizai_test_*` database, created from the
+ * migrations and dropped afterwards, so tests never touch development data and
+ * files can run in parallel. No request ever reaches a real AI provider.
+ */
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { spawnSync } = require('node:child_process');
+const bcrypt = require('bcryptjs');
+const { Client } = require('pg');
+
+const BACKEND = path.join(__dirname, '..', '..');
+// Lets the same tests run against another copy of the source.
+const SRC = process.env.BIZAI_TEST_SRC ? path.resolve(process.env.BIZAI_TEST_SRC) : path.join(BACKEND, 'src');
+
+const AI_HOST = 'generativelanguage.googleapis.com';
+
+function runScript(file, env) {
+  const r = spawnSync(process.execPath, [path.join(SRC, 'db', file)], { cwd: BACKEND, env, encoding: 'utf8', timeout: 60000 });
+  if (r.status !== 0) throw new Error(`${file} failed:\n${r.stdout}\n${r.stderr}`);
+  return r.stdout + r.stderr;
+}
+
+async function startTestApp({ seed = false, env = {} } = {}) {
+  require('dotenv').config({ path: path.join(BACKEND, '.env'), quiet: true });
+  const adminUrl = new URL(process.env.TEST_DATABASE_ADMIN_URL || process.env.DATABASE_URL);
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(adminUrl.hostname)) {
+    throw new Error('Tests only run against a local PostgreSQL server');
+  }
+
+  const name = `bizai_test_${process.pid}_${crypto.randomBytes(4).toString('hex')}`;
+  const testUrl = new URL(adminUrl);
+  testUrl.pathname = `/${name}`;
+
+  Object.assign(process.env, {
+    NODE_ENV: 'test',
+    DATABASE_URL: testUrl.toString(),
+    JWT_SECRET: crypto.randomBytes(32).toString('hex'),
+    LLM_API_KEY: '',
+    LLM_MODEL: '',
+    CHANNEL_WEBHOOK_SECRET: crypto.randomBytes(32).toString('hex'),
+    WHATSAPP_APP_SECRET: 'test-app-secret',
+    WHATSAPP_VERIFY_TOKEN: 'test-verify-token',
+    PUBLIC_RATE_LIMIT_PER_MINUTE: '1000',
+    AI_RATE_LIMIT_PER_MINUTE: '1000',
+    ...env,
+  });
+
+  const admin = new Client({ connectionString: adminUrl.toString() });
+  await admin.connect();
+  await admin.query(`create database ${name}`);
+  const dropDatabase = async () => {
+    await admin.query(`drop database if exists ${name} with (force)`);
+    await admin.end();
+  };
+
+  try {
+    runScript('migrate.js', process.env);
+    if (seed) runScript('seed.js', process.env);
+
+    const app = require(path.join(SRC, 'index.js'));
+    const db = require(path.join(SRC, 'db', 'connection.js'));
+    const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+    const url = `http://127.0.0.1:${server.address().port}`;
+
+    // Intercept AI calls; everything else uses the network normally.
+    const realFetch = globalThis.fetch;
+    const ai = { calls: [], handler: null };
+    globalThis.fetch = async (input, init) => {
+      const target = String(input?.url || input);
+      if (!target.includes(AI_HOST)) return realFetch(input, init);
+      const call = { url: target, headers: init.headers, body: JSON.parse(init.body), signal: init.signal };
+      ai.calls.push(call);
+      if (!ai.handler) throw new Error('Unexpected AI call in test');
+      return ai.handler(call);
+    };
+
+    const request = async (method, route, { body, token, headers = {}, raw } = {}) => {
+      const res = await realFetch(url + route, {
+        method,
+        headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }), ...headers },
+        body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
+      });
+      const text = await res.text();
+      let json = null;
+      try { json = JSON.parse(text); } catch { /* plain text response */ }
+      return { status: res.status, body: json, text, headers: res.headers };
+    };
+
+    const createOwner = async (label) => {
+      const email = `${label}-${crypto.randomBytes(3).toString('hex')}@example.com`;
+      const password = 'Password123!';
+      // Cheap hash for fixtures only; registration itself is covered by the journey tests.
+      await db('users').insert({ name: `${label} owner`, email, password_hash: await bcrypt.hash(password, 4) });
+      const login = await request('POST', '/api/auth/login', { body: { email, password } });
+      const { token } = login.body.data;
+      const biz = await request('POST', '/api/business', { token, body: { name: `${label} shop` } });
+      return { token, email, password, business: biz.body.data };
+    };
+
+    return {
+      url, db, ai, request, createOwner,
+      migrateAgain: () => runScript('migrate.js', process.env),
+      close: async () => {
+        globalThis.fetch = realFetch;
+        server.closeAllConnections();
+        await new Promise((r) => server.close(r));
+        await db.destroy();
+        await dropDatabase();
+      },
+    };
+  } catch (err) {
+    await dropDatabase();
+    throw err;
+  }
+}
+
+/** A successful Gemini-shaped reply. */
+function aiReply(text) {
+  return new Response(JSON.stringify({
+    candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }],
+    usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 30 },
+  }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+}
+
+module.exports = { startTestApp, aiReply, BACKEND, SRC };

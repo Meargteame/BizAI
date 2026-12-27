@@ -1,9 +1,11 @@
 const express = require('express');
 const db = require('../db/connection');
 const { authenticate, resolveBusiness } = require('../middleware/auth');
+const { uuidParam } = require('../lib/tenant');
 
 const router = express.Router();
 router.use(authenticate, resolveBusiness);
+router.param('id', uuidParam);
 
 // ── GET /api/knowledge ───────────────────────────
 router.get('/', async (req, res) => {
@@ -63,7 +65,7 @@ router.get('/:id', async (req, res) => {
     if (!doc) return res.status(404).json({ success: false, error: 'Document not found' });
 
     const chunks = await db('knowledge_chunks')
-      .where({ document_id: doc.id })
+      .where({ document_id: doc.id, business_id: req.businessId })
       .orderBy('chunk_index', 'asc');
     doc.chunks = chunks;
 
@@ -88,7 +90,7 @@ router.put('/:id', async (req, res) => {
     if (content !== undefined) {
       updates.content = content;
       // Re-chunk
-      await db('knowledge_chunks').where({ document_id: doc.id }).del();
+      await db('knowledge_chunks').where({ document_id: doc.id, business_id: req.businessId }).del();
       const chunks = splitIntoChunks(content);
       for (let i = 0; i < chunks.length; i++) {
         await db('knowledge_chunks').insert({
@@ -100,8 +102,8 @@ router.put('/:id', async (req, res) => {
       }
     }
 
-    await db('knowledge_documents').where({ id: req.params.id }).update(updates);
-    const updated = await db('knowledge_documents').where({ id: req.params.id }).first();
+    await db('knowledge_documents').where({ id: req.params.id, business_id: req.businessId }).update(updates);
+    const updated = await db('knowledge_documents').where({ id: req.params.id, business_id: req.businessId }).first();
     return res.json({ success: true, data: updated });
   } catch (err) {
     console.error('Update knowledge error:', err);

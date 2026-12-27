@@ -1,9 +1,11 @@
 const express = require('express');
 const db = require('../db/connection');
 const { authenticate, resolveBusiness } = require('../middleware/auth');
+const { uuidParam } = require('../lib/tenant');
 
 const router = express.Router();
 router.use(authenticate, resolveBusiness);
+router.param('id', uuidParam);
 
 // ── GET /api/faqs ────────────────────────────────
 router.get('/', async (req, res) => {
@@ -46,7 +48,7 @@ router.put('/:id', async (req, res) => {
     if (sort_order !== undefined) updates.sort_order = sort_order;
 
     await db('faqs').where({ id: req.params.id, business_id: req.businessId }).update(updates);
-    const updated = await db('faqs').where({ id: req.params.id }).first();
+    const updated = await db('faqs').where({ id: req.params.id, business_id: req.businessId }).first();
     return res.json({ success: true, data: updated });
   } catch (err) {
     console.error('Update FAQ error:', err);

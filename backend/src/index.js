@@ -40,7 +40,13 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Business-Id'],
 }));
 
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({
+  limit: '10mb',
+  // Meta signs the raw bytes, so keep them for signature verification.
+  verify: (req, res, buf) => {
+    if (req.originalUrl.startsWith('/api/integrations/whatsapp/webhook')) req.rawBody = buf;
+  },
+}));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Static uploads serving

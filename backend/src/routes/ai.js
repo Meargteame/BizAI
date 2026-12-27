@@ -56,6 +56,15 @@ router.post('/chat', authenticate, resolveBusiness, [
     let convId = conversation_id;
 
     if (convId) {
+      // Only this business's own co-pilot chats. Customer conversations are
+      // excluded so owner messages cannot be written into them.
+      const conversation = await db('conversations')
+        .where({ id: convId, business_id: req.businessId, is_public: false })
+        .first('id');
+      if (!conversation) {
+        return res.status(404).json({ success: false, error: 'Conversation not found' });
+      }
+
       const existing = await db('messages')
         .where({ conversation_id: convId })
         .orderBy('created_at', 'asc')
@@ -85,7 +94,7 @@ router.post('/chat', authenticate, resolveBusiness, [
 
     // Save assistant message
     await db('messages').insert({ conversation_id: convId, role: 'assistant', content: result.content });
-    await db('conversations').where({ id: convId }).update({ updated_at: new Date() });
+    await db('conversations').where({ id: convId, business_id: req.businessId }).update({ updated_at: new Date() });
 
     // Track usage
     await trackAIUsage(req.businessId, req.userId, 'chat', result);

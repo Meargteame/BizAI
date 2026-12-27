@@ -6,6 +6,9 @@ const express = require('express');
 const db = require('../db/connection');
 const { buildBusinessContext, searchKnowledge, buildSystemPrompt, callLLM, trackAIUsage } = require('../services/ai');
 const { authenticate, resolveBusiness } = require('../middleware/auth');
+const config = require('../config');
+const { isUuid } = require('../lib/tenant');
+const webhookAuth = require('../lib/webhookAuth');
 
 const router = express.Router();
 
@@ -14,6 +17,8 @@ router.get('/status', authenticate, resolveBusiness, async (req, res) => {
   try {
     const business = await db('businesses').where({ id: req.businessId }).first();
     const baseUrl = `${req.protocol}://${req.get('host')}`;
+    // "Connected" means a verified message has actually arrived on the channel.
+    const seen = await db('webhook_events').where({ business_id: business.id }).distinct('channel').pluck('channel');
 
     return res.json({
       success: true,
@@ -24,14 +29,14 @@ router.get('/status', authenticate, resolveBusiness, async (req, res) => {
           embed_code: `<script src="${baseUrl}/widget.js" data-business="${business.slug}"></script>`,
         },
         telegram: {
-          enabled: true,
+          enabled: webhookAuth.telegramWebhooksEnabled(),
+          connected: seen.includes('telegram'),
           webhook_url: `${baseUrl}/api/integrations/telegram/webhook?business_id=${business.id}`,
-          status: 'connected',
         },
         whatsapp: {
-          enabled: true,
+          enabled: !!(config.whatsappAppSecret && config.whatsappVerifyToken),
+          connected: seen.includes('whatsapp'),
           webhook_url: `${baseUrl}/api/integrations/whatsapp/webhook?business_id=${business.id}`,
-          status: 'ready',
         },
       },
     });
@@ -39,6 +44,19 @@ router.get('/status', authenticate, resolveBusiness, async (req, res) => {
     console.error('Integrations status error:', err);
     return res.status(500).json({ success: false, error: 'Failed to fetch integration status' });
   }
+});
+
+// ── GET /api/integrations/telegram/webhook-secret ─
+// The value the owner passes to Telegram's setWebhook as `secret_token`.
+router.get('/telegram/webhook-secret', authenticate, resolveBusiness, (req, res) => {
+  if (req.memberRole !== 'owner') {
+    return res.status(403).json({ success: false, error: 'Only the business owner can view this' });
+  }
+  if (!webhookAuth.telegramWebhooksEnabled()) {
+    return res.status(503).json({ success: false, error: 'Telegram webhooks are not configured on this server' });
+  }
+  res.set('Cache-Control', 'no-store');
+  return res.json({ success: true, data: { secret_token: webhookAuth.telegramSecretFor(req.businessId) } });
 });
 
 // ── POST /api/integrations/simulate ───────────────
@@ -155,20 +173,29 @@ router.post('/simulate', authenticate, resolveBusiness, async (req, res) => {
 // ── POST /api/integrations/telegram/webhook ───────
 // Real incoming Telegram Bot Webhook
 router.post('/telegram/webhook', async (req, res) => {
+  if (!webhookAuth.telegramWebhooksEnabled()) return res.sendStatus(503);
+
+  // Authenticate before reading anything else from the request.
+  const businessId = req.query.business_id;
+  if (!isUuid(businessId) || !webhookAuth.verifyTelegram(req, businessId.toLowerCase())) {
+    return res.sendStatus(401);
+  }
+
+  const update = req.body;
+  if (!Number.isSafeInteger(update?.update_id)) return res.sendStatus(400);
+  if (typeof update.message?.text !== 'string' || !update.message.chat) {
+    return res.sendStatus(200); // authentic, but not a text message
+  }
+
+  let claim = null;
   try {
-    const update = req.body;
-    if (!update || !update.message || !update.message.text) {
-      return res.sendStatus(200); // Telegram requires HTTP 200 acknowledgment
-    }
-
     const { chat, from, text } = update.message;
-    const businessId = req.query.business_id;
+    const business = await db('businesses').where({ id: businessId }).first();
+    if (!business) return res.sendStatus(401);
 
-    let businessQuery = db('businesses');
-    if (businessId) businessQuery = businessQuery.where({ id: businessId });
-    const business = await businessQuery.first();
-
-    if (!business) return res.sendStatus(200);
+    const event = { channel: 'telegram', scope: business.id, eventId: update.update_id, businessId: business.id };
+    if (!(await webhookAuth.claimEvent(event))) return res.sendStatus(200); // already handled
+    claim = event;
 
     const senderName = [from?.first_name, from?.last_name].filter(Boolean).join(' ') || from?.username || 'Telegram Contact';
 
@@ -229,7 +256,8 @@ router.post('/telegram/webhook', async (req, res) => {
     });
   } catch (err) {
     console.error('Telegram webhook error:', err);
-    return res.sendStatus(200);
+    if (claim) await webhookAuth.releaseEvent(claim).catch(() => {});
+    return res.sendStatus(500); // Telegram will retry
   }
 });
 
@@ -241,27 +269,32 @@ router.get('/whatsapp/webhook', (req, res) => {
   const token = req.query['hub.verify_token'];
   const challenge = req.query['hub.challenge'];
 
-  if (mode === 'subscribe') {
-    return res.status(200).send(challenge);
+  if (!config.whatsappVerifyToken) return res.sendStatus(503);
+  if (mode === 'subscribe' && webhookAuth.safeEqual(token, config.whatsappVerifyToken)) {
+    return res.status(200).type('text/plain').send(String(challenge ?? ''));
   }
-  return res.sendStatus(400);
+  return res.sendStatus(403);
 });
 
 router.post('/whatsapp/webhook', async (req, res) => {
+  if (!config.whatsappAppSecret) return res.sendStatus(503);
+  if (!webhookAuth.verifyWhatsAppSignature(req)) return res.sendStatus(401);
+
+  let claim = null;
   try {
     const body = req.body;
     const businessId = req.query.business_id;
-
-    let businessQuery = db('businesses');
-    if (businessId) businessQuery = businessQuery.where({ id: businessId });
-    const business = await businessQuery.first();
-
-    if (!business) return res.sendStatus(200);
+    const business = isUuid(businessId) ? await db('businesses').where({ id: businessId }).first() : null;
+    if (!business) return res.sendStatus(404);
 
     const message = body?.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
-    if (!message || message.type !== 'text') {
+    if (!message || message.type !== 'text' || !message.id || typeof message.from !== 'string') {
       return res.sendStatus(200);
     }
+
+    const event = { channel: 'whatsapp', scope: 'global', eventId: message.id, businessId: business.id };
+    if (!(await webhookAuth.claimEvent(event))) return res.sendStatus(200); // already handled
+    claim = event;
 
     const fromPhone = message.from;
     const text = message.text?.body;
@@ -294,7 +327,8 @@ router.post('/whatsapp/webhook', async (req, res) => {
     return res.sendStatus(200);
   } catch (err) {
     console.error('WhatsApp webhook error:', err);
-    return res.sendStatus(200);
+    if (claim) await webhookAuth.releaseEvent(claim).catch(() => {});
+    return res.sendStatus(500); // Meta will retry
   }
 });
 

@@ -2,14 +2,17 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const db = require('../db/connection');
 const config = require('../config');
+const { isUuid } = require('../lib/tenant');
 const { buildBusinessContext, searchKnowledge, buildSystemPrompt, callLLM, trackAIUsage } = require('../services/ai');
 
 const router = express.Router();
 
+const MAX_MESSAGE_LENGTH = 4000;
+
 // Rate limiting for public endpoints
 const publicLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 30,
+  max: config.publicRateLimitPerMinute,
   message: { success: false, error: 'Too many requests. Please try again shortly.' },
 });
 
@@ -42,10 +45,11 @@ router.get('/business/:slug', async (req, res) => {
       .where({ business_id: business.id })
       .select('id', 'title', 'content', 'policy_type');
 
+    const { id, ...publicBusiness } = business; // the internal ID is not public
     return res.json({
       success: true,
       data: {
-        business,
+        business: publicBusiness,
         products,
         faqs,
         policies,
@@ -61,9 +65,13 @@ router.get('/business/:slug', async (req, res) => {
 // Public customer chatbot interaction
 router.post('/chat/:slug', async (req, res) => {
   try {
-    const { message, conversation_id, customer_name, customer_phone, customer_email, channel = 'web_widget' } = req.body;
-    if (!message || !message.trim()) {
+    const { message, conversation_id, customer_name, customer_phone, customer_email } = req.body;
+    const channel = 'web_widget'; // never trust a caller-supplied channel
+    if (typeof message !== 'string' || !message.trim()) {
       return res.status(422).json({ success: false, error: 'Message cannot be empty' });
+    }
+    if (message.length > MAX_MESSAGE_LENGTH) {
+      return res.status(422).json({ success: false, error: `Message is too long (max ${MAX_MESSAGE_LENGTH} characters)` });
     }
 
     const business = await db('businesses').where({ slug: req.params.slug }).first();
@@ -122,9 +130,9 @@ router.post('/chat/:slug', async (req, res) => {
     let convId = conversation_id;
     let conversation = null;
 
-    if (convId) {
+    if (isUuid(convId)) {
       conversation = await db('conversations')
-        .where({ id: convId, business_id: business.id })
+        .where({ id: convId, business_id: business.id, is_public: true })
         .first();
     }
 
@@ -145,7 +153,7 @@ router.post('/chat/:slug', async (req, res) => {
       const updates = { updated_at: new Date() };
       if (customerId && !conversation.customer_id) updates.customer_id = customerId;
       if (leadId && !conversation.lead_id) updates.lead_id = leadId;
-      await db('conversations').where({ id: convId }).update(updates);
+      await db('conversations').where({ id: convId, business_id: business.id }).update(updates);
     }
 
     // Fetch message history for context
@@ -212,7 +220,8 @@ router.post('/chat/:slug', async (req, res) => {
 // Direct lead capture / contact form
 router.post('/leads/:slug', async (req, res) => {
   try {
-    const { name, phone, email, interest, notes, source = 'web_form' } = req.body;
+    const { name, phone, email, interest, notes } = req.body;
+    const source = 'web_form';
     if (!name || (!phone && !email)) {
       return res.status(422).json({ success: false, error: 'Name and either phone or email are required' });
     }
@@ -262,7 +271,8 @@ router.post('/leads/:slug', async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      data: { lead, message: 'Thank you! We have received your request and will follow up shortly.' },
+      // Internal IDs stay private: an existing customer can be matched by phone.
+      data: { lead: { name: lead.name, interest: lead.interest, status: lead.status }, message: 'Thank you! We have received your request and will follow up shortly.' },
     });
   } catch (err) {
     console.error('Public lead capture error:', err);
@@ -324,7 +334,16 @@ router.post('/appointments/:slug', async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      data: { appointment, message: 'Appointment requested successfully!' },
+      data: {
+        appointment: {
+          service: appointment.service,
+          customer_name: appointment.customer_name,
+          date: appointment.date,
+          start_time: appointment.start_time,
+          status: appointment.status,
+        },
+        message: 'Appointment requested successfully!',
+      },
     });
   } catch (err) {
     console.error('Public appointment booking error:', err);

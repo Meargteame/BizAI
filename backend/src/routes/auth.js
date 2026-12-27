@@ -1,6 +1,7 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const rateLimit = require('express-rate-limit');
 const { body } = require('express-validator');
 const config = require('../config');
 const db = require('../db/connection');
@@ -8,6 +9,15 @@ const { authenticate } = require('../middleware/auth');
 const { handleValidation } = require('../middleware/validate');
 
 const router = express.Router();
+
+// Slows password guessing. Only failed attempts count, per account and address.
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => `${req.ip}|${String(req.body.email).toLowerCase()}`,
+  message: { success: false, error: 'Too many failed login attempts. Please try again in 15 minutes.' },
+});
 
 // ── POST /api/auth/register ──────────────────────
 router.post('/register', [
@@ -65,7 +75,7 @@ router.post('/login', [
   body('password')
     .notEmpty().withMessage('Password is required'),
   handleValidation,
-], async (req, res) => {
+], loginLimiter, async (req, res) => {
   try {
     const { email, password } = req.body;
 

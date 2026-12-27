@@ -1,9 +1,11 @@
 const express = require('express');
 const db = require('../db/connection');
 const { authenticate, resolveBusiness } = require('../middleware/auth');
+const { uuidParam } = require('../lib/tenant');
 
 const router = express.Router();
 router.use(authenticate, resolveBusiness);
+router.param('id', uuidParam);
 
 // ── GET /api/customers ───────────────────────────
 router.get('/', async (req, res) => {
@@ -72,7 +74,7 @@ router.put('/:id', async (req, res) => {
     if (notes !== undefined) updates.notes = notes;
 
     await db('customers').where({ id: req.params.id, business_id: req.businessId }).update(updates);
-    const updated = await db('customers').where({ id: req.params.id }).first();
+    const updated = await db('customers').where({ id: req.params.id, business_id: req.businessId }).first();
     return res.json({ success: true, data: updated });
   } catch (err) {
     console.error('Update customer error:', err);

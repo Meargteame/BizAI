@@ -1,9 +1,11 @@
 const express = require('express');
 const db = require('../db/connection');
 const { authenticate, resolveBusiness } = require('../middleware/auth');
+const { uuidParam, findForeignReference } = require('../lib/tenant');
 
 const router = express.Router();
 router.use(authenticate, resolveBusiness);
+router.param('id', uuidParam);
 
 // ── GET /api/appointments ────────────────────────
 router.get('/', async (req, res) => {
@@ -31,7 +33,7 @@ router.get('/:id', async (req, res) => {
     if (!apt) return res.status(404).json({ success: false, error: 'Appointment not found' });
 
     if (apt.customer_id) {
-      apt.customer = await db('customers').where({ id: apt.customer_id }).first();
+      apt.customer = await db('customers').where({ id: apt.customer_id, business_id: req.businessId }).first();
     }
     return res.json({ success: true, data: apt });
   } catch (err) {
@@ -45,6 +47,9 @@ router.post('/', async (req, res) => {
   try {
     const { customer_id, service, date, start_time, end_time, status, notes, customer_name, customer_phone } = req.body;
     if (!date) return res.status(422).json({ success: false, error: 'Date is required' });
+
+    const refError = await findForeignReference(req.businessId, { customer_id });
+    if (refError) return res.status(404).json({ success: false, error: refError });
 
     // Validate date is not in the past
     const appointmentDate = new Date(date);
@@ -90,6 +95,9 @@ router.put('/:id', async (req, res) => {
     if (!apt) return res.status(404).json({ success: false, error: 'Appointment not found' });
 
     const { customer_id, service, date, start_time, end_time, status, notes, customer_name, customer_phone } = req.body;
+    const refError = await findForeignReference(req.businessId, { customer_id });
+    if (refError) return res.status(404).json({ success: false, error: refError });
+
     const updates = { updated_at: new Date() };
     if (customer_id !== undefined) updates.customer_id = customer_id;
     if (service !== undefined) updates.service = service;
@@ -102,7 +110,7 @@ router.put('/:id', async (req, res) => {
     if (customer_phone !== undefined) updates.customer_phone = customer_phone;
 
     await db('appointments').where({ id: req.params.id, business_id: req.businessId }).update(updates);
-    const updated = await db('appointments').where({ id: req.params.id }).first();
+    const updated = await db('appointments').where({ id: req.params.id, business_id: req.businessId }).first();
 
     return res.json({ success: true, data: updated });
   } catch (err) {

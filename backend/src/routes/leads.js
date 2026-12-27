@@ -1,9 +1,11 @@
 const express = require('express');
 const db = require('../db/connection');
 const { authenticate, resolveBusiness } = require('../middleware/auth');
+const { uuidParam, findForeignReference } = require('../lib/tenant');
 
 const router = express.Router();
 router.use(authenticate, resolveBusiness);
+router.param('id', uuidParam);
 
 // ── GET /api/leads ───────────────────────────────
 router.get('/', async (req, res) => {
@@ -54,6 +56,9 @@ router.post('/', async (req, res) => {
     const { name, phone, email, source, interest, status, notes, customer_id } = req.body;
     if (!name) return res.status(422).json({ success: false, error: 'Lead name is required' });
 
+    const refError = await findForeignReference(req.businessId, { customer_id });
+    if (refError) return res.status(404).json({ success: false, error: refError });
+
     const [lead] = await db('leads')
       .insert({
         business_id: req.businessId,
@@ -89,6 +94,9 @@ router.put('/:id', async (req, res) => {
     if (!lead) return res.status(404).json({ success: false, error: 'Lead not found' });
 
     const { name, phone, email, source, interest, status, notes, customer_id } = req.body;
+    const refError = await findForeignReference(req.businessId, { customer_id });
+    if (refError) return res.status(404).json({ success: false, error: refError });
+
     const updates = { updated_at: new Date() };
     if (name !== undefined) updates.name = name;
     if (phone !== undefined) updates.phone = phone;
@@ -100,7 +108,7 @@ router.put('/:id', async (req, res) => {
     if (customer_id !== undefined) updates.customer_id = customer_id;
 
     await db('leads').where({ id: req.params.id, business_id: req.businessId }).update(updates);
-    const updated = await db('leads').where({ id: req.params.id }).first();
+    const updated = await db('leads').where({ id: req.params.id, business_id: req.businessId }).first();
 
     // Track status change
     if (status && status !== lead.status) {

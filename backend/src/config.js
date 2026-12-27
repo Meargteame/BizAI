@@ -1,4 +1,24 @@
 require('dotenv').config();
+const crypto = require('crypto');
+
+const isProduction = process.env.NODE_ENV === 'production';
+
+/**
+ * There is deliberately no built-in fallback secret: anyone who can read this
+ * repository could use it to sign a token for any account.
+ */
+function resolveJwtSecret() {
+  const secret = process.env.JWT_SECRET || '';
+  const weak = secret.length < 32 || /change|placeholder|example|your[-_]/i.test(secret);
+  if (isProduction && weak) {
+    throw new Error('JWT_SECRET must be a random value of at least 32 characters in production');
+  }
+  if (!secret) {
+    console.warn('JWT_SECRET is not set. Using a temporary one; logins will not survive a restart.');
+    return crypto.randomBytes(32).toString('hex');
+  }
+  return secret;
+}
 
 const config = {
   port: parseInt(process.env.PORT || '3000', 10),
@@ -8,17 +28,23 @@ const config = {
   databaseUrl: process.env.DATABASE_URL || 'postgresql://postgres:root@localhost:5432/bizai',
 
   // JWT
-  jwtSecret: process.env.JWT_SECRET || 'dev-secret-change-me',
+  jwtSecret: resolveJwtSecret(),
   jwtExpirationHours: 24,
 
   // LLM
   llmApiKey: process.env.LLM_API_KEY || '',
   llmModel: process.env.LLM_MODEL || 'gemini-2.0-flash',
 
+  // Inbound channel webhooks. Each stays disabled until its secret is set.
+  channelWebhookSecret: process.env.CHANNEL_WEBHOOK_SECRET || '',
+  whatsappAppSecret: process.env.WHATSAPP_APP_SECRET || '',
+  whatsappVerifyToken: process.env.WHATSAPP_VERIFY_TOKEN || '',
+
   // CORS
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
 
   // Rate limiting
+  publicRateLimitPerMinute: parseInt(process.env.PUBLIC_RATE_LIMIT_PER_MINUTE || '30', 10),
   aiRateLimitPerMinute: parseInt(process.env.AI_RATE_LIMIT_PER_MINUTE || '20', 10),
 
   // File uploads

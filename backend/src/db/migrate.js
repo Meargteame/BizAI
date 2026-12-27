@@ -4,6 +4,48 @@
  */
 const db = require('./connection');
 
+/**
+ * Make cross-business links impossible in the database itself, whatever the
+ * application does. Additive only: no rows are changed or removed.
+ * Needs PostgreSQL 15+ for `ON DELETE SET NULL (column)`.
+ */
+async function addTenantConstraints() {
+  const exists = async (name) => {
+    const { rows } = await db.raw('select 1 from pg_constraint where conname = ?', [name]);
+    return rows.length > 0;
+  };
+
+  for (const table of ['customers', 'leads', 'knowledge_documents']) {
+    const name = `${table}_business_id_id_unique`;
+    if (!(await exists(name))) {
+      await db.raw('alter table ?? add constraint ?? unique (business_id, id)', [table, name]);
+    }
+  }
+
+  const links = [
+    ['conversations', 'customer_id', 'customers', 'set null (customer_id)'],
+    ['conversations', 'lead_id', 'leads', 'set null (lead_id)'],
+    ['leads', 'customer_id', 'customers', 'set null (customer_id)'],
+    ['appointments', 'customer_id', 'customers', 'set null (customer_id)'],
+    ['knowledge_chunks', 'document_id', 'knowledge_documents', 'cascade'],
+  ];
+  for (const [table, column, target, onDelete] of links) {
+    const name = `${table}_${column}_same_business`;
+    if (await exists(name)) continue;
+    // NOT VALID protects new writes at once without failing on old rows.
+    await db.raw(
+      `alter table ?? add constraint ?? foreign key (business_id, ??) references ?? (business_id, id) on delete ${onDelete} not valid`,
+      [table, name, column, target]
+    );
+    try {
+      await db.raw('alter table ?? validate constraint ??', [table, name]);
+      console.log(`  ✅ ${name}`);
+    } catch (err) {
+      console.warn(`  ⚠️  ${name}: existing rows link across businesses and need review (${err.code})`);
+    }
+  }
+}
+
 async function migrate() {
   console.log('🔄 Running BizAI database migrations...\n');
 
@@ -252,6 +294,23 @@ async function migrate() {
     });
     console.log('  ✅ analytics_events');
   }
+
+  // ── Webhook events (replay protection) ─────────
+  if (!(await db.schema.hasTable('webhook_events'))) {
+    await db.schema.createTable('webhook_events', (t) => {
+      t.uuid('id').primary().defaultTo(db.raw('gen_random_uuid()'));
+      t.uuid('business_id').notNullable().references('id').inTable('businesses').onDelete('CASCADE');
+      t.string('channel', 50).notNullable();
+      t.string('scope', 64).notNullable();
+      t.string('event_id', 255).notNullable();
+      t.timestamp('created_at').defaultTo(db.fn.now());
+      t.unique(['channel', 'scope', 'event_id']);
+      t.index('business_id');
+    });
+    console.log('  ✅ webhook_events');
+  }
+
+  await addTenantConstraints();
 
   console.log('\n✅ All migrations complete.');
 }
