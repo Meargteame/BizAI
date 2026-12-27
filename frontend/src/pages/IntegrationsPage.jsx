@@ -117,7 +117,7 @@ export default function IntegrationsPage() {
           )}
           {!loading && status?.ai?.enabled && status.ai.daily_budget && (
             <div className="bz-card-subtitle" style={{ marginTop: 12 }}>
-              {`Used today: about $${status.ai.daily_budget.used_usd.toFixed(2)} of $${status.ai.daily_budget.limit_usd.toFixed(2)}. At the limit, AI replies pause until midnight and customers see a notice with your contact details.`}
+              {`Used today: about $${status.ai.daily_budget.used_usd.toFixed(2)} of $${status.ai.daily_budget.limit_usd.toFixed(2)}. At the limit, AI replies pause until midnight and customers see a notice with your contact details. One visitor can use about ${status.ai.daily_budget.visitor_percent}% of it.`}
             </div>
           )}
         </div>

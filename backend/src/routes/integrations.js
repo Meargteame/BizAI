@@ -4,12 +4,13 @@
  */
 const express = require('express');
 const db = require('../db/connection');
-const { buildBusinessContext, searchKnowledge, buildSystemPrompt, isAIEnabled, generate, unavailableNotice } = require('../services/ai');
+const { buildBusinessContext, searchKnowledge, buildSystemPrompt, isAIEnabled, generate, unavailableNotice, loadHistory } = require('../services/ai');
 const { authenticate, resolveBusiness } = require('../middleware/auth');
 const config = require('../config');
 const { isUuid } = require('../lib/tenant');
 const webhookAuth = require('../lib/webhookAuth');
-const { findOrCreateContact, findBusinessByConnection } = require('../lib/channels');
+const { findOrCreateContact, findOrCreateConversation, findBusinessByConnection } = require('../lib/channels');
+const { telegramVisitor } = require('../lib/visitor');
 const budget = require('../services/aiBudget');
 
 const router = express.Router();
@@ -178,6 +179,14 @@ router.post('/simulate', authenticate, resolveBusiness, async (req, res) => {
   }
 });
 
+/** Telegram refuses longer messages, and the customer would get nothing. */
+const TELEGRAM_MAX_LENGTH = 4096;
+
+function fitTelegram(text) {
+  if (text.length <= TELEGRAM_MAX_LENGTH) return text;
+  return `${text.slice(0, TELEGRAM_MAX_LENGTH - 1).replace(/[\uD800-\uDBFF]$/, '')}…`;
+}
+
 // ── POST /api/integrations/telegram/webhook ───────
 // Real incoming Telegram Bot Webhook
 router.post('/telegram/webhook', async (req, res) => {
@@ -198,6 +207,7 @@ router.post('/telegram/webhook', async (req, res) => {
   if (!Number.isSafeInteger(senderId)) return res.sendStatus(200); // no identifiable person
 
   let claim = null;
+  let received = null;
   try {
     const { chat, from, text } = update.message;
     const business = await db('businesses').where({ id: businessId }).first();
@@ -209,7 +219,7 @@ router.post('/telegram/webhook', async (req, res) => {
 
     const senderName = [from?.first_name, from?.last_name].filter(Boolean).join(' ') || from?.username || 'Telegram Contact';
 
-    await findOrCreateContact({
+    const { customerId, leadId } = await findOrCreateContact({
       businessId: business.id,
       channel: 'telegram',
       externalId: String(senderId),
@@ -217,6 +227,20 @@ router.post('/telegram/webhook', async (req, res) => {
       notes: from.username ? `Telegram handle: @${from.username}` : null,
       interest: text.substring(0, 160),
     });
+    const conversationId = await findOrCreateConversation({
+      businessId: business.id,
+      channel: 'telegram',
+      chatId: String(chat.id),
+      customerId,
+      leadId,
+      title: text.substring(0, 80),
+    });
+
+    const history = await loadHistory(conversationId, 16);
+    [received] = await db('messages')
+      .insert({ conversation_id: conversationId, role: 'user', content: text })
+      .returning('id');
+    await db('conversations').where({ id: conversationId, business_id: business.id }).update({ updated_at: new Date() });
 
     // Build context & reply
     const businessContext = await buildBusinessContext(business.id);
@@ -228,22 +252,32 @@ router.post('/telegram/webhook', async (req, res) => {
 
     const systemPrompt = buildSystemPrompt(augmented, true);
     const result = await generate({
-      businessId: business.id, type: 'telegram_webhook', messages: [{ role: 'user', content: text }], systemPrompt,
+      businessId: business.id, visitor: telegramVisitor(senderId, business.id), type: 'telegram_webhook',
+      messages: [...history, { role: 'user', content: text }], systemPrompt,
+    });
+
+    // Store exactly what is sent. A notice is "system", never an AI answer.
+    const answered = result.status === 'ok';
+    const reply = fitTelegram(answered ? result.content : unavailableNotice(business, text));
+    await db('messages').insert({
+      conversation_id: conversationId, role: answered ? 'assistant' : 'system', content: reply,
     });
 
     await db('analytics_events').insert({
       business_id: business.id,
       event_type: 'customer_inquiry',
-      event_data: JSON.stringify({ channel: 'telegram', chat_id: chat.id }),
+      event_data: JSON.stringify({ channel: 'telegram', chat_id: chat.id, conversation_id: conversationId }),
     });
 
     return res.json({
       method: 'sendMessage',
       chat_id: chat.id,
-      text: result.status === 'ok' ? result.content : unavailableNotice(business, text),
+      text: reply,
     });
   } catch (err) {
     console.error('Telegram webhook error:', err);
+    // Telegram will send this message again; do not keep it twice.
+    if (received) await db('messages').where({ id: received.id }).del().catch(() => {});
     if (claim) await webhookAuth.releaseEvent(claim).catch(() => {});
     return res.sendStatus(500); // Telegram will retry
   }

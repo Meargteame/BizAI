@@ -18,10 +18,13 @@ test('Core journeys in a browser', async (t) => {
   assert.strictEqual(build.status, 0, build.stderr);
 
   const app = await startTestApp({ env: { FRONTEND_DIST: dist, LLM_API_KEY: 'test-key', LLM_MODEL: 'test-model' } });
-  t.after(() => app.close());
+  let browser;
+  t.after(async () => {
+    await browser?.close(); // first, so no page is still loading when the database goes
+    await app.close();
+  });
   app.ai.handler = () => aiReply('A haircut is 300 ETB.');
-  const browser = await launchBrowser();
-  t.after(() => browser.close());
+  browser = await launchBrowser();
 
   const email = 'first.last@gmail.com';
   const password = 'Password123!';
@@ -99,6 +102,27 @@ test('Core journeys in a browser', async (t) => {
     assert.ok(await owner.hasText('+251911223344'));
     await owner.click('Conversations');
     await owner.waitForText('Hana Bekele');
+  });
+
+  await t.test('a Telegram chat appears in the owner\'s inbox', async () => {
+    const { telegramSecretFor } = require('../../src/lib/webhookAuth'); // only after startTestApp()
+    const { id } = await app.db('businesses').first('id');
+    const res = await app.request('POST', `/api/integrations/telegram/webhook?business_id=${id}`, {
+      headers: { 'X-Telegram-Bot-Api-Secret-Token': telegramSecretFor(id) },
+      body: { update_id: 1, message: { chat: { id: 7 }, from: { id: 7, first_name: 'Meron' }, text: 'Do you cut long hair?' } },
+    });
+    assert.strictEqual(res.body.method, 'sendMessage');
+
+    const owner = await browser.newPage();
+    await owner.goto(`${app.url}/login`);
+    await signIn(owner);
+    await owner.waitForPath('/dashboard');
+    await owner.click('Conversations');
+    await owner.click('Telegram');
+    await owner.waitForText('Meron');
+    await owner.clickSelector('tbody tr');
+    await owner.waitFor('document.querySelector(".bz-modal")?.innerText.includes("A haircut is 300 ETB.")', 'the reply in the conversation');
+    assert.ok(await owner.hasText('Do you cut long hair?'));
   });
 
   await t.test('when the AI fails, the customer gets an honest notice and a way to leave details', async () => {

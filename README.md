@@ -9,7 +9,7 @@
 
 **BizAI** empowers business owners to give their business information—products, services, prices in Ethiopian Birr (ETB), policies, opening hours, and FAQs—to an AI business assistant. The assistant answers customer inquiries on a **public web page**, captures leads, drafts follow-up messages in **Amharic and English**, and takes appointment requests.
 
-**Channel status:** Telegram can receive and answer messages, but the webhook must be registered by hand. WhatsApp messages are recorded as leads only; BizAI does not reply there. Follow-ups are drafted for you to send; nothing is sent automatically.
+**Channel status:** Telegram can receive and answer messages, and the chats appear under Conversations, but the webhook must be registered by hand. WhatsApp messages are recorded as leads only; BizAI does not reply there. Follow-ups are drafted for you to send; nothing is sent automatically.
 
 ---
 
@@ -17,8 +17,8 @@
 
 - **Backend:** Node.js & Express.js (100% pure Express, PostgreSQL with Knex.js)
 - **Frontend:** React 19 single-page app built with Vite
-- **AI Engine:** Google Gemini API. Requires `LLM_API_KEY`; without it, AI replies are off and customers see a notice instead. `LLM_MODEL` defaults to `gemini-3.5-flash-lite`. Each business can spend up to `AI_DAILY_BUDGET_USD` per day (default $1, Addis Ababa time); after that, customers see the notice until midnight.
-- **Database:** PostgreSQL 15 or newer (16 tables with UUID keys)
+- **AI Engine:** Google Gemini API. Requires `LLM_API_KEY`; without it, AI replies are off and customers see a notice instead. `LLM_MODEL` defaults to `gemini-3.5-flash-lite`. Each business can spend up to `AI_DAILY_BUDGET_USD` per day (default $1, Addis Ababa time); after that, customers see the notice until midnight. One visitor can use about `AI_VISITOR_BUDGET_PERCENT` of it (default 20%). Behind a reverse proxy, set `TRUST_PROXY_HOPS` to the number of proxies, or all web visitors count as one.
+- **Database:** PostgreSQL 15 or newer
 
 ---
 

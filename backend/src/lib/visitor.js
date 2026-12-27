@@ -1,0 +1,31 @@
+/** Who an AI reply is for, so that one person cannot use up a shop's budget. */
+const crypto = require('crypto');
+const net = require('net');
+const config = require('../config');
+
+/**
+ * The part of an address that identifies one connection. A home or phone gets
+ * a whole IPv6 /64 and can switch freely inside it, so only the /64 counts.
+ */
+function networkOf(ip) {
+  const address = String(ip || '').replace(/^::ffff:(?=\d+\.)/i, '').replace(/%.*$/, '');
+  if (!net.isIPv6(address)) return address;
+  const [head, tail] = address.split('::');
+  const groups = head ? head.split(':') : [];
+  if (tail !== undefined) {
+    const end = tail ? tail.split(':') : [];
+    const length = end.length + (end.at(-1)?.includes('.') ? 1 : 0); // embedded IPv4 is two groups
+    groups.push(...Array(Math.max(0, 8 - groups.length - length)).fill('0'), ...end);
+  }
+  return `${groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(':')}::/64`;
+}
+
+/** A keyed hash: enough to recognise a visitor, without storing who they are. */
+function visitorKey(businessId, source, id) {
+  return crypto.createHmac('sha256', config.jwtSecret).update(`visitor:${businessId}:${source}:${id}`).digest('hex');
+}
+
+const webVisitor = (req, businessId) => visitorKey(businessId, 'web', networkOf(req.ip));
+const telegramVisitor = (userId, businessId) => visitorKey(businessId, 'telegram', userId);
+
+module.exports = { networkOf, webVisitor, telegramVisitor };

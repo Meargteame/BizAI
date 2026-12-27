@@ -41,6 +41,8 @@ async function startTestApp({ seed = false, env = {} } = {}) {
     LLM_API_KEY: '',
     LLM_MODEL: '',
     AI_DAILY_BUDGET_USD: '',
+    AI_VISITOR_BUDGET_PERCENT: '',
+    TRUST_PROXY_HOPS: '',
     CHANNEL_WEBHOOK_SECRET: crypto.randomBytes(32).toString('hex'),
     WHATSAPP_APP_SECRET: 'test-app-secret',
     WHATSAPP_VERIFY_TOKEN: 'test-verify-token',
@@ -60,6 +62,11 @@ async function startTestApp({ seed = false, env = {} } = {}) {
   };
 
   try {
+    // App code loaded before this point has already read .env and would use the
+    // development database. Stop before touching it.
+    if (require(path.join(SRC, 'config.js')).databaseUrl !== testUrl.toString()) {
+      throw new Error('App code was loaded before startTestApp(), so it is not using the test database. Require it afterwards.');
+    }
     const migrate = require(path.join(SRC, 'db', 'migrate.js'));
     const log = console.log;
     console.log = () => {};
@@ -131,4 +138,23 @@ function aiReply(text) {
   }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 }
 
-module.exports = { startTestApp, aiReply, BACKEND, SRC };
+/**
+ * Runs `send` `count` times in parallel, holding every AI call open until each
+ * request has either reached the AI or been answered without it. All calls
+ * really overlap, however slow the machine is.
+ */
+async function allAtOnce(ai, count, send) {
+  let [atAI, answered] = [0, 0];
+  let release;
+  const everyoneDecided = new Promise((r) => { release = r; });
+  const check = () => { if (atAI + answered >= count) release(); };
+  const before = ai.handler;
+  ai.handler = async () => { atAI++; check(); await everyoneDecided; return aiReply('ok'); };
+  try {
+    return await Promise.all(Array.from({ length: count }, () => send().finally(() => { answered++; check(); })));
+  } finally {
+    ai.handler = before;
+  }
+}
+
+module.exports = { startTestApp, aiReply, allAtOnce, BACKEND, SRC };

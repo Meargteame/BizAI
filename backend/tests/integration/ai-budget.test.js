@@ -2,13 +2,13 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { execFile } = require('node:child_process');
 const path = require('node:path');
-const { startTestApp, aiReply, BACKEND, SRC } = require('../helpers/testApp');
+const { startTestApp, aiReply, allAtOnce, BACKEND, SRC } = require('../helpers/testApp');
 
 const COST = 0.000111; // aiReply: 120 × $0.30/M + 30 × $2.50/M
 
 test('Each business has its own daily AI budget', async (t) => {
-  // A call reserves a little over $0.005, so $0.02 leaves room for three at once.
-  const app = await startTestApp({ env: { LLM_API_KEY: 'k', LLM_MODEL: 'gemini-3.5-flash-lite', LLM_TIMEOUT_MS: '300', AI_DAILY_BUDGET_USD: '0.02' } });
+  // All chats here come from one visitor, who may use the whole budget. A call reserves a little over $0.005, so $0.02 leaves room for three at once.
+  const app = await startTestApp({ env: { LLM_API_KEY: 'k', LLM_MODEL: 'gemini-3.5-flash-lite', LLM_TIMEOUT_MS: '300', AI_DAILY_BUDGET_USD: '0.02', AI_VISITOR_BUDGET_PERCENT: '100' } });
   t.after(() => app.close());
   const { request, db } = app;
   const first = await app.createOwner('first');
@@ -18,11 +18,10 @@ test('Each business has its own daily AI budget', async (t) => {
   const setUsed = (o, cost_usd) => db('ai_daily_usage').where({ business_id: o.business.id }).update({ cost_usd });
 
   await t.test('parallel requests cannot pass the limit together', async () => {
-    app.ai.handler = async () => { await new Promise((r) => setTimeout(r, 150)); return aiReply('ok'); };
-    const results = await Promise.all(Array.from({ length: 12 }, () => chat(first)));
+    const results = await allAtOnce(app.ai, 12, () => chat(first));
     const ok = results.filter((r) => r.ai_status === 'ok').length;
     assert.strictEqual(app.ai.calls.length, ok);
-    assert.ok(ok >= 1 && ok <= 3, `${ok} calls went through`);
+    assert.strictEqual(ok, 3);
     assert.strictEqual(results.filter((r) => r.ai_status === 'limited').length, 12 - ok);
     assert.strictEqual(await used(first), Number((ok * COST).toFixed(6)), 'settled to the real cost');
   });
@@ -52,7 +51,7 @@ test('Each business has its own daily AI budget', async (t) => {
     assert.strictEqual(app.ai.calls.length, calls, 'the provider was not called');
 
     const { daily_budget } = (await request('GET', '/api/integrations/status', { token: first.token })).body.data.ai;
-    assert.deepStrictEqual(daily_budget, { limit_usd: 0.02, used_usd: 0.02 });
+    assert.deepStrictEqual(daily_budget, { limit_usd: 0.02, used_usd: 0.02, visitor_percent: 100 });
   });
 
   await t.test('another business is unaffected', async () => {
@@ -84,12 +83,27 @@ test('Each business has its own daily AI budget', async (t) => {
   });
 });
 
-test('A broken budget setting falls back to a limit, never to unlimited', async () => {
-  const read = (AI_DAILY_BUDGET_USD) => new Promise((resolve, reject) => {
-    execFile(process.execPath, ['-e', `process.stdout.write('B=' + require(${JSON.stringify(path.join(SRC, 'config.js'))}).aiDailyBudgetUsd)`],
-      { cwd: BACKEND, env: { ...process.env, NODE_ENV: 'test', AI_DAILY_BUDGET_USD } },
-      (err, stdout) => (err ? reject(err) : resolve(stdout.match(/B=(.*)$/)[1])));
+test('Broken limit settings fall back to a limit, never to unlimited', async () => {
+  // One process reads every case, reloading only the config each time.
+  const cases = [
+    ['AI_DAILY_BUDGET_USD', 'aiDailyBudgetUsd', { '': 1, abc: 1, '-5': 1, Infinity: 1, 0: 0, 2.5: 2.5 }],
+    ['AI_VISITOR_BUDGET_PERCENT', 'aiVisitorBudgetPercent', { '': 20, abc: 20, '-5': 20, 0: 20, 101: 20, 100: 100, 35: 35 }],
+    ['TRUST_PROXY_HOPS', 'trustProxyHops', { '': 0, true: 0, '-1': 0, 1.5: 0, 99: 0, 0: 0, 2: 2 }],
+  ];
+  const script = `
+    const file = ${JSON.stringify(path.join(SRC, 'config.js'))};
+    const out = ${JSON.stringify(cases)}.map(([name, key, values]) => Object.keys(values).map((value) => {
+      process.env[name] = value;
+      delete require.cache[require.resolve(file)];
+      const read = require(file)[key];
+      process.env[name] = '';
+      return [value, read];
+    }));
+    process.stdout.write('OUT=' + JSON.stringify(out));`;
+  const stdout = await new Promise((resolve, reject) => {
+    execFile(process.execPath, ['-e', script], { cwd: BACKEND, env: { ...process.env, NODE_ENV: 'test' } },
+      (err, out) => (err ? reject(err) : resolve(out)));
   });
-  const values = ['', 'abc', '-5', 'Infinity', '0', '2.5'];
-  assert.deepStrictEqual(await Promise.all(values.map(read)), ['1', '1', '1', '1', '0', '2.5']);
+  const read = JSON.parse(stdout.match(/OUT=(.*)$/)[1]);
+  cases.forEach(([name, , values], i) => assert.deepStrictEqual(Object.fromEntries(read[i]), values, name));
 });

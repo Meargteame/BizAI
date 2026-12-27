@@ -12,7 +12,8 @@ async function findBusinessByConnection(channel, externalId) {
 }
 
 /**
- * Find or create the customer and lead for a person on a channel.
+ * Find or create the customer and lead for a person on a channel. Returns
+ * both IDs.
  * People are identified by the platform's own ID, never by display name.
  */
 async function findOrCreateContact({ businessId, channel, externalId, name, phone = null, notes = null, interest }) {
@@ -42,15 +43,39 @@ async function findOrCreateContact({ businessId, channel, externalId, name, phon
       await trx('channel_identities').insert({ ...identity, customer_id: customer.id });
     }
 
-    const lead = await trx('leads').where({ business_id: businessId, customer_id: customer.id }).first('id');
+    let lead = await trx('leads').where({ business_id: businessId, customer_id: customer.id }).first('id');
     if (!lead) {
-      await trx('leads').insert({
+      [lead] = await trx('leads').insert({
         business_id: businessId, customer_id: customer.id, name: customer.name, phone: customer.phone,
         status: 'new', source: channel, interest,
-      });
+      }).returning('id');
     }
-    return customer;
+    return { customerId: customer.id, leadId: lead.id };
   });
 }
 
-module.exports = { findBusinessByConnection, findOrCreateContact };
+/**
+ * The open conversation with one person in one chat, or a new one if there is
+ * none. The chat matters: what someone wrote privately must not become the
+ * history behind a reply in a group.
+ */
+async function findOrCreateConversation({ businessId, channel, chatId, customerId, leadId, title }) {
+  return db.transaction(async (trx) => {
+    await trx.raw('select pg_advisory_xact_lock(hashtextextended(?, 0))', [`conversation:${channel}:${chatId}:${customerId}`]);
+
+    const thread = { business_id: businessId, channel, external_chat_id: chatId, customer_id: customerId };
+    const existing = await trx('conversations')
+      .where(thread)
+      .whereNot({ status: 'closed' })
+      .orderBy('created_at', 'desc')
+      .first('id');
+    if (existing) return existing.id;
+
+    const [created] = await trx('conversations')
+      .insert({ ...thread, lead_id: leadId, title, status: 'open', is_public: true })
+      .returning('id');
+    return created.id;
+  });
+}
+
+module.exports = { findBusinessByConnection, findOrCreateContact, findOrCreateConversation };

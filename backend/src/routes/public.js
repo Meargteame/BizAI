@@ -3,6 +3,7 @@ const rateLimit = require('express-rate-limit');
 const db = require('../db/connection');
 const config = require('../config');
 const { isUuid } = require('../lib/tenant');
+const { webVisitor } = require('../lib/visitor');
 const { isValidDate, isValidTime, isPast } = require('../lib/booking');
 const { buildBusinessContext, searchKnowledge, buildSystemPrompt, isAIEnabled, generate, unavailableNotice, loadHistory } = require('../services/ai');
 
@@ -154,7 +155,7 @@ router.post('/chat/:slug', async (req, res) => {
 
     if (isUuid(convId)) {
       conversation = await db('conversations')
-        .where({ id: convId, business_id: business.id, is_public: true })
+        .where({ id: convId, business_id: business.id, is_public: true, channel })
         .first();
     }
 
@@ -202,7 +203,8 @@ router.post('/chat/:slug', async (req, res) => {
 
     // Call LLM
     const llmResult = await generate({
-      businessId: business.id, type: 'public_chat', messages: historyForLLM, systemPrompt,
+      businessId: business.id, visitor: webVisitor(req, business.id), type: 'public_chat',
+      messages: historyForLLM, systemPrompt,
     });
 
     const answered = llmResult.status === 'ok';
@@ -304,7 +306,7 @@ router.post('/leads/:slug', async (req, res) => {
     // Attach the chat it came from, so the owner sees what the customer asked
     if (isUuid(req.body.conversation_id)) {
       await db('conversations')
-        .where({ id: req.body.conversation_id, business_id: business.id, is_public: true })
+        .where({ id: req.body.conversation_id, business_id: business.id, is_public: true, channel: 'web_widget' })
         .whereNull('lead_id')
         .update({ lead_id: lead.id, customer_id: customer.id, updated_at: new Date() });
     }

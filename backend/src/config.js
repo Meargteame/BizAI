@@ -42,6 +42,29 @@ function resolveDailyBudget() {
   return 1;
 }
 
+/** The most of a business's daily AI budget that one visitor may use. */
+function resolveVisitorPercent() {
+  const raw = process.env.AI_VISITOR_BUDGET_PERCENT;
+  if (raw === undefined || raw.trim() === '') return 20;
+  const value = Number(raw);
+  if (value > 0 && value <= 100) return value;
+  console.warn('AI_VISITOR_BUDGET_PERCENT must be above 0 and at most 100. Using 20.');
+  return 20;
+}
+
+/**
+ * How many reverse proxies stand in front of this server. Visitors could fake
+ * their address if this were too high, so an unreadable value means none.
+ */
+function resolveProxyHops() {
+  const raw = process.env.TRUST_PROXY_HOPS;
+  if (raw === undefined || raw.trim() === '') return 0;
+  const value = Number(raw);
+  if (Number.isInteger(value) && value >= 0 && value <= 10) return value;
+  console.warn('TRUST_PROXY_HOPS must be a whole number from 0 to 10. Using 0.');
+  return 0;
+}
+
 const config = {
   port: parseInt(process.env.PORT || '3000', 10),
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -57,12 +80,15 @@ const config = {
   llmApiKey: process.env.LLM_API_KEY || '',
   llmModel: resolveLlmModel(),
   aiDailyBudgetUsd: resolveDailyBudget(), // per business
+  aiVisitorBudgetPercent: resolveVisitorPercent(),
   llmTimeoutMs: parseInt(process.env.LLM_TIMEOUT_MS || '20000', 10),
 
   // Inbound channel webhooks. Each stays disabled until its secret is set.
   channelWebhookSecret: process.env.CHANNEL_WEBHOOK_SECRET || '',
   whatsappAppSecret: process.env.WHATSAPP_APP_SECRET || '',
   whatsappVerifyToken: process.env.WHATSAPP_VERIFY_TOKEN || '',
+
+  trustProxyHops: resolveProxyHops(),
 
   // CORS
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',

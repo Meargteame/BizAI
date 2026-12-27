@@ -117,7 +117,7 @@ export default function ConversationsPage() {
           <div className="bz-empty">
             <div className="bz-empty-icon"><MessagesIcon size={24} /></div>
             <div className="bz-empty-title">No conversations yet</div>
-            <div className="bz-empty-desc">Customer chats from your public page, Telegram, and WhatsApp appear here.</div>
+            <div className="bz-empty-desc">Customer chats from your public page and Telegram appear here.</div>
           </div>
         </div>
       ) : (

@@ -78,6 +78,15 @@ test('AI enabled: only real model output counts as an answer', async (t) => {
     assert.strictEqual(app.ai.calls.at(-1).body.contents[0].role, 'user');
   });
 
+  await t.test('without a configured proxy, a faked address is ignored', async () => {
+    await db('ai_visitor_usage').del();
+    app.ai.handler = () => aiReply('ok');
+    for (const ip of ['1.1.1.1', '2.2.2.2']) {
+      await request('POST', `/api/public/chat/${slug}`, { body: { message: 'Hi' }, headers: { 'X-Forwarded-For': ip } });
+    }
+    assert.strictEqual((await db('ai_visitor_usage')).length, 1);
+  });
+
   await t.test('the fabricated grounding score endpoint is gone', async () => {
     assert.strictEqual((await O('POST', '/api/ai/grounding-test', { query: 'price' })).status, 404);
   });

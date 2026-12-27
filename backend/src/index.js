@@ -27,6 +27,9 @@ const integrationsRoutes = require('./routes/integrations');
 
 const app = express();
 
+// Decides whose address req.ip is, which the rate and AI limits rely on.
+app.set('trust proxy', config.trustProxyHops);
+
 // Ensure uploads folder exists
 const uploadsDir = path.join(__dirname, '..', 'uploads');
 if (!fs.existsSync(uploadsDir)) {

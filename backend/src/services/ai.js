@@ -128,16 +128,17 @@ function failure(status, reason) {
 /**
  * Generate text for a business. The only way routes may use the AI: it
  * enforces the daily budget before calling and records the cost afterwards.
- * Resolves like callLLM, plus status "limited" when the budget is used up.
+ * Customer-facing calls must pass `visitor` (see lib/visitor.js).
+ * Resolves like callLLM, plus status "limited" when a budget is used up.
  */
-async function generate({ businessId, userId = null, type, messages, systemPrompt }) {
+async function generate({ businessId, userId = null, visitor = null, type, messages, systemPrompt }) {
   if (!isAIEnabled()) return failure('disabled', 'no_api_key');
 
   const promptBytes = Buffer.byteLength(systemPrompt + messages.map((m) => m.content).join(''));
-  const reservation = await budget.reserve(businessId, promptBytes, MAX_OUTPUT_TOKENS);
-  if (!reservation) {
-    console.warn(`AI daily budget reached for business ${businessId}`);
-    return failure('limited', 'daily_budget');
+  const { reservation, refused } = await budget.reserve(businessId, visitor, promptBytes, MAX_OUTPUT_TOKENS);
+  if (refused) {
+    console.warn(`AI limit reached (${refused}) for business ${businessId}`);
+    return failure('limited', refused);
   }
 
   const result = await callLLM(messages, systemPrompt);
