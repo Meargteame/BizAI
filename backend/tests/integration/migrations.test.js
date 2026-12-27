@@ -49,7 +49,7 @@ test('Versioned migrations', async (t) => {
     for (const { conname } of rows) await db.raw('alter table leads drop constraint ??', [conname]);
     await db('leads').insert({ business_id: other.business.id, customer_id: customer.id, name: 'bad link' });
 
-    app.migrateAgain();
+    assert.match(app.migrateAgain(), /leads_customer_id\w*: existing rows link across businesses/);
     assert.deepStrictEqual(await recorded(), all);
     assert.strictEqual((await db('leads').where({ name: 'bad link' })).length, 1);
     await assert.rejects(db('leads').insert({ business_id: other.business.id, customer_id: customer.id, name: 'new' }), { code: '23503' });

@@ -63,7 +63,10 @@ test('One visitor cannot use up a business\'s AI budget', async (t) => {
     assert.strictEqual(networkOf('::1'), '0:0:0:0::/64');
     assert.strictEqual(networkOf('fe80::1%eth0'), 'fe80:0:0:0::/64');
     assert.strictEqual(networkOf('64:ff9b::1.2.3.4'), '64:ff9b:0:0::/64');
-    assert.strictEqual(networkOf(undefined), '');
+    assert.strictEqual(networkOf('10.0.0.1:51001'), '10.0.0.1');
+    assert.strictEqual(networkOf('[2001:db8::1]:443'), same);
+    assert.strictEqual(networkOf(undefined), 'unknown');
+    assert.strictEqual(networkOf('spoofed'), 'unknown');
   });
 
   await t.test('no address is stored', async () => {

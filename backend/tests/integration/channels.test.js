@@ -132,6 +132,27 @@ test('Channel messages reach the right customer and the right business', async (
     assert.strictEqual(lead.name, 'Liya');
   });
 
+  await t.test('WhatsApp: a message lost in a crash is handled on the retry', async () => {
+    await reset();
+    const id = 'wamid.crash';
+    const send = () => whatsapp([change('10001', message('251911000006', id))]);
+    await db('webhook_events').insert({ business_id: first.business.id, channel: 'whatsapp', scope: 'global', event_id: id });
+    assert.strictEqual((await send()).status, 503, 'may still be in progress');
+    await db('webhook_events').where({ event_id: id }).update({ created_at: db.raw("now() - interval '10 minutes'") });
+    assert.strictEqual((await send()).status, 200);
+    assert.strictEqual((await leads(first)).length, 1);
+  });
+
+  await t.test('no lead is created when the owner has turned lead capture off', async () => {
+    await reset();
+    await db('businesses').where({ id: first.business.id }).update({ ai_can_capture_leads: false });
+    await telegram(first, { id: 50, first_name: 'Selam' });
+    await whatsapp([change('10001', message('251911000007'))]);
+    assert.strictEqual((await customers(first)).length, 2);
+    assert.strictEqual((await leads(first)).length, 0);
+    await db('businesses').where({ id: first.business.id }).update({ ai_can_capture_leads: true });
+  });
+
   await t.test('status shows WhatsApp only for a business with a linked number', async () => {
     const third = await app.createOwner('third');
     const status = async (o) => (await request('GET', '/api/integrations/status', { token: o.token })).body.data.whatsapp;

@@ -13,10 +13,10 @@ test('Telegram conversations appear in the inbox', async (t) => {
   app.ai.handler = () => aiReply('We open at 8.');
 
   let update = 1;
-  const telegram = (text, { from = 1, chat = from, name = 'Sara', o = first, id = update++ } = {}) =>
+  const telegram = (text, { from = 1, chat = from, name = 'Sara', o = first, id = update++, ...extra } = {}) =>
     request('POST', `/api/integrations/telegram/webhook?business_id=${o.business.id}`, {
       headers: { 'X-Telegram-Bot-Api-Secret-Token': telegramSecretFor(o.business.id) },
-      body: { update_id: id, message: { chat: { id: chat }, from: { id: from, first_name: name }, text } },
+      body: { update_id: id, message: { chat: { id: chat }, from: { id: from, first_name: name }, text, ...extra } },
     });
   const inbox = async (o = first) => (await request('GET', '/api/conversations?channel=telegram', { token: o.token })).body.data;
   const open = async (id, o = first) => request('GET', `/api/conversations/${id}`, { token: o.token });
@@ -107,6 +107,68 @@ test('Telegram conversations appear in the inbox', async (t) => {
     const [conv] = await inbox();
     assert.deepStrictEqual((await said(conv.id)).map(([role]) => role), ['user', 'assistant']);
     assert.deepStrictEqual(sentToAI(), ['try me']);
+  });
+
+  await t.test('a message cut short by a crash is answered on the retry, without copies', async () => {
+    await reset();
+    await telegram('before');
+    const [conv] = await inbox();
+    // What a server that died after storing the question leaves behind.
+    await db('webhook_events').insert({ business_id: first.business.id, channel: 'telegram', scope: first.business.id, event_id: '9002' });
+    await db('messages').insert({ conversation_id: conv.id, role: 'user', content: 'crashed', external_id: '9002' });
+    assert.strictEqual((await telegram('crashed', { id: 9002 })).status, 503, 'may still be in progress');
+
+    await db('webhook_events').where({ event_id: '9002' }).update({ created_at: db.raw("now() - interval '10 minutes'") });
+    assert.strictEqual((await telegram('crashed', { id: 9002 })).body.method, 'sendMessage');
+    assert.deepStrictEqual((await said(conv.id)).map(([, content]) => content), ['before', 'We open at 8.', 'crashed', 'We open at 8.']);
+    assert.strictEqual((await telegram('crashed', { id: 9002 })).body?.method, undefined);
+  });
+
+  await t.test('a failure after the reply leaves no reply behind', async () => {
+    await reset();
+    const webhookAuth = require('../../src/lib/webhookAuth');
+    const { completeEvent } = webhookAuth;
+    webhookAuth.completeEvent = async () => { throw new Error('database lost'); };
+    assert.strictEqual((await telegram('late failure', { id: 9003 })).status, 500);
+    webhookAuth.completeEvent = completeEvent;
+    assert.strictEqual((await telegram('late failure', { id: 9003 })).status, 200);
+    assert.strictEqual((await said((await inbox())[0].id)).length, 2);
+  });
+
+  await t.test('pressing Start gets a welcome, not an AI answer or a lead', async () => {
+    await reset();
+    const calls = app.ai.calls.length;
+    for (const text of ['/start', '/start promo_1', '/start@shop_bot']) {
+      assert.match((await telegram(text, { from: 40 })).body.text, /^Welcome to first shop!/);
+    }
+    assert.strictEqual(app.ai.calls.length, calls);
+    assert.strictEqual((await inbox()).length, 0);
+    await telegram('How much is the red dress?', { from: 40 });
+    const [conv] = await inbox();
+    assert.strictEqual(conv.title, 'How much is the red dress?');
+    assert.strictEqual((await open(conv.id)).body.data.lead.interest, 'How much is the red dress?');
+  });
+
+  await t.test('a question written under a photo is answered', async () => {
+    await reset();
+    await telegram(undefined, { caption: 'How much is this?' });
+    assert.deepStrictEqual((await said((await inbox())[0].id))[0], ['user', '[Attachment] How much is this?']);
+    assert.strictEqual((await telegram(undefined)).status, 200, 'a photo without text is ignored');
+  });
+
+  await t.test('the dashboard counts a returning customer as a conversation today', async () => {
+    await reset();
+    const today = async () => (await request('GET', '/api/analytics/dashboard', { token: first.token })).body.data.cards.conversations;
+    await telegram('last week');
+    await db('conversations').update({ created_at: db.raw("now() - interval '7 days'") });
+    await db('messages').update({ created_at: db.raw("now() - interval '7 days'") });
+    assert.strictEqual(await today(), 0);
+    await telegram('today');
+    await telegram('today again');
+    assert.strictEqual(await today(), 1);
+    const { body } = await request('GET', '/api/analytics?period=today', { token: first.token });
+    assert.strictEqual(body.data.total_conversations, 1);
+    assert.strictEqual(body.data.conversation_volume.at(-1).count, 1);
   });
 
   await t.test('a notice is stored as a notice, not as an AI answer', async () => {

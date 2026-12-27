@@ -1,5 +1,6 @@
 const express = require('express');
 const db = require('../db/connection');
+const { activeConversations } = require('../lib/activity');
 const { authenticate, resolveBusiness } = require('../middleware/auth');
 
 const router = express.Router();
@@ -25,10 +26,7 @@ router.get('/', async (req, res) => {
     }
 
     // Total conversations in period
-    const [{ count: totalConversations }] = await db('conversations')
-      .where({ business_id: bid })
-      .where('created_at', '>=', dateFilter)
-      .count('id as count');
+    const [{ count: totalConversations }] = await activeConversations(bid, dateFilter).countDistinct('c.id as count');
 
     // New leads in period
     const [{ count: newLeads }] = await db('leads')
@@ -66,12 +64,10 @@ router.get('/', async (req, res) => {
       .count('id as count');
 
     // Conversation volume by day (last 7 days)
-    const conversationVolume = await db('conversations')
-      .where({ business_id: bid })
-      .where('created_at', '>=', new Date(Date.now() - 7 * 24 * 60 * 60 * 1000))
-      .select(db.raw("DATE(created_at) as date"))
-      .count('id as count')
-      .groupBy(db.raw("DATE(created_at)"))
+    const conversationVolume = await activeConversations(bid, new Date(Date.now() - 7 * 24 * 60 * 60 * 1000))
+      .select(db.raw('DATE(m.created_at) as date'))
+      .countDistinct('c.id as count')
+      .groupBy(db.raw('DATE(m.created_at)'))
       .orderBy('date', 'asc');
 
     return res.json({
@@ -105,10 +101,7 @@ router.get('/dashboard', async (req, res) => {
       .where('created_at', '>=', today)
       .count('id as count');
 
-    const [{ count: totalConversations }] = await db('conversations')
-      .where({ business_id: bid })
-      .where('created_at', '>=', today)
-      .count('id as count');
+    const [{ count: totalConversations }] = await activeConversations(bid, today).countDistinct('c.id as count');
 
     const [{ count: appointments }] = await db('appointments')
       .where({ business_id: bid })

@@ -13,10 +13,10 @@ async function findBusinessByConnection(channel, externalId) {
 
 /**
  * Find or create the customer and lead for a person on a channel. Returns
- * both IDs.
+ * both IDs; leadId is null if there is no lead and `captureLead` is off.
  * People are identified by the platform's own ID, never by display name.
  */
-async function findOrCreateContact({ businessId, channel, externalId, name, phone = null, notes = null, interest }) {
+async function findOrCreateContact({ businessId, channel, externalId, name, phone = null, notes = null, interest, captureLead }) {
   return db.transaction(async (trx) => {
     // Serialise first messages from the same person, so they create one record.
     await trx.raw('select pg_advisory_xact_lock(hashtextextended(?, 0))', [`${businessId}:${channel}:${externalId}`]);
@@ -44,13 +44,13 @@ async function findOrCreateContact({ businessId, channel, externalId, name, phon
     }
 
     let lead = await trx('leads').where({ business_id: businessId, customer_id: customer.id }).first('id');
-    if (!lead) {
+    if (!lead && captureLead) {
       [lead] = await trx('leads').insert({
         business_id: businessId, customer_id: customer.id, name: customer.name, phone: customer.phone,
         status: 'new', source: channel, interest,
       }).returning('id');
     }
-    return { customerId: customer.id, leadId: lead.id };
+    return { customerId: customer.id, leadId: lead?.id || null };
   });
 }
 

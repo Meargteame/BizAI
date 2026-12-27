@@ -8,8 +8,13 @@ const config = require('../config');
  * a whole IPv6 /64 and can switch freely inside it, so only the /64 counts.
  */
 function networkOf(ip) {
-  const address = String(ip || '').replace(/^::ffff:(?=\d+\.)/i, '').replace(/%.*$/, '');
-  if (!net.isIPv6(address)) return address;
+  const address = String(ip || '')
+    .replace(/^\[(.+)\](:\d+)?$/, '$1') // some proxies add a port, which changes on every connection
+    .replace(/^::ffff:(?=\d+\.)/i, '')
+    .replace(/^(\d+\.\d+\.\d+\.\d+):\d+$/, '$1')
+    .replace(/%.*$/, '');
+  if (!net.isIP(address)) return 'unknown'; // unreadable addresses share one limit
+  if (net.isIPv4(address)) return address;
   const [head, tail] = address.split('::');
   const groups = head ? head.split(':') : [];
   if (tail !== undefined) {

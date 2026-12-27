@@ -41,21 +41,23 @@ test('Access hardening', async (t) => {
   const loads = (file, env) => new Promise((resolve) => {
     execFile(process.execPath, ['-e', `require(${JSON.stringify(path.join(SRC, file))})`], {
       cwd: BACKEND, env: { ...process.env, ...env }, timeout: 20000,
-    }, (err) => resolve(!err));
+    }, (err, stdout, stderr) => resolve(!err || stderr));
   });
 
   await t.test('production refuses to start with a missing or placeholder JWT secret', async () => {
     const secrets = ['', 'short', 'dev-secret-change-me', 'please-change-this-value-to-something-random', 'f'.repeat(64)];
     const started = await Promise.all(secrets.map((JWT_SECRET) => loads('config.js', { NODE_ENV: 'production', JWT_SECRET })));
-    assert.deepStrictEqual(started, [false, false, false, false, true]);
+    assert.strictEqual(started.pop(), true);
+    for (const error of started) assert.match(String(error), /JWT_SECRET must be a random value/);
   });
 
   await t.test('the seed script refuses production and remote databases', async () => {
     const before = (await app.db('users')).length;
-    assert.deepStrictEqual(await Promise.all([
+    const refusals = await Promise.all([
       loads('db/seed.js', { NODE_ENV: 'production' }),
       loads('db/seed.js', { DATABASE_URL: 'postgresql://u:p@db.example.invalid:5432/x' }),
-    ]), [false, false]);
+    ]);
+    for (const error of refusals) assert.match(String(error), /Refusing to seed/);
     assert.strictEqual((await app.db('users')).length, before);
   });
 });

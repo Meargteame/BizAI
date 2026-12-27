@@ -3,7 +3,7 @@ const rateLimit = require('express-rate-limit');
 const db = require('../db/connection');
 const config = require('../config');
 const { isUuid } = require('../lib/tenant');
-const { webVisitor } = require('../lib/visitor');
+const { webVisitor, networkOf } = require('../lib/visitor');
 const { isValidDate, isValidTime, isPast } = require('../lib/booking');
 const { buildBusinessContext, searchKnowledge, buildSystemPrompt, isAIEnabled, generate, unavailableNotice, loadHistory } = require('../services/ai');
 
@@ -33,6 +33,7 @@ function findContactError(body) {
 const publicLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: config.publicRateLimitPerMinute,
+  keyGenerator: (req) => networkOf(req.ip),
   message: { success: false, error: 'Too many requests. Please try again shortly.' },
 });
 

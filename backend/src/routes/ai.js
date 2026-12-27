@@ -4,6 +4,7 @@ const { body } = require('express-validator');
 const db = require('../db/connection');
 const config = require('../config');
 const { authenticate, resolveBusiness } = require('../middleware/auth');
+const { activeConversations } = require('../lib/activity');
 const { handleValidation } = require('../middleware/validate');
 const { buildBusinessContext, searchKnowledge, buildSystemPrompt, generate, loadHistory } = require('../services/ai');
 
@@ -194,6 +195,9 @@ Instructions:
 router.post('/generate-promotion', authenticate, resolveBusiness, async (req, res) => {
   try {
     const { product_id, details, platform } = req.body;
+    if (String(details || '').length > 2000 || String(platform || '').length > 100) {
+      return res.status(422).json({ success: false, error: 'Details must be at most 2000 characters' });
+    }
     const business = await db('businesses').where({ id: req.businessId }).first();
     let productInfo = '';
 
@@ -351,10 +355,7 @@ async function buildDataContext(businessId, message) {
   }
 
   if (lower.includes('conversation')) {
-    const [{ count: todayConvs }] = await db('conversations')
-      .where({ business_id: businessId })
-      .where('created_at', '>=', today)
-      .count('id as count');
+    const [{ count: todayConvs }] = await activeConversations(businessId, today).countDistinct('c.id as count');
     context += `Conversations today: ${todayConvs}\n`;
   }
 

@@ -33,8 +33,8 @@ function costOf({ inputTokens, outputTokens }) {
  * `visitor` is a key from lib/visitor.js, or null for the business's own staff.
  */
 async function reserve(businessId, visitor, promptBytes, maxOutputTokens) {
-  // Half a token per byte is deliberately high for both English and Amharic.
-  const amount = costOf({ inputTokens: Math.ceil(promptBytes / 2), outputTokens: maxOutputTokens });
+  // Text never has more tokens than bytes; digits come close to one each.
+  const amount = costOf({ inputTokens: promptBytes, outputTokens: maxOutputTokens });
   const limit = config.aiDailyBudgetUsd;
   if (amount > limit) return { refused: 'daily_budget' };
 

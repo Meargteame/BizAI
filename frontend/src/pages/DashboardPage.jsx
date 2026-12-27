@@ -106,7 +106,7 @@ export default function DashboardPage() {
             <div className="bz-empty-icon"><MessagesIcon size={24} /></div>
             <div className="bz-empty-title">No conversations yet</div>
             <div className="bz-empty-desc">
-              When customers chat via your public page, Telegram, or WhatsApp, conversations appear here.
+              When customers chat via your public page or Telegram, conversations appear here.
             </div>
             {publicUrl && (
               <a href={publicUrl} target="_blank" rel="noopener noreferrer" className="bz-btn bz-btn--primary bz-btn--sm" style={{ marginTop: 8 }}>

@@ -57,6 +57,8 @@
 ## 🏃 Quick Start Guide
 
 ### 1. Database Setup & Migration
+Copy `backend/.env.example` to `backend/.env` and fill in your own values.
+
 Make sure PostgreSQL is running on `localhost:5432`, then run:
 
 ```bash

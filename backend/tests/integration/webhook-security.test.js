@@ -57,8 +57,12 @@ test('Channel webhooks reject forged, unauthorized and replayed messages', async
     const body = update('one time only');
     const calls = app.ai.calls.length;
     const results = await Promise.all(Array.from({ length: 5 }, () => telegram(body)));
-    assert.ok(results.every((r) => r.status === 200));
+    // 503 means "still being handled, ask again"; Telegram then retries.
+    assert.ok(results.every((r) => [200, 503].includes(r.status)));
     assert.strictEqual(results.filter((r) => r.body?.method === 'sendMessage').length, 1);
+    const later = await telegram(body);
+    assert.strictEqual(later.status, 200);
+    assert.notStrictEqual(later.body?.method, 'sendMessage');
     assert.strictEqual(app.ai.calls.length, calls + 1);
   });
 

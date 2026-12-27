@@ -187,6 +187,13 @@ function fitTelegram(text) {
   return `${text.slice(0, TELEGRAM_MAX_LENGTH - 1).replace(/[\uD800-\uDBFF]$/, '')}…`;
 }
 
+/** What the customer wrote. Text sent with a photo or file is its caption. */
+function telegramText(message) {
+  if (typeof message?.text === 'string') return message.text;
+  if (typeof message?.caption === 'string' && message.caption) return `[Attachment] ${message.caption}`;
+  return null;
+}
+
 // ── POST /api/integrations/telegram/webhook ───────
 // Real incoming Telegram Bot Webhook
 router.post('/telegram/webhook', async (req, res) => {
@@ -200,22 +207,35 @@ router.post('/telegram/webhook', async (req, res) => {
 
   const update = req.body;
   if (!Number.isSafeInteger(update?.update_id)) return res.sendStatus(400);
-  if (typeof update.message?.text !== 'string' || !update.message.chat) {
-    return res.sendStatus(200); // authentic, but not a text message
+  const text = telegramText(update.message);
+  if (text === null || !update.message.chat) {
+    return res.sendStatus(200); // authentic, but nothing written
   }
   const senderId = update.message.from?.id;
   if (!Number.isSafeInteger(senderId)) return res.sendStatus(200); // no identifiable person
 
   let claim = null;
-  let received = null;
+  let exchange = null;
   try {
-    const { chat, from, text } = update.message;
+    const { chat, from } = update.message;
     const business = await db('businesses').where({ id: businessId }).first();
     if (!business) return res.sendStatus(401);
 
     const event = { channel: 'telegram', scope: business.id, eventId: update.update_id, businessId: business.id };
-    if (!(await webhookAuth.claimEvent(event))) return res.sendStatus(200); // already handled
+    const state = await webhookAuth.claimEvent(event);
+    if (state !== 'claimed') return res.sendStatus(state === 'done' ? 200 : 503);
     claim = event;
+
+    // Telegram sends this when someone opens the bot. It is not a question, so
+    // it needs no AI answer and must not become the topic of the conversation.
+    if (/^\/start(@\w+)?(\s|$)/.test(text)) {
+      await webhookAuth.completeEvent(event);
+      return res.json({
+        method: 'sendMessage',
+        chat_id: chat.id,
+        text: `Welcome to ${business.name}! Write your question here.\n\nእንኳን ወደ ${business.name} በደህና መጡ! ጥያቄዎን እዚህ ይጻፉ።`,
+      });
+    }
 
     const senderName = [from?.first_name, from?.last_name].filter(Boolean).join(' ') || from?.username || 'Telegram Contact';
 
@@ -226,6 +246,7 @@ router.post('/telegram/webhook', async (req, res) => {
       name: senderName,
       notes: from.username ? `Telegram handle: @${from.username}` : null,
       interest: text.substring(0, 160),
+      captureLead: business.ai_can_capture_leads,
     });
     const conversationId = await findOrCreateConversation({
       businessId: business.id,
@@ -236,10 +257,12 @@ router.post('/telegram/webhook', async (req, res) => {
       title: text.substring(0, 80),
     });
 
+    // Both messages carry the update ID, so an attempt that was cut short can
+    // be removed and redone without leaving copies.
+    exchange = { conversation_id: conversationId, external_id: String(update.update_id) };
+    await db('messages').where(exchange).del();
     const history = await loadHistory(conversationId, 16);
-    [received] = await db('messages')
-      .insert({ conversation_id: conversationId, role: 'user', content: text })
-      .returning('id');
+    await db('messages').insert({ ...exchange, role: 'user', content: text });
     await db('conversations').where({ id: conversationId, business_id: business.id }).update({ updated_at: new Date() });
 
     // Build context & reply
@@ -259,15 +282,14 @@ router.post('/telegram/webhook', async (req, res) => {
     // Store exactly what is sent. A notice is "system", never an AI answer.
     const answered = result.status === 'ok';
     const reply = fitTelegram(answered ? result.content : unavailableNotice(business, text));
-    await db('messages').insert({
-      conversation_id: conversationId, role: answered ? 'assistant' : 'system', content: reply,
-    });
+    await db('messages').insert({ ...exchange, role: answered ? 'assistant' : 'system', content: reply });
 
     await db('analytics_events').insert({
       business_id: business.id,
       event_type: 'customer_inquiry',
       event_data: JSON.stringify({ channel: 'telegram', chat_id: chat.id, conversation_id: conversationId }),
     });
+    await webhookAuth.completeEvent(event);
 
     return res.json({
       method: 'sendMessage',
@@ -277,7 +299,7 @@ router.post('/telegram/webhook', async (req, res) => {
   } catch (err) {
     console.error('Telegram webhook error:', err);
     // Telegram will send this message again; do not keep it twice.
-    if (received) await db('messages').where({ id: received.id }).del().catch(() => {});
+    if (exchange) await db('messages').where(exchange).del().catch(() => {});
     if (claim) await webhookAuth.releaseEvent(claim).catch(() => {});
     return res.sendStatus(500); // Telegram will retry
   }
@@ -303,6 +325,7 @@ router.post('/whatsapp/webhook', async (req, res) => {
   if (!webhookAuth.verifyWhatsAppSignature(req)) return res.sendStatus(401);
 
   let claim = null;
+  let busy = false;
   try {
     // One request can carry messages for several numbers.
     const changes = (Array.isArray(req.body?.entry) ? req.body.entry : []).flatMap((e) => e?.changes || []);
@@ -322,8 +345,11 @@ router.post('/whatsapp/webhook', async (req, res) => {
         if (message?.type !== 'text' || !message.id || typeof message.from !== 'string') continue;
 
         const event = { channel: 'whatsapp', scope: 'global', eventId: message.id, businessId };
-        if (!(await webhookAuth.claimEvent(event))) continue; // already handled
+        const state = await webhookAuth.claimEvent(event);
+        if (state === 'busy') busy = true;
+        if (state !== 'claimed') continue;
         claim = event;
+        const business = await db('businesses').where({ id: businessId }).first('ai_can_capture_leads');
         await findOrCreateContact({
           businessId,
           channel: 'whatsapp',
@@ -331,11 +357,13 @@ router.post('/whatsapp/webhook', async (req, res) => {
           name: `WhatsApp ${message.from.slice(-4)}`,
           phone: message.from,
           interest: message.text?.body?.substring(0, 160) || 'WhatsApp message',
+          captureLead: business.ai_can_capture_leads,
         });
+        await webhookAuth.completeEvent(event);
         claim = null;
       }
     }
-    return res.sendStatus(200);
+    return res.sendStatus(busy ? 503 : 200);
   } catch (err) {
     console.error('WhatsApp webhook error:', err);
     if (claim) await webhookAuth.releaseEvent(claim).catch(() => {});

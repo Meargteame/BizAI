@@ -25,7 +25,8 @@ function runScript(file, env) {
 
 async function startTestApp({ seed = false, env = {} } = {}) {
   require('dotenv').config({ path: path.join(BACKEND, '.env'), quiet: true });
-  const adminUrl = new URL(process.env.TEST_DATABASE_ADMIN_URL || process.env.DATABASE_URL);
+  const adminUrl = new URL(process.env.TEST_DATABASE_ADMIN_URL || process.env.DATABASE_URL
+    || 'postgresql://postgres:root@localhost:5432/bizai'); // the app's own default
   if (!['localhost', '127.0.0.1', '[::1]'].includes(adminUrl.hostname)) {
     throw new Error('Tests only run against a local PostgreSQL server');
   }
