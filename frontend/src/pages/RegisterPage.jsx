@@ -1,6 +1,14 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import AuthLayout, { AuthField, AuthSubmit } from '../components/AuthLayout';
+import { BriefcaseIcon, PackageIcon, SendIcon } from '../components/icons/Icons';
+
+const STEPS = [
+  { icon: BriefcaseIcon, title: 'Describe your business', text: 'Location, phone and opening hours' },
+  { icon: PackageIcon, title: 'Add what you sell', text: 'Products and prices in Birr' },
+  { icon: SendIcon, title: 'Share your chat page', text: 'Send the link or connect Telegram' },
+];
 
 export default function RegisterPage() {
   const { register } = useAuth();
@@ -30,73 +38,27 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="bz-auth-page">
-      <div className="bz-auth-card">
-        <div className="bz-auth-logo">
-          <div className="bz-auth-logo-mark">B</div>
-          <span className="bz-auth-logo-name">BizAI</span>
-        </div>
-
-        <h1 className="bz-auth-title">Create your account</h1>
-        <p className="bz-auth-subtitle">Set up your AI business assistant in minutes</p>
-
-        {error && <div className="bz-error-box" style={{ marginBottom: 16 }}>⚠ {error}</div>}
-
-        <form className="bz-auth-form" onSubmit={submit}>
-          <div className="bz-form-group">
-            <label className="bz-label">Full name</label>
-            <input
-              className="bz-input"
-              name="name"
-              value={form.name}
-              onChange={handle}
-              placeholder="Abebe Bikila"
-              required
-              autoFocus
-            />
-          </div>
-
-          <div className="bz-form-group">
-            <label className="bz-label">Email address</label>
-            <input
-              className="bz-input"
-              type="email"
-              name="email"
-              value={form.email}
-              onChange={handle}
-              placeholder="you@business.com"
-              required
-            />
-          </div>
-
-          <div className="bz-form-group">
-            <label className="bz-label">Password</label>
-            <input
-              className="bz-input"
-              type="password"
-              name="password"
-              value={form.password}
-              onChange={handle}
-              placeholder="Min. 8 characters"
-              required
-            />
-          </div>
-
-          <button
-            type="submit"
-            className="bz-btn bz-btn--primary bz-btn--lg bz-btn--full"
-            disabled={loading}
-            style={{ marginTop: 4 }}
-          >
-            {loading ? <span className="bz-spinner" /> : null}
-            {loading ? 'Creating account…' : 'Create account'}
-          </button>
-        </form>
-
-        <p className="bz-auth-link">
-          Already have an account? <Link to="/login">Sign in</Link>
-        </p>
-      </div>
-    </div>
+    <AuthLayout
+      title="Create your account"
+      subtitle="Set up an assistant that answers your customers for you."
+      error={error}
+      footer={<>Already have an account? <Link to="/login">Sign in</Link></>}
+      panelTitle={<>Three Steps to<br />Your Own Assistant</>}
+      panelText="Fill in what customers usually ask about. BizAI takes it from there."
+      panel={
+        <ol className="au-steps">
+          {STEPS.map(({ icon: Icon, title, text }) => (
+            <li key={title}><span><Icon size={17} /></span><div><b>{title}</b><small>{text}</small></div></li>
+          ))}
+        </ol>
+      }
+    >
+      <form onSubmit={submit}>
+        <AuthField label="Full name" name="name" value={form.name} onChange={handle} placeholder="Abebe Bikila" autoComplete="name" autoFocus />
+        <AuthField label="Email address" type="email" name="email" value={form.email} onChange={handle} placeholder="you@business.com" autoComplete="email" />
+        <AuthField label="Password" hint="Use at least 8 characters." type="password" name="password" value={form.password} onChange={handle} placeholder="Choose a password" autoComplete="new-password" />
+        <AuthSubmit loading={loading} loadingText="Creating account…">Create account</AuthSubmit>
+      </form>
+    </AuthLayout>
   );
 }

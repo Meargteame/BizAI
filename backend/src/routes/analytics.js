@@ -1,6 +1,7 @@
 const express = require('express');
 const db = require('../db/connection');
 const { activeConversations } = require('../lib/activity');
+const { TIME_ZONE, localDate, startOfDay } = require('../lib/time');
 const { authenticate, resolveBusiness } = require('../middleware/auth');
 
 const router = express.Router();
@@ -93,8 +94,7 @@ router.get('/', async (req, res) => {
 router.get('/dashboard', async (req, res) => {
   try {
     const bid = req.businessId;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = startOfDay();
 
     const [{ count: newLeads }] = await db('leads')
       .where({ business_id: bid })
@@ -105,7 +105,8 @@ router.get('/dashboard', async (req, res) => {
 
     const [{ count: appointments }] = await db('appointments')
       .where({ business_id: bid })
-      .where('date', '>=', today.toISOString().split('T')[0])
+      .where('date', '>=', localDate())
+      .whereIn('status', ['pending', 'confirmed'])
       .count('id as count');
 
     const [{ count: followUps }] = await db('leads')
@@ -162,6 +163,53 @@ router.get('/dashboard', async (req, res) => {
     });
   } catch (err) {
     console.error('Dashboard analytics error:', err);
+    return res.status(500).json({ success: false, error: 'Something went wrong' });
+  }
+});
+
+// ── GET /api/analytics/daily ─────────────────────
+// Customer chats and new leads per day, for the dashboard chart. Quiet days are 0.
+router.get('/daily', async (req, res) => {
+  try {
+    const days = req.query.days === '30' ? 30 : 7;
+    const today = localDate();
+    const since = new Date(startOfDay(today).getTime() - (days - 1) * 24 * 60 * 60 * 1000);
+    const { rows } = await db.raw(`
+      with chats as (
+        select cast(m.created_at at time zone :tz as date) as day, cast(count(distinct c.id) as int) as total
+        from conversations c join messages m on m.conversation_id = c.id
+        where c.business_id = :bid and c.is_public and m.role = 'user' and m.created_at >= :since
+        group by 1
+      ), new_leads as (
+        select cast(created_at at time zone :tz as date) as day, cast(count(*) as int) as total
+        from leads where business_id = :bid and created_at >= :since
+        group by 1
+      )
+      select d.day as date, coalesce(chats.total, 0) as conversations, coalesce(new_leads.total, 0) as leads
+      from (select cast(:today as date) - i as day from generate_series(0, cast(:days as int) - 1) i) d
+      left join chats on chats.day = d.day
+      left join new_leads on new_leads.day = d.day
+      order by d.day`, { tz: TIME_ZONE, bid: req.businessId, since, today, days });
+    return res.json({ success: true, data: rows });
+  } catch (err) {
+    console.error('Daily analytics error:', err);
+    return res.status(500).json({ success: false, error: 'Something went wrong' });
+  }
+});
+
+// ── GET /api/analytics/waiting ───────────────────
+// Customers who wrote last or only got an automatic notice. Every page asks for
+// this now and then, so it is one small query.
+router.get('/waiting', async (req, res) => {
+  try {
+    const { rows: [{ waiting }] } = await db.raw(`
+      select cast(count(*) as int) as waiting from conversations c
+      where c.business_id = ? and c.is_public and (
+        select m.role from messages m where m.conversation_id = c.id order by m.created_at desc limit 1
+      ) in ('user', 'system')`, [req.businessId]);
+    return res.json({ success: true, data: { waiting } });
+  } catch (err) {
+    console.error('Waiting customers error:', err);
     return res.status(500).json({ success: false, error: 'Something went wrong' });
   }
 });

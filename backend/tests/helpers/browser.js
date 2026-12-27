@@ -27,6 +27,7 @@ async function launchBrowser() {
     '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', // tests never leave this machine
     '--disable-background-networking', '--disable-component-update', // helpers that outlive the browser
     '--disable-features=OptimizationGuideOnDeviceModel,OptimizationHints',
+    '--force-prefers-reduced-motion', // no animation work, which slows a busy machine
     '--no-first-run', '--no-default-browser-check', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });
 
   try {

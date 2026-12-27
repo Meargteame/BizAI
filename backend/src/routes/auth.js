@@ -7,6 +7,8 @@ const config = require('../config');
 const db = require('../db/connection');
 const { authenticate } = require('../middleware/auth');
 const { handleValidation } = require('../middleware/validate');
+const { canSendMail } = require('../services/mail');
+const { sendResetLink, resetPassword } = require('../services/passwordReset');
 
 const router = express.Router();
 
@@ -107,6 +109,48 @@ router.post('/login', [
     });
   } catch (err) {
     console.error('Login error:', err);
+    return res.status(500).json({ success: false, error: 'Something went wrong. Please try again.' });
+  }
+});
+
+// ── POST /api/auth/forgot-password ───────────────
+const resetLimiter = (max, keyGenerator) => rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max,
+  ...(keyGenerator && { keyGenerator }),
+  message: { success: false, error: 'Too many attempts. Please try again in an hour.' },
+});
+
+router.post('/forgot-password', resetLimiter(30), [
+  body('email')
+    .trim()
+    .isEmail().withMessage('Please enter a valid email address')
+    .normalizeEmail(), // must match registration
+  handleValidation,
+], resetLimiter(5, (req) => String(req.body.email).toLowerCase()), (req, res) => {
+  if (!canSendMail()) {
+    return res.status(503).json({ success: false, error: 'Password reset is not available right now. Please contact support.' });
+  }
+  // Answers at once and always the same, so nobody can find out who has an account.
+  sendResetLink(req.body.email.toLowerCase()).catch((err) => console.error('Password reset email error:', err.message));
+  return res.json({ success: true, data: { message: 'If this email has an account, a reset link is on its way.' } });
+});
+
+// ── POST /api/auth/reset-password ────────────────
+router.post('/reset-password', resetLimiter(30), [
+  body('token').isString().isLength({ min: 1, max: 200 }).withMessage('This link is not complete. Please open it from the email again.'),
+  body('password')
+    .isString()
+    .isLength({ min: 8 }).withMessage('Password must be at least 8 characters'),
+  handleValidation,
+], async (req, res) => {
+  try {
+    if (!(await resetPassword(req.body.token, req.body.password))) {
+      return res.status(400).json({ success: false, error: 'This link was already used or is too old. Please ask for a new one.' });
+    }
+    return res.json({ success: true });
+  } catch (err) {
+    console.error('Reset password error:', err);
     return res.status(500).json({ success: false, error: 'Something went wrong. Please try again.' });
   }
 });

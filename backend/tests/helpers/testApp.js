@@ -45,6 +45,8 @@ async function startTestApp({ seed = false, env = {} } = {}) {
     AI_VISITOR_BUDGET_PERCENT: '',
     TRUST_PROXY_HOPS: '',
     PUBLIC_URL: '',
+    SMTP_URL: '', // tests never send real email
+    MAIL_FROM: '',
     CHANNEL_WEBHOOK_SECRET: crypto.randomBytes(32).toString('hex'),
     WHATSAPP_APP_SECRET: 'test-app-secret',
     WHATSAPP_VERIFY_TOKEN: 'test-verify-token',

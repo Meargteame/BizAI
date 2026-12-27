@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import Layout from '../components/layout/Layout';
-import api from '../lib/api';
-
+import { BudgetMeter, CopyButton, ListState } from '../components/ui/parts';
 import { useAuth } from '../contexts/AuthContext';
+import api from '../lib/api';
+import useLoad from '../lib/useLoad';
 
 function TelegramBot({ telegram, onChange }) {
   const [token, setToken] = useState('');
@@ -33,20 +34,20 @@ function TelegramBot({ telegram, onChange }) {
 
   return (
     <div className="bz-stack" style={{ gap: 12 }}>
-      {error && <div className="bz-error-box">⚠ {error}</div>}
+      {error && <div className="bz-error-box" role="alert">{error}</div>}
       {telegram.bot_username && (
         <div className="bz-row" style={{ gap: 10, justifyContent: 'space-between', flexWrap: 'wrap' }}>
-          <span className="bz-text-sm">
+          <span className="bz-text-secondary" style={{ flex: '1 1 220px' }}>
             {telegram.needs_reconnect
               ? `@${telegram.bot_username} has to be connected again. Paste its token below.`
-              : <>Customers can write to <a href={`https://t.me/${telegram.bot_username}`} target="_blank" rel="noopener noreferrer">@{telegram.bot_username}</a>. Their chats appear under Conversations.</>}
+              : <>Customers can write to <a className="bz-link" href={`https://t.me/${telegram.bot_username}`} target="_blank" rel="noopener noreferrer">@{telegram.bot_username}</a>. Their chats appear under Conversations.</>}
           </span>
-          <button className="bz-btn bz-btn--secondary bz-btn--sm" disabled={busy} onClick={disconnect}>Disconnect</button>
+          <button type="button" className="bz-btn bz-btn--secondary bz-btn--sm" disabled={busy} onClick={disconnect}>Disconnect</button>
         </div>
       )}
       {(!telegram.bot_username || telegram.needs_reconnect) && (telegram.can_connect ? (
         <form className="bz-stack" style={{ gap: 10 }} onSubmit={connect}>
-          <div className="bz-text-sm bz-text-secondary">
+          <div className="bz-text-secondary">
             In Telegram, open @BotFather, send /newbot and follow the steps. Then paste the token it gives you here. Treat it like a password.
           </div>
           <div className="bz-row" style={{ gap: 10 }}>
@@ -74,117 +75,68 @@ function TelegramBot({ telegram, onChange }) {
   );
 }
 
+function Section({ title, subtitle, badge, glow, children }) {
+  return (
+    <section className={`bz-card${glow ? ' bz-card--glow' : ''}`}>
+      <div className="bz-card-header" style={{ alignItems: 'flex-start' }}>
+        <div>
+          <h2 className="bz-card-title">{title}</h2>
+          <div className="bz-card-subtitle">{subtitle}</div>
+        </div>
+        {badge && <span className={`bz-badge bz-badge--${badge[0]}`}>{badge[1]}</span>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
 export default function IntegrationsPage() {
   const { business } = useAuth();
-  const [status, setStatus] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  const load = useCallback(async () => {
-    try {
-      const { data } = await api.get('/integrations/status');
-      if (data.success) setStatus(data.data);
-    } catch {}
-    setLoading(false);
-  }, []);
-
-  useEffect(() => { load(); }, [load]);
-
+  const { data: status, loading, reload } = useLoad('/integrations/status');
   const publicUrl = business?.slug ? `${window.location.origin}/c/${business.slug}` : null;
+  const connected = (yes) => (yes ? ['success', 'Connected'] : ['muted', 'Not connected']);
 
   return (
-    <Layout title="Integrations" subtitle="Connect channels">
-      <div className="bz-stack">
-        {/* Public Widget */}
-        <div className="bz-card">
-          <div className="bz-card-header">
-            <div>
-              <div className="bz-card-title">Public AI Chatbot Page</div>
-              <div className="bz-card-subtitle">Your customer-facing chat page — ready to share</div>
-            </div>
-            <div className="bz-status bz-status--online">
-              <div className="bz-status-dot" />
-              Active
-            </div>
-          </div>
-
-          {publicUrl ? (
-            <div>
-              <div className="bz-label" style={{ marginBottom: 8 }}>Your public URL</div>
-              <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                <code style={{
-                  flex: 1, fontSize: 13, color: 'var(--accent-text)',
-                  background: 'var(--accent-muted)', padding: '8px 12px',
-                  borderRadius: 'var(--radius-md)', wordBreak: 'break-all'
-                }}>
-                  {publicUrl}
-                </code>
-                <button className="bz-btn bz-btn--secondary bz-btn--sm" onClick={() => navigator.clipboard.writeText(publicUrl)}>
-                  Copy
-                </button>
-                <a href={publicUrl} target="_blank" rel="noopener noreferrer" className="bz-btn bz-btn--primary bz-btn--sm">
-                  Open
-                </a>
+    <Layout title="Integrations" subtitle="Where customers can reach you">
+      {!status ? <ListState loading={loading} onRetry={reload} /> : (
+        <div className="bz-integrations">
+          <div className="bz-stack">
+            <Section glow title="Chat page" subtitle="A page where customers chat with your AI" badge={['success', 'Active']}>
+              <div className="bz-copyline">
+                <code>{publicUrl}</code>
+                <CopyButton text={publicUrl} />
               </div>
-              <p className="bz-text-sm bz-text-secondary" style={{ marginTop: 10 }}>
-                Share this link on Instagram, Telegram groups, or your website. Customers can chat, leave their info, and book appointments.
+              <p className="bz-text-secondary" style={{ margin: '12px 0 16px' }}>
+                Share this link on Instagram, in Telegram groups or on your website. Customers can ask questions, leave their contact details and book appointments.
               </p>
-            </div>
-          ) : (
-            <div className="bz-alert bz-alert--warning">Complete business setup to get your public link</div>
-          )}
-        </div>
+              <a href={publicUrl} target="_blank" rel="noopener noreferrer" className="bz-btn bz-btn--secondary bz-btn--sm">Open chat page</a>
+            </Section>
 
-        {/* Telegram */}
-        <div className="bz-card">
-          <div className="bz-card-header">
-            <div>
-              <div className="bz-card-title">Telegram Bot</div>
-              <div className="bz-card-subtitle">Auto-reply to customer messages on Telegram</div>
-            </div>
-            <div className={`bz-status ${status?.telegram?.connected ? 'bz-status--online' : 'bz-status--offline'}`}>
-              <div className="bz-status-dot" />
-              {loading ? '…' : status?.telegram?.connected ? 'Connected' : 'Not connected'}
-            </div>
+            <Section title="Telegram bot" subtitle="Answers customers who write to you on Telegram" badge={connected(status.telegram.connected)}>
+              <TelegramBot telegram={status.telegram} onChange={reload} />
+            </Section>
           </div>
 
-          {status?.telegram && <TelegramBot telegram={status.telegram} onChange={load} />}
-        </div>
+          <div className="bz-stack">
+            <Section title="AI replies" subtitle="Powered by Google Gemini" badge={status.ai.enabled ? ['success', 'On'] : ['warning', 'Off']}>
+              {status.ai.enabled ? (
+                <>
+                  <BudgetMeter budget={status.ai.daily_budget} />
+                  <p className="bz-text-sm bz-text-secondary" style={{ marginTop: 12 }}>
+                    At the limit, AI replies pause until midnight and customers see a notice with your contact details. One visitor can use about {status.ai.daily_budget.visitor_percent}% of it. Replies use {status.ai.model}.
+                  </p>
+                </>
+              ) : (
+                <div className="bz-alert bz-alert--warning">
+                  No API key is set. Customers see a notice and can leave their contact details. To turn AI on, set LLM_API_KEY in backend/.env and restart the server.
+                </div>
+              )}
+            </Section>
 
-        {/* WhatsApp */}
-        <div className="bz-card">
-          <div className="bz-card-header">
-            <div>
-              <div className="bz-card-title">WhatsApp Business</div>
-              <div className="bz-card-subtitle">Reply to WhatsApp messages automatically</div>
-            </div>
-            <div className={`bz-status ${status?.whatsapp?.connected ? 'bz-status--online' : 'bz-status--offline'}`}>
-              <div className="bz-status-dot" />
-              {loading ? '…' : status?.whatsapp?.connected ? 'Connected' : 'Not connected'}
-            </div>
-          </div>
-          <div className="bz-alert bz-alert--info">
-            Not available yet. BizAI cannot reply on WhatsApp.
+            <Section title="WhatsApp" subtitle="Not available yet. BizAI cannot reply on WhatsApp." />
           </div>
         </div>
-
-        {/* AI Settings */}
-        <div className="bz-card">
-          <div className="bz-card-title" style={{ marginBottom: 4 }}>AI Settings</div>
-          <div className="bz-card-subtitle" style={{ marginBottom: 16 }}>Powered by Google Gemini.</div>
-          {!loading && (
-            <div className={`bz-alert ${status?.ai?.enabled ? 'bz-alert--info' : 'bz-alert--warning'}`}>
-              {status?.ai?.enabled
-                ? `An API key is set. Replies use ${status.ai.model}.`
-                : 'AI replies are off because no API key is set. Customers see a notice and can leave their contact details. To turn AI on, set LLM_API_KEY in backend/.env and restart the server.'}
-            </div>
-          )}
-          {!loading && status?.ai?.enabled && status.ai.daily_budget && (
-            <div className="bz-card-subtitle" style={{ marginTop: 12 }}>
-              {`Used today: about $${status.ai.daily_budget.used_usd.toFixed(2)} of $${status.ai.daily_budget.limit_usd.toFixed(2)}. At the limit, AI replies pause until midnight and customers see a notice with your contact details. One visitor can use about ${status.ai.daily_budget.visitor_percent}% of it.`}
-            </div>
-          )}
-        </div>
-      </div>
+      )}
     </Layout>
   );
 }

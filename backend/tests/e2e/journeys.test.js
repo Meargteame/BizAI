@@ -7,6 +7,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { startTestApp, aiReply, BACKEND } = require('../helpers/testApp');
 const { launchBrowser } = require('../helpers/browser');
+const { startMailbox } = require('../helpers/mailbox');
 
 const FRONTEND = path.join(BACKEND, '..', 'frontend');
 
@@ -17,7 +18,9 @@ test('Core journeys in a browser', async (t) => {
     { cwd: FRONTEND, encoding: 'utf8', env: { ...process.env, NODE_ENV: 'production' }, timeout: 60000 });
   assert.strictEqual(build.status, 0, build.stderr);
 
-  const app = await startTestApp({ env: { FRONTEND_DIST: dist, LLM_API_KEY: 'test-key', LLM_MODEL: 'test-model', PUBLIC_URL: 'https://bizai.example' } });
+  const mailbox = await startMailbox();
+  t.after(() => mailbox.close());
+  const app = await startTestApp({ env: { SMTP_URL: mailbox.url, MAIL_FROM: 'BizAI <hello@bizai.example>', FRONTEND_DIST: dist, LLM_API_KEY: 'test-key', LLM_MODEL: 'test-model', PUBLIC_URL: 'https://bizai.example' } });
   let browser;
   t.after(async () => {
     await browser?.close(); // first, so no page is still loading when the database goes
@@ -43,7 +46,9 @@ test('Core journeys in a browser', async (t) => {
 
   await t.test('new owner registers and completes onboarding', async () => {
     const page = await browser.newPage();
-    await page.goto(`${app.url}/register`);
+    await page.goto(app.url); // visitors start on the landing page
+    await page.click('Sign Up');
+    await page.waitForPath('/register');
     await page.type('input[name=name]', 'Abeba Tesfaye');
     await page.type('input[name=email]', email);
     for (const css of await page.waitFor('[...document.querySelectorAll("input[type=password]")].map((e) => `input[name=${e.name}]`)', 'password fields')) {
@@ -60,6 +65,9 @@ test('Core journeys in a browser', async (t) => {
     await page.click('Skip');
     await page.type('input[placeholder="e.g. Latte Coffee"]', 'Haircut');
     await page.clickSelector('button[type=submit]');
+    await page.waitForText('Your chat page is ready');
+    assert.strictEqual((await app.db('products').where({ name: 'Haircut' }).first()).price, null, 'no price is not a price of 0');
+    await page.click('Go to dashboard');
     await page.waitForPath('/dashboard');
     assert.ok(await page.hasText('Abeba Salon'));
   });
@@ -88,8 +96,8 @@ test('Core journeys in a browser', async (t) => {
     await page.goto(`${app.url}/c/${slug}`);
     for (const message of ['How much is a haircut?', 'Can I come today?']) {
       await page.type('textarea', message);
-      await page.clickSelector('.bz-chat-input-area button');
-      await page.waitFor(`document.querySelectorAll('.bz-message--user').length === ${message.startsWith('How') ? 1 : 2} && !document.querySelector('.bz-chat-typing')`, 'reply');
+      await page.clickSelector('.ct-input button');
+      await page.waitFor(`document.querySelectorAll('.ct-msg--user').length === ${message.startsWith('How') ? 1 : 2} && !document.querySelector('.ct-typing')`, 'reply');
     }
     await page.waitForText('Leave your contact info'); // appears without the customer asking
 
@@ -127,8 +135,8 @@ test('Core journeys in a browser', async (t) => {
     await openInbox(owner);
     await owner.click('Telegram');
     await owner.waitForText('Meron');
-    await owner.clickSelector('tbody tr');
-    await owner.waitFor('document.querySelector(".bz-modal")?.innerText.includes("A haircut is 300 ETB.")', 'the reply in the conversation');
+    await owner.clickSelector('.bz-inbox-item');
+    await owner.waitFor('document.querySelector(".bz-thread")?.innerText.includes("A haircut is 300 ETB.")', 'the reply in the conversation');
     assert.ok(await owner.hasText('Do you cut long hair?'));
   });
 
@@ -136,7 +144,7 @@ test('Core journeys in a browser', async (t) => {
     const customer = await browser.newPage();
     await customer.goto(`${app.url}/c/${slug}`);
     await customer.type('textarea', 'Can you do a wedding on Sunday?');
-    await customer.clickSelector('.bz-chat-input-area button');
+    await customer.clickSelector('.ct-input button');
     await customer.waitForText('A haircut is 300 ETB.');
 
     const owner = await browser.newPage();
@@ -145,8 +153,8 @@ test('Core journeys in a browser', async (t) => {
     await owner.waitForPath('/dashboard');
     await openInbox(owner);
     await owner.waitForText('Can you do a wedding on Sunday?');
-    await owner.clickSelector('tbody tr');
-    await owner.type('.bz-modal textarea', 'Yes, we can. This is Abeba.');
+    await owner.clickSelector('.bz-inbox-item');
+    await owner.type('.bz-thread textarea', 'Yes, we can. This is Abeba.');
     await owner.click('Send reply');
     await owner.waitForText('The AI is paused here until');
     await owner.screenshot('inbox');
@@ -154,7 +162,7 @@ test('Core journeys in a browser', async (t) => {
     await customer.waitFor('document.body.innerText.includes("Yes, we can. This is Abeba.")', 'the reply on the chat page', 20000);
     const calls = app.ai.calls.length;
     await customer.type('textarea', 'Great, thank you!');
-    await customer.clickSelector('.bz-chat-input-area button');
+    await customer.clickSelector('.ct-input button');
     await customer.waitForText('Their reply will appear here.');
     await customer.screenshot('customer');
     assert.strictEqual(app.ai.calls.length, calls, 'the AI stays quiet');
@@ -194,7 +202,7 @@ test('Core journeys in a browser', async (t) => {
     const page = await browser.newPage();
     await page.goto(`${app.url}/c/${slug}`);
     await page.type('textarea', 'Do you have parking?');
-    await page.clickSelector('.bz-chat-input-area button');
+    await page.clickSelector('.ct-input button');
     await page.waitForText("can't answer automatically right now");
     await page.waitForText('Leave your contact info');
     app.ai.handler = () => aiReply('ok');
@@ -221,7 +229,7 @@ test('Core journeys in a browser', async (t) => {
     await owner.waitForPath('/dashboard');
     await owner.click('Appointments');
     await owner.waitForText('Dawit Alemu');
-    assert.ok(await owner.hasText('2099-03-05'));
+    assert.ok(await owner.hasText('5 Mar 2099'));
     assert.ok(await owner.hasText('15:30'));
 
     // Editing must keep the date and time that were booked.
@@ -232,5 +240,33 @@ test('Core journeys in a browser', async (t) => {
     await owner.waitFor('!document.querySelector(".bz-modal")', 'dialog to close');
     const saved = await app.db('appointments').first('date', 'start_time');
     assert.deepStrictEqual({ ...saved }, { date: '2099-03-05', start_time: '15:30:00' });
+  });
+
+  await t.test('an owner who forgot the password sets a new one from the email', async () => {
+    const page = await browser.newPage();
+    await page.goto(`${app.url}/login`);
+    await page.click('Forgot password?');
+    await page.waitForPath('/forgot-password');
+    await page.type('input[name=email]', email);
+    await page.click('Send reset link');
+    await page.waitForText('Check your email');
+    const link = (await mailbox.next(1)).match(/https:\/\/bizai\.example(\/reset-password#[0-9a-f]{64})/)[1];
+
+    await page.goto(app.url + link);
+    await page.type('input[name=password]', 'BrandNew456!');
+    await page.click('Change password');
+    await page.waitForText('Your password was changed');
+    await signIn(page, 'BrandNew456!');
+    await page.waitForPath('/dashboard');
+
+    // An expired session in the browser must not send the owner away from the link.
+    const later = await browser.newPage();
+    await later.goto(`${app.url}/login`);
+    await later.waitForText('Welcome back');
+    await later.evaluate('localStorage.setItem("bizai_token", "expired")');
+    await later.goto(app.url + link);
+    await later.type('input[name=password]', 'Another789!');
+    await later.click('Change password');
+    await later.waitForText('This link was already used');
   });
 });

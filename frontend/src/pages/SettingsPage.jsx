@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import Layout from '../components/layout/Layout';
+import { Field } from '../components/ui/parts';
 import api from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
-import { PlusIcon, TrashIcon, EditIcon } from '../components/icons/Icons';
+import { PlusIcon, TrashIcon } from '../components/icons/Icons';
 
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 const DAY_LABEL = { monday: 'Monday', tuesday: 'Tuesday', wednesday: 'Wednesday', thursday: 'Thursday', friday: 'Friday', saturday: 'Saturday', sunday: 'Sunday' };
@@ -44,82 +45,77 @@ function BusinessTab({ business, refreshBusiness }) {
 
   return (
     <form className="bz-stack" onSubmit={save}>
-      {error && <div className="bz-error-box">⚠ {error}</div>}
-      {saved && <div className="bz-success-box">✓ Saved successfully</div>}
+      {error && <div className="bz-error-box" role="alert">{error}</div>}
+      {saved && <div className="bz-success-box" role="status">Saved</div>}
 
       <div className="bz-settings-section">
-        <div className="bz-settings-section-title">Business Info</div>
-        <div className="bz-settings-section-desc">This information is used by the AI to answer customer questions.</div>
-        <div className="bz-stack" style={{ gap: 14 }}>
-          <div className="bz-form-group">
-            <label className="bz-label">Business name</label>
+        <div>
+          <h2 className="bz-settings-section-title">Business info</h2>
+          <p className="bz-settings-section-desc">The AI uses this to answer customer questions.</p>
+        </div>
+        <div className="bz-card bz-stack">
+          <Field label="Business name">
             <input className="bz-input" value={form.name} onChange={e => h('name', e.target.value)} />
-          </div>
+          </Field>
           <div className="bz-grid-2">
-            <div className="bz-form-group">
-              <label className="bz-label">Business type</label>
+            <Field label="Business type">
               <input className="bz-input" value={form.business_type} onChange={e => h('business_type', e.target.value)} />
-            </div>
-            <div className="bz-form-group">
-              <label className="bz-label">Phone</label>
+            </Field>
+            <Field label="Phone">
               <input className="bz-input" value={form.phone} onChange={e => h('phone', e.target.value)} />
-            </div>
+            </Field>
           </div>
-          <div className="bz-form-group">
-            <label className="bz-label">Location</label>
+          <Field label="Location">
             <input className="bz-input" value={form.location} onChange={e => h('location', e.target.value)} />
-          </div>
+          </Field>
           <div className="bz-grid-2">
-            <div className="bz-form-group">
-              <label className="bz-label">Email</label>
+            <Field label="Email">
               <input className="bz-input" type="email" value={form.email} onChange={e => h('email', e.target.value)} />
-            </div>
-            <div className="bz-form-group">
-              <label className="bz-label">Website</label>
+            </Field>
+            <Field label="Website">
               <input className="bz-input" value={form.website} onChange={e => h('website', e.target.value)} />
-            </div>
+            </Field>
           </div>
-          <div className="bz-form-group">
-            <label className="bz-label">Description</label>
+          <Field label="Description">
             <textarea className="bz-textarea" rows={3} value={form.description} onChange={e => h('description', e.target.value)} />
-          </div>
+          </Field>
         </div>
       </div>
 
       <div className="bz-settings-section">
-        <div className="bz-settings-section-title">AI Behavior</div>
-        <div className="bz-settings-section-desc">Control how the AI assistant interacts with your customers.</div>
-        <div className="bz-stack" style={{ gap: 14 }}>
+        <div>
+          <h2 className="bz-settings-section-title">AI behavior</h2>
+          <p className="bz-settings-section-desc">How the AI talks to your customers, and what it may do.</p>
+        </div>
+        <div className="bz-card bz-stack">
           <div className="bz-grid-2">
-            <div className="bz-form-group">
-              <label className="bz-label">AI tone</label>
+            <Field label="AI tone">
               <select className="bz-select" value={form.ai_tone} onChange={e => h('ai_tone', e.target.value)}>
                 <option value="professional">Professional</option>
                 <option value="friendly">Friendly</option>
                 <option value="formal">Formal</option>
               </select>
-            </div>
-            <div className="bz-form-group">
-              <label className="bz-label">Language preference</label>
+            </Field>
+            <Field label="Language preference">
               <select className="bz-select" value={form.ai_language_preference} onChange={e => h('ai_language_preference', e.target.value)}>
                 <option value="auto">Auto-detect</option>
                 <option value="en">English only</option>
                 <option value="am">Amharic only</option>
               </select>
-            </div>
+            </Field>
           </div>
           <label className="bz-checkbox-row">
             <input type="checkbox" checked={form.ai_can_capture_leads} onChange={e => h('ai_can_capture_leads', e.target.checked)} />
             <div>
-              <div className="bz-fw-500 bz-text-sm">AI can capture leads</div>
-              <div className="bz-text-xs bz-text-muted">AI will ask customers for name & phone and save them as leads</div>
+              <div style={{ fontWeight: 500 }}>AI can capture leads</div>
+              <div className="bz-text-sm bz-text-secondary">AI will ask customers for name & phone and save them as leads</div>
             </div>
           </label>
           <label className="bz-checkbox-row">
             <input type="checkbox" checked={form.ai_can_create_appointments} onChange={e => h('ai_can_create_appointments', e.target.checked)} />
             <div>
-              <div className="bz-fw-500 bz-text-sm">AI can book appointments</div>
-              <div className="bz-text-xs bz-text-muted">AI will offer appointment booking to customers automatically</div>
+              <div style={{ fontWeight: 500 }}>AI can book appointments</div>
+              <div className="bz-text-sm bz-text-secondary">AI will offer appointment booking to customers automatically</div>
             </div>
           </label>
         </div>
@@ -143,41 +139,54 @@ function HoursTab({ business, refreshBusiness }) {
   });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState('');
 
   const save = async (e) => {
     e.preventDefault();
     setSaving(true);
+    setError('');
     try {
       await api.put('/business', { opening_hours: hours });
       await refreshBusiness();
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
-    } catch {}
+    } catch (err) {
+      setError(err.response?.data?.error || 'The hours could not be saved. Please try again.');
+    }
     setSaving(false);
   };
 
+  const setDay = (day, change) => setHours(hs => ({ ...hs, [day]: { ...hs[day], ...change } }));
+
   return (
-    <form onSubmit={save}>
-      {saved && <div className="bz-success-box" style={{ marginBottom: 16 }}>✓ Hours saved</div>}
-      {DAYS.map(day => {
-        const h = hours[day] || DEFAULT;
-        return (
-          <div key={day} className="bz-hours-row">
-            <span className={`bz-hours-day ${!h.closed ? 'active' : ''}`}>{DAY_LABEL[day]}</span>
-            <input className="bz-input" type="time" value={h.open} onChange={e => setHours(hs => ({ ...hs, [day]: { ...h, open: e.target.value } }))} disabled={h.closed} style={{ opacity: h.closed ? 0.4 : 1 }} />
-            <input className="bz-input" type="time" value={h.close} onChange={e => setHours(hs => ({ ...hs, [day]: { ...h, close: e.target.value } }))} disabled={h.closed} style={{ opacity: h.closed ? 0.4 : 1 }} />
-            <label className="bz-checkbox-row" style={{ justifyContent: 'center' }}>
-              <input type="checkbox" checked={h.closed} onChange={e => setHours(hs => ({ ...hs, [day]: { ...h, closed: e.target.checked } }))} />
-              <span className="bz-text-xs bz-text-muted">Closed</span>
-            </label>
-          </div>
-        );
-      })}
-      <div className="bz-row--end" style={{ marginTop: 20 }}>
-        <button type="submit" className="bz-btn bz-btn--primary" disabled={saving}>
-          {saving ? <span className="bz-spinner" /> : null}
-          {saving ? 'Saving…' : 'Save hours'}
-        </button>
+    <form className="bz-settings-section" onSubmit={save}>
+      <div>
+        <h2 className="bz-settings-section-title">Opening hours</h2>
+        <p className="bz-settings-section-desc">Customers who ask when you are open get these times.</p>
+      </div>
+      <div className="bz-card">
+        {saved && <div className="bz-success-box" role="status" style={{ marginBottom: 12 }}>Hours saved</div>}
+        {error && <div className="bz-error-box" role="alert" style={{ marginBottom: 12 }}>{error}</div>}
+        {DAYS.map(day => {
+          const h = hours[day];
+          return (
+            <div key={day} className="bz-hours-row">
+              <span className={`bz-hours-day ${!h.closed ? 'active' : ''}`}>{DAY_LABEL[day]}</span>
+              <input className="bz-input" type="time" aria-label={`${DAY_LABEL[day]} opens`} value={h.open} onChange={e => setDay(day, { open: e.target.value })} disabled={h.closed} />
+              <input className="bz-input" type="time" aria-label={`${DAY_LABEL[day]} closes`} value={h.close} onChange={e => setDay(day, { close: e.target.value })} disabled={h.closed} />
+              <label className="bz-checkbox-row">
+                <input type="checkbox" checked={!!h.closed} onChange={e => setDay(day, { closed: e.target.checked })} />
+                <span className="bz-text-sm bz-text-secondary">Closed</span>
+              </label>
+            </div>
+          );
+        })}
+        <div className="bz-row--end" style={{ marginTop: 16 }}>
+          <button type="submit" className="bz-btn bz-btn--primary" disabled={saving}>
+            {saving ? <span className="bz-spinner" /> : null}
+            {saving ? 'Saving…' : 'Save hours'}
+          </button>
+        </div>
       </div>
     </form>
   );
@@ -227,44 +236,48 @@ function FAQsTab() {
   if (loading) return <div className="bz-empty"><div className="bz-spinner" /></div>;
 
   return (
-    <div>
+    <div className="bz-settings-section">
+      <div>
+        <h2 className="bz-settings-section-title">Questions customers ask</h2>
+        <p className="bz-settings-section-desc">The AI answers these in your words.</p>
+      </div>
+      <div className="bz-stack">
       {faqs.map(faq => (
-        <div key={faq.id} className="bz-card" style={{ marginBottom: 10 }}>
-          <div className="bz-row--between" style={{ marginBottom: 8 }}>
-            <div style={{ fontWeight: 600, fontSize: 14 }}>{faq.question}</div>
-            <button className="bz-btn bz-btn--ghost bz-btn--icon-sm" style={{ color: 'var(--danger)' }} onClick={() => deleteFaq(faq.id)}>
-              <TrashIcon size={14} />
+        <div key={faq.id} className="bz-card">
+          <div className="bz-row--between" style={{ marginBottom: 4 }}>
+            <div style={{ fontWeight: 600 }}>{faq.question}</div>
+            <button type="button" className="bz-btn bz-btn--ghost bz-btn--delete bz-btn--icon-sm" aria-label={`Delete: ${faq.question}`} title="Delete" onClick={() => deleteFaq(faq.id)}>
+              <TrashIcon size={15} />
             </button>
           </div>
-          <div className="bz-text-secondary bz-text-sm">{faq.answer}</div>
+          <div className="bz-text-secondary">{faq.answer}</div>
         </div>
       ))}
 
       {adding ? (
         <div className="bz-card">
           <form className="bz-stack" onSubmit={addFaq}>
-            <div className="bz-form-group">
-              <label className="bz-label">Question</label>
+            <Field label="Question">
               <input className="bz-input" value={newFaq.question} onChange={e => setNewFaq(f => ({ ...f, question: e.target.value }))} placeholder="e.g. What payment methods do you accept?" autoFocus />
-            </div>
-            <div className="bz-form-group">
-              <label className="bz-label">Answer</label>
+            </Field>
+            <Field label="Answer">
               <textarea className="bz-textarea" rows={3} value={newFaq.answer} onChange={e => setNewFaq(f => ({ ...f, answer: e.target.value }))} placeholder="We accept Telebirr, CBE Birr, and cash." />
-            </div>
+            </Field>
             <div className="bz-row--end">
               <button type="button" className="bz-btn bz-btn--ghost" onClick={() => setAdding(false)}>Cancel</button>
               <button type="submit" className="bz-btn bz-btn--primary" disabled={saving}>
                 {saving ? <span className="bz-spinner" /> : null}
-                {saving ? 'Adding…' : 'Add FAQ'}
+                {saving ? 'Adding…' : 'Add question'}
               </button>
             </div>
           </form>
         </div>
       ) : (
-        <button className="bz-btn bz-btn--secondary" onClick={() => setAdding(true)}>
-          <PlusIcon size={14} /> Add FAQ
+        <button type="button" className="bz-btn bz-btn--secondary" style={{ alignSelf: 'flex-start' }} onClick={() => setAdding(true)}>
+          <PlusIcon size={14} /> Add a question
         </button>
       )}
+      </div>
     </div>
   );
 }
@@ -274,16 +287,17 @@ export default function SettingsPage() {
   const [tab, setTab] = useState('business');
 
   const TABS = [
-    { id: 'business', label: 'Business Profile' },
-    { id: 'hours', label: 'Opening Hours' },
+    { id: 'business', label: 'Business profile' },
+    { id: 'hours', label: 'Opening hours' },
     { id: 'faqs', label: 'FAQs' },
   ];
 
   return (
     <Layout title="Settings">
+      <div className="bz-settings">
       <div className="bz-tabs">
         {TABS.map(t => (
-          <button key={t.id} className={`bz-tab ${tab === t.id ? 'active' : ''}`} onClick={() => setTab(t.id)}>
+          <button key={t.id} type="button" className={`bz-tab ${tab === t.id ? 'active' : ''}`} aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>
             {t.label}
           </button>
         ))}
@@ -292,6 +306,7 @@ export default function SettingsPage() {
       {tab === 'business' && <BusinessTab business={business} refreshBusiness={refreshBusiness} />}
       {tab === 'hours' && <HoursTab business={business} refreshBusiness={refreshBusiness} />}
       {tab === 'faqs' && <FAQsTab />}
+      </div>
     </Layout>
   );
 }

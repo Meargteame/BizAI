@@ -6,4 +6,7 @@ function localDate(now = new Date()) {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: TIME_ZONE, dateStyle: 'short' }).format(now);
 }
 
-module.exports = { TIME_ZONE, localDate };
+/** The moment a local date began. Ethiopia is UTC+3 all year. */
+const startOfDay = (date = localDate()) => new Date(`${date}T00:00:00+03:00`);
+
+module.exports = { TIME_ZONE, localDate, startOfDay };

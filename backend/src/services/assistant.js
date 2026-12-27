@@ -31,7 +31,7 @@ async function answerCustomer({ business, conversationId, history = [], text, ty
   const result = await generate({
     businessId: business.id, userId, visitor, type,
     messages: [...history, { role: 'user', content: text }],
-    systemPrompt: buildSystemPrompt(context, true),
+    systemPrompt: buildSystemPrompt(context, true, business),
   });
 
   // The owner may have replied while the AI was writing. Theirs counts.

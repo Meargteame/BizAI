@@ -1,10 +1,14 @@
-import React from 'react';
+import React, { lazy, Suspense, useEffect } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './contexts/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
+import { previewMode, startPreview } from './lib/preview';
 
+import LandingPage from './pages/LandingPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
+import ResetPasswordPage from './pages/ResetPasswordPage';
 import OnboardingPage from './pages/OnboardingPage';
 import DashboardPage from './pages/DashboardPage';
 import ProductsPage from './pages/ProductsPage';
@@ -16,20 +20,35 @@ import SettingsPage from './pages/SettingsPage';
 import IntegrationsPage from './pages/IntegrationsPage';
 import PublicWidgetPage from './pages/PublicWidgetPage';
 
-function RootRedirect() {
+// Development only: production builds leave these out
+const PreviewBar = import.meta.env.DEV && previewMode ? lazy(() => import('./dev/PreviewBar')) : null;
+
+function StartPreview({ mode }) {
+  useEffect(() => startPreview(mode), [mode]);
+  return null;
+}
+
+/** Visitors see the landing page; signed-in owners go straight to their work. */
+function Root() {
   const { user, business, loading } = useAuth();
   if (loading) return <div className="bz-loading-page"><div className="bz-spinner bz-spinner--lg" /></div>;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <LandingPage />;
   if (!business) return <Navigate to="/onboarding" replace />;
   return <Navigate to="/dashboard" replace />;
 }
 
 export default function App() {
   return (
+    <>
+    {PreviewBar && <Suspense><PreviewBar /></Suspense>}
     <Routes>
       {/* Public */}
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      {import.meta.env.DEV && <Route path="/preview" element={<StartPreview mode="owner" />} />}
+      {import.meta.env.DEV && <Route path="/preview/setup" element={<StartPreview mode="new" />} />}
       <Route path="/c/:slug" element={<PublicWidgetPage />} />
 
       {/* Onboarding (requires auth, no business yet) */}
@@ -50,8 +69,9 @@ export default function App() {
       <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
 
       {/* Root */}
-      <Route path="/" element={<RootRedirect />} />
+      <Route path="/" element={<Root />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </>
   );
 }

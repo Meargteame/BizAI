@@ -1,16 +1,13 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import Layout from '../components/layout/Layout';
+import { Avatar, Channel, Chips, CopyButton, Empty, Field, ListState, Modal, SearchBox } from '../components/ui/parts';
 import api from '../lib/api';
-import { UsersIcon, PlusIcon, SparklesIcon, CopyIcon } from '../components/icons/Icons';
+import { shortTime } from '../lib/format';
+import useLoad from '../lib/useLoad';
+import { UsersIcon, SparklesIcon } from '../components/icons/Icons';
 
 const STATUS_OPTIONS = ['new', 'contacted', 'qualified', 'converted', 'lost'];
-const STATUS_BADGE = {
-  new: 'warning',
-  contacted: 'info',
-  qualified: 'accent',
-  converted: 'success',
-  lost: 'muted',
-};
 const STATUS_LABEL = {
   new: 'New',
   contacted: 'Contacted',
@@ -24,7 +21,6 @@ function FollowUpModal({ lead, onClose }) {
   const [tone, setTone] = useState('professional');
   const [lang, setLang] = useState('en');
   const [loading, setLoading] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
 
   const generate = async () => {
@@ -39,192 +35,126 @@ function FollowUpModal({ lead, onClose }) {
     setLoading(false);
   };
 
-  const copy = () => {
-    navigator.clipboard.writeText(msg);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
   return (
-    <div className="bz-modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="bz-modal">
-        <div className="bz-modal-header">
-          <div className="bz-modal-title">AI Follow-up for {lead.name}</div>
-          <button className="bz-modal-close" onClick={onClose}>×</button>
+    <Modal title={`Follow up with ${lead.name || 'this lead'}`} onClose={onClose}>
+      <div className="bz-modal-body">
+        <div className="bz-grid-2">
+          <Field label="Tone">
+            <select className="bz-select" value={tone} onChange={e => setTone(e.target.value)}>
+              <option value="professional">Professional</option>
+              <option value="friendly">Friendly</option>
+              <option value="special_offer">Special Offer</option>
+            </select>
+          </Field>
+          <Field label="Language">
+            <select className="bz-select" value={lang} onChange={e => setLang(e.target.value)}>
+              <option value="en">English</option>
+              <option value="am">Amharic (አማርኛ)</option>
+            </select>
+          </Field>
         </div>
 
-        <div className="bz-modal-body">
-          <div className="bz-grid-2">
-            <div className="bz-form-group">
-              <label className="bz-label">Tone</label>
-              <select className="bz-select" value={tone} onChange={e => setTone(e.target.value)}>
-                <option value="professional">Professional</option>
-                <option value="friendly">Friendly</option>
-                <option value="special_offer">Special Offer</option>
-              </select>
-            </div>
-            <div className="bz-form-group">
-              <label className="bz-label">Language</label>
-              <select className="bz-select" value={lang} onChange={e => setLang(e.target.value)}>
-                <option value="en">English</option>
-                <option value="am">Amharic (አማርኛ)</option>
-              </select>
-            </div>
-          </div>
+        <button type="button" className={`bz-btn bz-btn--full ${msg ? 'bz-btn--secondary' : 'bz-btn--primary'}`} onClick={generate} disabled={loading}>
+          {loading ? <span className="bz-spinner" /> : <SparklesIcon size={14} />}
+          {loading ? 'Writing…' : msg ? 'Write it again' : 'Write a message'}
+        </button>
 
-          <button className="bz-btn bz-btn--primary bz-btn--full" onClick={generate} disabled={loading}>
-            {loading ? <span className="bz-spinner" /> : <SparklesIcon size={14} />}
-            {loading ? 'Generating…' : 'Generate message'}
-          </button>
+        {error && <div className="bz-error-box" role="alert">{error}</div>}
 
-          {error && <div className="bz-error-box">⚠ {error}</div>}
-
-          {msg && (
-            <div>
-              <div className="bz-label" style={{ marginBottom: 8 }}>Generated message</div>
-              <textarea
-                className="bz-textarea"
-                rows={6}
-                value={msg}
-                onChange={e => setMsg(e.target.value)}
-                style={{ fontFamily: 'var(--font-ethiopic)', lineHeight: 1.8 }}
-              />
-              <div className="bz-row--end" style={{ marginTop: 8 }}>
-                <button className="bz-btn bz-btn--secondary bz-btn--sm" onClick={copy}>
-                  <CopyIcon size={13} />
-                  {copied ? 'Copied!' : 'Copy'}
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+        {msg && (
+          <>
+            <Field label="Message">
+              <textarea className="bz-textarea" rows={6} value={msg} onChange={e => setMsg(e.target.value)} style={{ lineHeight: 1.7 }} />
+            </Field>
+            <CopyButton text={msg} label="Copy message" className="bz-btn bz-btn--primary bz-btn--full" />
+          </>
+        )}
       </div>
-    </div>
+    </Modal>
   );
 }
 
 export default function LeadsPage() {
-  const [leads, setLeads] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [filterStatus, setFilterStatus] = useState('all');
+  const { data, loading, reload, setData } = useLoad('/leads');
+  const [params, setParams] = useSearchParams();
+  const [search, setSearch] = useState('');
   const [followUp, setFollowUp] = useState(null);
+  const [error, setError] = useState('');
+  const status = params.get('status') || 'all';
+  const leads = data || [];
 
-  const load = useCallback(async () => {
+  const updateStatus = async (lead, next) => {
+    const set = (value) => setData(ls => ls.map(l => (l.id === lead.id ? { ...l, status: value } : l)));
+    setError('');
+    set(next);
     try {
-      const { data } = await api.get('/leads');
-      if (data.success) setLeads(data.data?.leads || data.data || []);
-    } catch {}
-    setLoading(false);
-  }, []);
-
-  useEffect(() => { load(); }, [load]);
-
-  const updateStatus = async (leadId, status) => {
-    try {
-      await api.put(`/leads/${leadId}`, { status });
-      setLeads(ls => ls.map(l => l.id === leadId ? { ...l, status } : l));
-    } catch {}
+      await api.put(`/leads/${lead.id}`, { status: next });
+    } catch {
+      set(lead.status);
+      setError(`The status of ${lead.name || 'this lead'} could not be saved. Please try again.`);
+    }
   };
 
-  const filtered = filterStatus === 'all' ? leads : leads.filter(l => l.status === filterStatus);
-
-  const counts = STATUS_OPTIONS.reduce((acc, s) => {
-    acc[s] = leads.filter(l => l.status === s).length;
-    return acc;
-  }, {});
+  const filters = [['all', `All · ${leads.length}`], ...STATUS_OPTIONS.map(s => [s, `${STATUS_LABEL[s]} · ${leads.filter(l => l.status === s).length}`])];
+  const word = search.trim().toLowerCase();
+  const visible = leads
+    .filter(l => status === 'all' || l.status === status)
+    .filter(l => !word || [l.name, l.phone, l.email, l.interest].some(t => t?.toLowerCase().includes(word)));
 
   return (
-    <Layout title="Leads" subtitle="Pipeline">
-      {/* Status filter pills */}
-      <div className="bz-row" style={{ gap: 6, marginBottom: 20, flexWrap: 'wrap' }}>
-        <button
-          className={`bz-btn bz-btn--sm ${filterStatus === 'all' ? 'bz-btn--primary' : 'bz-btn--secondary'}`}
-          onClick={() => setFilterStatus('all')}
-        >
-          All · {leads.length}
-        </button>
-        {STATUS_OPTIONS.map(s => (
-          <button
-            key={s}
-            className={`bz-btn bz-btn--sm ${filterStatus === s ? 'bz-btn--primary' : 'bz-btn--secondary'}`}
-            onClick={() => setFilterStatus(s)}
-          >
-            {STATUS_LABEL[s]} · {counts[s]}
-          </button>
-        ))}
+    <Layout title="Leads" subtitle="People who may buy from you">
+      <div className="bz-toolbar">
+        <Chips options={filters} value={status} onChange={id => setParams(id === 'all' ? {} : { status: id }, { replace: true })} label="Status" />
+        <SearchBox value={search} onChange={setSearch} placeholder="Search leads" />
       </div>
+      {error && <div className="bz-error-box" role="alert" style={{ marginBottom: 14 }}>{error}</div>}
 
-      {loading ? (
-        <div className="bz-empty"><div className="bz-spinner bz-spinner--lg" /></div>
-      ) : filtered.length === 0 ? (
+      {!data ? <ListState loading={loading} onRetry={reload} /> : visible.length === 0 ? (
         <div className="bz-card">
-          <div className="bz-empty">
-            <div className="bz-empty-icon"><UsersIcon size={24} /></div>
-            <div className="bz-empty-title">{filterStatus === 'all' ? 'No leads yet' : `No ${STATUS_LABEL[filterStatus]} leads`}</div>
-            <div className="bz-empty-desc">Leads are captured automatically from your public chatbot page.</div>
-          </div>
+          <Empty icon={UsersIcon} title={leads.length === 0 ? 'No leads yet' : 'No leads match'}>
+            {leads.length === 0 ? 'When a customer leaves their contact details in a chat, they appear here.' : 'Try another status or search.'}
+          </Empty>
         </div>
       ) : (
-        <div className="bz-card bz-card--flush">
-          <div className="bz-table-wrap">
-            <table className="bz-table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Contact</th>
-                  <th>Interest</th>
-                  <th>Source</th>
-                  <th>Status</th>
-                  <th>Date</th>
-                  <th style={{ width: 90 }}></th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map(lead => (
+        <div className="bz-table-wrap">
+          <table className="bz-table">
+            <thead>
+              <tr><th>Name</th><th>Contact</th><th>Interested in</th><th>From</th><th>Added</th><th>Status</th><th><span className="bz-sr-only">Actions</span></th></tr>
+            </thead>
+            <tbody>
+              {visible.map(lead => {
+                const contact = lead.phone || lead.email;
+                return (
                   <tr key={lead.id}>
-                    <td>
-                      <div className="bz-lead-name">{lead.name || 'Unknown'}</div>
+                    <td className="bz-cell-main"><div className="bz-person"><Avatar name={lead.name} small />{lead.name || 'Unknown'}</div></td>
+                    <td className="bz-num bz-cell-wide">
+                      {contact
+                        ? <a href={lead.phone ? `tel:${lead.phone.replace(/\s/g, '')}` : `mailto:${lead.email}`}>{contact}</a>
+                        : <span className="bz-text-muted">No contact details</span>}
                     </td>
-                    <td>
-                      <div className="bz-lead-contact">{lead.phone || lead.email || '—'}</div>
-                    </td>
-                    <td>
-                      <span className="bz-text-secondary bz-text-sm">
-                        {lead.interest ? (lead.interest.length > 40 ? lead.interest.slice(0, 40) + '…' : lead.interest) : '—'}
-                      </span>
-                    </td>
-                    <td>
-                      <span className="bz-badge bz-badge--muted">{lead.source || 'web'}</span>
-                    </td>
+                    <td className={`bz-text-secondary ${lead.interest ? 'bz-cell-wide' : 'bz-cell-blank'}`}><span className="bz-clip" title={lead.interest}>{lead.interest || '—'}</span></td>
+                    <td className="bz-cell-main bz-text-secondary"><Channel channel={lead.source} /></td>
+                    <td className="bz-num bz-text-secondary">{shortTime(lead.created_at)}</td>
                     <td>
                       <select
-                        className="bz-select"
-                        style={{ padding: '4px 28px 4px 8px', fontSize: 12, minWidth: 120 }}
+                        className={`bz-select bz-status-select bz-status-select--${lead.status}`}
+                        aria-label={`Status of ${lead.name || 'lead'}`}
                         value={lead.status}
-                        onChange={e => updateStatus(lead.id, e.target.value)}
+                        onChange={e => updateStatus(lead, e.target.value)}
                       >
-                        {STATUS_OPTIONS.map(s => (
-                          <option key={s} value={s}>{STATUS_LABEL[s]}</option>
-                        ))}
+                        {STATUS_OPTIONS.map(s => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
                       </select>
                     </td>
-                    <td className="bz-text-muted bz-text-xs">
-                      {lead.created_at ? new Date(lead.created_at).toLocaleDateString() : '—'}
-                    </td>
-                    <td>
-                      <button
-                        className="bz-btn bz-btn--ghost bz-btn--sm"
-                        onClick={() => setFollowUp(lead)}
-                        title="AI Follow-up"
-                      >
-                        <SparklesIcon size={13} /> Follow-up
+                    <td className="bz-cell-actions">
+                      <button type="button" className={`bz-btn bz-btn--sm ${lead.status === 'new' ? 'bz-btn--secondary' : 'bz-btn--ghost'}`} onClick={() => setFollowUp(lead)}>
+                        <SparklesIcon size={13} /> Follow up
                       </button>
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
 

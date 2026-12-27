@@ -40,7 +40,7 @@
       width: 56px;
       height: 56px;
       border-radius: 50%;
-      background: #111827;
+      background: linear-gradient(180deg, #4b74ff, #1233d6);
       color: #ffffff;
       border: 1px solid rgba(255, 255, 255, 0.15);
       box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.2);
@@ -52,7 +52,11 @@
     }
     #bizai-widget-btn:hover {
       transform: scale(1.05);
-      background: #000000;
+      filter: brightness(1.12);
+    }
+    #bizai-widget-btn:focus-visible {
+      outline: 3px solid #6fe9f5;
+      outline-offset: 3px;
     }
     #bizai-widget-btn svg {
       width: 24px;
@@ -72,10 +76,10 @@
       max-width: calc(100vw - 32px);
       height: 620px;
       max-height: calc(100vh - 120px);
-      border-radius: 16px;
+      border-radius: 20px;
       box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(0, 0, 0, 0.08);
       overflow: hidden;
-      background: #ffffff;
+      background: #020309;
       transition: opacity 0.2s ease, transform 0.2s ease;
       opacity: 0;
       transform: translateY(12px);
@@ -108,7 +112,9 @@
   // Trigger Button
   const btn = document.createElement('button');
   btn.id = 'bizai-widget-btn';
-  btn.setAttribute('aria-label', 'Open Business Assistant');
+  btn.type = 'button';
+  btn.setAttribute('aria-label', 'Open chat');
+  btn.setAttribute('aria-expanded', 'false');
   btn.innerHTML = `
     <svg viewBox="0 0 24 24" id="bizai-icon-chat">
       <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
@@ -126,21 +132,25 @@
   const iframe = document.createElement('iframe');
   iframe.id = 'bizai-widget-frame';
   iframe.title = 'BizAI Assistant';
-  iframe.src = `${origin}/c/${encodeURIComponent(businessSlug)}?widget=1`;
   frameContainer.appendChild(iframe);
 
   // Toggle Action
   let isOpen = false;
-  btn.addEventListener('click', function() {
-    isOpen = !isOpen;
-    if (isOpen) {
-      frameContainer.classList.add('open');
-      document.getElementById('bizai-icon-chat').style.display = 'none';
-      document.getElementById('bizai-icon-close').style.display = 'block';
-    } else {
-      frameContainer.classList.remove('open');
-      document.getElementById('bizai-icon-chat').style.display = 'block';
-      document.getElementById('bizai-icon-close').style.display = 'none';
+  function setOpen(open) {
+    isOpen = open;
+    // Load the chat only when it is first opened, so it does not slow the website down
+    if (open && !iframe.src) iframe.src = `${origin}/c/${encodeURIComponent(businessSlug)}?widget=1`;
+    frameContainer.classList.toggle('open', open);
+    btn.setAttribute('aria-expanded', String(open));
+    btn.setAttribute('aria-label', open ? 'Close chat' : 'Open chat');
+    document.getElementById('bizai-icon-chat').style.display = open ? 'none' : 'block';
+    document.getElementById('bizai-icon-close').style.display = open ? 'block' : 'none';
+  }
+  btn.addEventListener('click', function() { setOpen(!isOpen); });
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && isOpen) {
+      setOpen(false);
+      btn.focus();
     }
   });
 

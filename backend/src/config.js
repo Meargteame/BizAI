@@ -77,6 +77,9 @@ function resolvePublicUrl() {
   return '';
 }
 
+const publicUrl = resolvePublicUrl();
+const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5180';
+
 const config = {
   port: parseInt(process.env.PORT || '3000', 10),
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -101,10 +104,13 @@ const config = {
   whatsappVerifyToken: process.env.WHATSAPP_VERIFY_TOKEN || '',
 
   trustProxyHops: resolveProxyHops(),
-  publicUrl: resolvePublicUrl(),
+  publicUrl,
+  // Where links in emails lead
+  appUrl: publicUrl || frontendUrl.replace(/\/+$/, ''),
 
-  // CORS
-  frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
+  // Email. Without both, password reset is off outside development.
+  smtpUrl: process.env.SMTP_URL || '',
+  mailFrom: process.env.MAIL_FROM || '',
 
   // Built frontend served by this app
   frontendDist: process.env.FRONTEND_DIST || require('path').join(__dirname, '..', '..', 'frontend', 'dist'),

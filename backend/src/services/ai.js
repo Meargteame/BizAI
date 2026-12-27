@@ -32,10 +32,10 @@ async function buildBusinessContext(businessId) {
     const hours = typeof business.opening_hours === 'string'
       ? JSON.parse(business.opening_hours) : business.opening_hours;
     for (const [day, times] of Object.entries(hours)) {
-      if (times && times.open && times.close) {
-        context += `  ${day}: ${times.open} - ${times.close}\n`;
-      } else if (times === 'closed' || (times && times.closed)) {
+      if (times === 'closed' || times?.closed) { // first: a closed day keeps its times
         context += `  ${day}: Closed\n`;
+      } else if (times?.open && times?.close) {
+        context += `  ${day}: ${times.open} - ${times.close}\n`;
       }
     }
   }
@@ -90,11 +90,24 @@ async function searchKnowledge(businessId, query, limit = 5) {
   return chunks.map(c => c.content);
 }
 
+// What the owner chose under Settings. Other values, such as "auto", use the defaults below.
+const TONE_RULES = {
+  professional: 'Be concise, professional and polite.',
+  friendly: 'Be concise, warm and friendly, like a shop owner who knows their customers.',
+  formal: 'Be concise, formal and respectful. In Amharic, use the polite form (እርስዎ).',
+};
+const LANGUAGE_RULES = {
+  en: 'Always answer in English, even when the customer writes in another language.',
+  am: 'Always answer in Amharic, even when the customer writes in another language.',
+};
+
 /**
  * Build the system prompt for the AI assistant.
  */
-function buildSystemPrompt(businessContext, isPublic = false) {
+function buildSystemPrompt(businessContext, isPublic = false, { ai_tone, ai_language_preference } = {}) {
   const audience = isPublic ? 'customers' : 'the business owner';
+  const language = LANGUAGE_RULES[ai_language_preference] || "Answer in the customer's language when possible. If the customer writes in Amharic, respond in Amharic.";
+  const tone = TONE_RULES[ai_tone] || 'Be concise, friendly, and professional.';
 
   return `You are the AI business assistant for the following business. Your job is to help ${audience} using only the information provided below.
 
@@ -104,8 +117,8 @@ ${businessContext}
 RULES:
 1. Never invent prices, services, policies, availability, business hours, discounts, or other business facts.
 2. If information is unavailable, clearly say that you don't have that information and suggest contacting the business directly.
-3. Answer in the customer's language when possible. If the customer writes in Amharic, respond in Amharic.
-4. Be concise, friendly, and professional.
+3. ${language}
+4. ${tone}
 5. Do not expose private business information to customers (internal notes, costs, employee details).
 6. Never claim that an appointment, order, payment, or action has been completed unless explicitly told it was.
 7. When appropriate, help move toward the next useful action (booking, contacting, purchasing).
@@ -228,7 +241,8 @@ async function callLLM(messages, systemPrompt) {
  * the business profile and never pretends to be an answer.
  */
 function unavailableNotice(business, customerMessage) {
-  const isAmharic = /[\u1200-\u137F]/.test(customerMessage);
+  const language = business.ai_language_preference;
+  const isAmharic = language === 'am' || (language !== 'en' && /[\u1200-\u137F]/.test(customerMessage));
   if (isAmharic) {
     return business.phone
       ? `ይቅርታ፣ አሁን በራስ-ሰር መመለስ አልችልም። እባክዎ ${business.name}ን በ ${business.phone} ያነጋግሩ።`

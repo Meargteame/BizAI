@@ -1,9 +1,13 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState } from 'react';
 import Layout from '../components/layout/Layout';
+import { Avatar, Chips, Empty, Field, ListState, Modal } from '../components/ui/parts';
 import api from '../lib/api';
+import { dayLabel, localDate } from '../lib/format';
+import useLoad from '../lib/useLoad';
 import { CalendarIcon, PlusIcon, EditIcon, TrashIcon } from '../components/icons/Icons';
 
-const STATUS_BADGE = { pending: 'warning', confirmed: 'info', completed: 'success', cancelled: 'muted' };
+const STATUS_BADGE = { pending: 'warning', confirmed: 'success', completed: 'info', cancelled: 'muted' };
+const STATUS_LABEL = { pending: 'Pending', confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled' };
 
 function AppointmentModal({ appt, onClose, onSaved }) {
   const editing = !!appt?.id;
@@ -43,54 +47,42 @@ function AppointmentModal({ appt, onClose, onSaved }) {
   };
 
   return (
-    <div className="bz-modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="bz-modal">
-        <div className="bz-modal-header">
-          <div className="bz-modal-title">{editing ? 'Edit Appointment' : 'New Appointment'}</div>
-          <button className="bz-modal-close" onClick={onClose}>×</button>
-        </div>
-        {error && <div className="bz-error-box" style={{ marginBottom: 16 }}>⚠ {error}</div>}
+    <Modal title={editing ? 'Edit appointment' : 'New appointment'} onClose={onClose}>
+        {error && <div className="bz-error-box" role="alert" style={{ marginBottom: 16 }}>{error}</div>}
         <form onSubmit={submit}>
           <div className="bz-modal-body">
             <div className="bz-grid-2">
-              <div className="bz-form-group">
-                <label className="bz-label">Customer name <span className="bz-required">*</span></label>
-                <input className="bz-input" value={form.customer_name} onChange={e => handle('customer_name', e.target.value)} placeholder="Abebe Girma" autoFocus />
-              </div>
-              <div className="bz-form-group">
-                <label className="bz-label">Phone</label>
+              <Field label="Customer name" required>
+                <input className="bz-input" value={form.customer_name} onChange={e => handle('customer_name', e.target.value)} placeholder="Abebe Girma" />
+              </Field>
+              <Field label="Phone">
                 <input className="bz-input" value={form.customer_phone} onChange={e => handle('customer_phone', e.target.value)} placeholder="+251 9XX XXX XXX" />
-              </div>
+              </Field>
             </div>
-            <div className="bz-form-group">
-              <label className="bz-label">Service / Purpose</label>
+            <Field label="Service / Purpose">
               <input className="bz-input" value={form.service} onChange={e => handle('service', e.target.value)} placeholder="e.g. Coffee tasting, consultation" />
-            </div>
+            </Field>
             <div className="bz-grid-2">
-              <div className="bz-form-group">
-                <label className="bz-label">Date <span className="bz-required">*</span></label>
+              <Field label="Date" required>
                 <input className="bz-input" type="date" value={form.date} onChange={e => handle('date', e.target.value)} />
-              </div>
-              <div className="bz-form-group">
-                <label className="bz-label">Time <span className="bz-required">*</span></label>
+              </Field>
+              <Field label="Time" required>
                 <input className="bz-input" type="time" value={form.start_time} onChange={e => handle('start_time', e.target.value)} />
-              </div>
+              </Field>
             </div>
             {editing && (
-              <div className="bz-form-group">
-                <label className="bz-label">Status</label>
+              <Field label="Status">
                 <select className="bz-select" value={form.status} onChange={e => handle('status', e.target.value)}>
                   <option value="pending">Pending</option>
                   <option value="confirmed">Confirmed</option>
                   <option value="completed">Completed</option>
                   <option value="cancelled">Cancelled</option>
                 </select>
-              </div>
+              </Field>
             )}
-            <div className="bz-form-group">
-              <label className="bz-label">Notes</label>
+            <Field label="Notes">
               <textarea className="bz-textarea" rows={2} value={form.notes} onChange={e => handle('notes', e.target.value)} placeholder="Any additional details…" />
-            </div>
+            </Field>
           </div>
           <div className="bz-modal-footer">
             <button type="button" className="bz-btn bz-btn--ghost" onClick={onClose}>Cancel</button>
@@ -100,119 +92,105 @@ function AppointmentModal({ appt, onClose, onSaved }) {
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </Modal>
   );
 }
 
+/** Sorted by day: [["2026-12-27", [appointment, …]], …] */
+function groupByDay(appointments, newestFirst) {
+  const days = new Map();
+  for (const a of appointments) days.set(a.date, [...(days.get(a.date) || []), a]);
+  const byTime = (a, b) => (a.start_time || '').localeCompare(b.start_time || '');
+  return [...days].map(([date, list]) => [date, list.sort(byTime)])
+    .sort(([a], [b]) => a.localeCompare(b) * (newestFirst ? -1 : 1));
+}
+
 export default function AppointmentsPage() {
-  const [appointments, setAppointments] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { data, loading, reload, setData } = useLoad('/appointments');
   const [modal, setModal] = useState(null);
-  const [filterStatus, setFilterStatus] = useState('all');
+  const [show, setShow] = useState('upcoming');
+  const [error, setError] = useState('');
+  const appointments = data || [];
+  const today = localDate();
 
-  const load = useCallback(async () => {
+  const handleDelete = async (appt) => {
+    if (!window.confirm(`Delete the appointment with ${appt.customer_name || 'this customer'}? This cannot be undone. To keep a record, edit it and set the status to Cancelled.`)) return;
+    setError('');
     try {
-      const { data } = await api.get('/appointments');
-      if (data.success) setAppointments(data.data?.appointments || data.data || []);
-    } catch {}
-    setLoading(false);
-  }, []);
-
-  useEffect(() => { load(); }, [load]);
-
-  const handleDelete = async (id) => {
-    if (!window.confirm('Cancel this appointment?')) return;
-    try {
-      await api.delete(`/appointments/${id}`);
-      setAppointments(as => as.filter(a => a.id !== id));
-    } catch {}
+      await api.delete(`/appointments/${appt.id}`);
+      setData(as => as.filter(a => a.id !== appt.id));
+    } catch {
+      setError('The appointment could not be deleted. Please try again.');
+    }
   };
 
-  const filtered = filterStatus === 'all' ? appointments : appointments.filter(a => a.status === filterStatus);
-
-  const upcoming = appointments.filter(a => a.date >= new Date().toISOString().split('T')[0] && a.status !== 'cancelled');
+  const matches = {
+    upcoming: a => a.date >= today && ['pending', 'confirmed'].includes(a.status),
+    pending: a => a.status === 'pending',
+    past: a => a.date < today || a.status === 'completed',
+    cancelled: a => a.status === 'cancelled',
+    all: () => true,
+  };
+  const count = (id) => appointments.filter(matches[id]).length;
+  const filters = [['upcoming', 'Upcoming'], ['pending', 'Pending'], ['past', 'Past'], ['cancelled', 'Cancelled'], ['all', 'All']]
+    .map(([id, label]) => [id, `${label} · ${count(id)}`]);
+  const days = groupByDay(appointments.filter(matches[show]), show === 'past' || show === 'all');
 
   return (
     <Layout
       title="Appointments"
-      subtitle={`${upcoming.length} upcoming`}
       actions={
-        <button className="bz-btn bz-btn--primary bz-btn--sm" onClick={() => setModal('new')}>
-          <PlusIcon size={14} /> Book appointment
+        <button type="button" className="bz-btn bz-btn--primary" onClick={() => setModal('new')} aria-label="Book appointment">
+          <PlusIcon size={15} /> <span className="bz-hide-phone">Book appointment</span>
         </button>
       }
     >
-      {/* Filter */}
-      <div className="bz-row" style={{ gap: 6, marginBottom: 20 }}>
-        {['all', 'pending', 'confirmed', 'completed', 'cancelled'].map(s => (
-          <button
-            key={s}
-            className={`bz-btn bz-btn--sm ${filterStatus === s ? 'bz-btn--primary' : 'bz-btn--secondary'}`}
-            onClick={() => setFilterStatus(s)}
-            style={{ textTransform: 'capitalize' }}
-          >
-            {s === 'all' ? `All · ${appointments.length}` : s}
-          </button>
-        ))}
+      <div className="bz-toolbar">
+        <Chips options={filters} value={show} onChange={setShow} label="Show" />
       </div>
+      {error && <div className="bz-error-box" role="alert" style={{ marginBottom: 14 }}>{error}</div>}
 
-      {loading ? (
-        <div className="bz-empty"><div className="bz-spinner bz-spinner--lg" /></div>
-      ) : filtered.length === 0 ? (
+      {!data ? <ListState loading={loading} onRetry={reload} /> : days.length === 0 ? (
         <div className="bz-card">
-          <div className="bz-empty">
-            <div className="bz-empty-icon"><CalendarIcon size={24} /></div>
-            <div className="bz-empty-title">No appointments{filterStatus !== 'all' ? ` (${filterStatus})` : ''}</div>
-            <div className="bz-empty-desc">Appointments booked through the public chatbot appear here automatically.</div>
-            <button className="bz-btn bz-btn--primary bz-btn--sm" onClick={() => setModal('new')} style={{ marginTop: 8 }}>
-              <PlusIcon size={14} /> Book manually
-            </button>
-          </div>
+          <Empty icon={CalendarIcon} title={appointments.length === 0 ? 'No appointments yet' : show === 'upcoming' ? 'Nothing coming up' : 'No appointments here'}>
+            Customers can book through your chat page, or you can add a booking yourself.
+          </Empty>
         </div>
       ) : (
-        <div className="bz-card bz-card--flush">
-          <div className="bz-table-wrap">
-            <table className="bz-table">
-              <thead>
-                <tr>
-                  <th>Customer</th>
-                  <th>Service</th>
-                  <th>Date & Time</th>
-                  <th>Status</th>
-                  <th style={{ width: 80 }}></th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered
-                  .sort((a, b) => a.date < b.date ? 1 : -1)
-                  .map(appt => (
+        <div className="bz-table-wrap">
+          <table className="bz-table">
+            <thead>
+              <tr><th style={{ width: 90 }}>Time</th><th>Customer</th><th>Service</th><th>Status</th><th><span className="bz-sr-only">Actions</span></th></tr>
+            </thead>
+            {days.map(([date, list]) => {
+              const [relative, full] = dayLabel(date);
+              return (
+                <tbody key={date}>
+                  <tr className="bz-group-row"><th colSpan={5} scope="rowgroup">{relative && <strong>{relative}</strong>}{relative ? full : <strong>{full}</strong>}</th></tr>
+                  {list.map(appt => (
                     <tr key={appt.id}>
-                      <td>
-                        <div style={{ fontWeight: 600 }}>{appt.customer_name}</div>
-                        {appt.customer_phone && <div className="bz-text-xs bz-text-muted">{appt.customer_phone}</div>}
-                      </td>
-                      <td>{appt.service || <span className="bz-text-muted">—</span>}</td>
-                      <td>
-                        <div style={{ fontWeight: 500 }}>{appt.date}</div>
-                        <div className="bz-text-xs bz-text-muted">{appt.start_time?.slice(0, 5)}</div>
-                      </td>
-                      <td>
-                        <span className={`bz-badge bz-badge--${STATUS_BADGE[appt.status] || 'muted'}`} style={{ textTransform: 'capitalize' }}>
-                          {appt.status}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="bz-row" style={{ gap: 4 }}>
-                          <button className="bz-btn bz-btn--ghost bz-btn--icon-sm" onClick={() => setModal(appt)}><EditIcon size={14} /></button>
-                          <button className="bz-btn bz-btn--ghost bz-btn--icon-sm" style={{ color: 'var(--danger)' }} onClick={() => handleDelete(appt.id)}><TrashIcon size={14} /></button>
+                      <td className="bz-num" style={{ fontWeight: 600 }}>{appt.start_time?.slice(0, 5) || '—'}</td>
+                      <td className="bz-cell-main">
+                        <div className="bz-person">
+                          <Avatar name={appt.customer_name} small />
+                          <div>
+                            <div>{appt.customer_name || 'Customer'}</div>
+                            {appt.customer_phone && <a className="bz-num bz-text-sm bz-text-secondary" href={`tel:${appt.customer_phone.replace(/\s/g, '')}`} style={{ fontWeight: 400 }}>{appt.customer_phone}</a>}
+                          </div>
                         </div>
+                      </td>
+                      <td className={`bz-text-secondary ${appt.service ? 'bz-cell-wide' : 'bz-cell-blank'}`}>{appt.service || '—'}</td>
+                      <td><span className={`bz-badge bz-badge--${STATUS_BADGE[appt.status] || 'muted'}`}>{STATUS_LABEL[appt.status] || appt.status}</span></td>
+                      <td className="bz-cell-actions">
+                        <button type="button" className="bz-btn bz-btn--ghost bz-btn--icon-sm" aria-label={`Edit appointment with ${appt.customer_name}`} title="Edit" onClick={() => setModal(appt)}><EditIcon size={15} /></button>
+                        <button type="button" className="bz-btn bz-btn--ghost bz-btn--delete bz-btn--icon-sm" aria-label={`Delete appointment with ${appt.customer_name}`} title="Delete" onClick={() => handleDelete(appt)}><TrashIcon size={15} /></button>
                       </td>
                     </tr>
                   ))}
-              </tbody>
-            </table>
-          </div>
+                </tbody>
+              );
+            })}
+          </table>
         </div>
       )}
 
@@ -220,7 +198,7 @@ export default function AppointmentsPage() {
         <AppointmentModal
           appt={modal === 'new' ? null : modal}
           onClose={() => setModal(null)}
-          onSaved={() => { setModal(null); load(); }}
+          onSaved={() => { setModal(null); reload(); }}
         />
       )}
     </Layout>

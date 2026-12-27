@@ -21,6 +21,11 @@ async function authenticate(req, res, next) {
       return res.status(401).json({ success: false, error: 'User not found' });
     }
 
+    // A password reset signs out every session that was open before it
+    if (user.sessions_valid_from && decoded.iat < Math.floor(user.sessions_valid_from / 1000)) {
+      return res.status(401).json({ success: false, error: 'Please sign in again' });
+    }
+
     req.user = user;
     req.userId = user.id;
     next();

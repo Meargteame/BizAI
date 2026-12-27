@@ -68,6 +68,10 @@ npm run migrate
 
 `npm run migrate:status` lists applied and pending migrations. To change the schema, add a new file to `backend/src/db/migrations/`; never edit one that has already shipped.
 
+**Password reset emails:** set `SMTP_URL` and `MAIL_FROM` in `backend/.env` (examples are in `.env.example`). Without them, development prints the email in the backend terminal, and production turns password reset off.
+
+**See the design without a backend:** run `npm run dev` in `frontend` and open `http://localhost:5180/preview` (dashboard), `/preview/setup` (onboarding) or `/c/preview-coffee` (customer chat). These show sample data and exist only in development.
+
 ### 2. Seed Realistic Sample Data
 > ⚠️ This **deletes everything** in the database first. It only runs against a local, non-production database.
 

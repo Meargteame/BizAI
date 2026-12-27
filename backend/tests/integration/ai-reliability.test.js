@@ -36,6 +36,53 @@ test('AI enabled: only real model output counts as an answer', async (t) => {
     assert.strictEqual(call.headers['x-goog-api-key'], 'test-key-123');
   });
 
+  await t.test('the AI is told which days are closed', async () => {
+    // Settings keeps the times of a closed day, so they come back when it opens again.
+    await O('PUT', '/api/business', { opening_hours: {
+      saturday: { open: '09:00', close: '17:00', closed: false },
+      sunday: { open: '08:00', close: '18:00', closed: true },
+    } });
+    await chat('Are you open on Sunday?');
+    const sent = JSON.stringify(app.ai.calls.at(-1));
+    assert.ok(sent.includes('saturday: 09:00 - 17:00'));
+    assert.ok(sent.includes('sunday: Closed'));
+    assert.ok(!sent.includes('sunday: 08:00'));
+  });
+
+  await t.test("the owner's tone and language reach the AI, but not the owner's own chat", async () => {
+    const instructions = () => app.ai.calls.at(-1).body.system_instruction.parts[0].text;
+    const set = (ai_tone, ai_language_preference) => O('PUT', '/api/business', { ai_tone, ai_language_preference });
+
+    await set('friendly', 'am');
+    await chat('Price?');
+    assert.match(instructions(), /Always answer in Amharic/);
+    assert.match(instructions(), /warm and friendly/);
+    await O('POST', '/api/ai/chat', { message: 'Hello' });
+    assert.doesNotMatch(instructions(), /Always answer in/);
+
+    await set('formal', 'en');
+    await chat('ዋጋው ስንት ነው?');
+    assert.match(instructions(), /Always answer in English/);
+    assert.match(instructions(), /formal/);
+
+    await set('professional', 'auto');
+    await chat('Price?');
+    assert.match(instructions(), /Answer in the customer's language/);
+    assert.doesNotMatch(instructions(), /Always answer in/);
+  });
+
+  await t.test('the notice also follows the chosen language', async () => {
+    app.ai.handler = () => new Response('{"error":"x"}', { status: 404 });
+    const reply = async (language, message) => {
+      await O('PUT', '/api/business', { ai_language_preference: language });
+      return (await chat(message)).body.data.reply;
+    };
+    assert.match(await reply('am', 'Price?'), /ይቅርታ/);
+    assert.match(await reply('en', 'ዋጋው ስንት ነው?'), /can't answer automatically/);
+    assert.match(await reply('auto', 'ዋጋው ስንት ነው?'), /ይቅርታ/);
+    app.ai.handler = () => aiReply('ok');
+  });
+
   const failures = {
     'provider error': () => new Response('{"error":"x"}', { status: 404 }),
     'network failure': () => { throw new TypeError('fetch failed'); },

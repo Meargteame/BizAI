@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import api from '../lib/api';
+import { endPreview, previewMode } from '../lib/preview';
 
 const AuthContext = createContext(null);
 
@@ -27,7 +28,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const token = localStorage.getItem('bizai_token');
-    if (token) {
+    if (token || previewMode) {
       fetchMe();
     } else {
       setLoading(false);
@@ -59,6 +60,7 @@ export function AuthProvider({ children }) {
   };
 
   const logout = () => {
+    if (previewMode) { endPreview(); return; } // keeps a real session, if there is one
     localStorage.removeItem('bizai_token');
     setUser(null);
     setBusiness(null);
