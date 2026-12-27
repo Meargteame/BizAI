@@ -5,7 +5,7 @@ const db = require('../db/connection');
 const config = require('../config');
 const { authenticate, resolveBusiness } = require('../middleware/auth');
 const { handleValidation } = require('../middleware/validate');
-const { buildBusinessContext, searchKnowledge, buildSystemPrompt, callLLM, trackAIUsage } = require('../services/ai');
+const { buildBusinessContext, searchKnowledge, buildSystemPrompt, callLLM, loadHistory, trackAIUsage } = require('../services/ai');
 
 const router = express.Router();
 
@@ -17,6 +17,22 @@ const aiLimiter = rateLimit({
 });
 
 router.use(aiLimiter);
+
+/** Tell the owner plainly that no AI text was produced, and why. */
+function sendAIFailure(res, result) {
+  if (result.status === 'disabled') {
+    return res.status(503).json({
+      success: false,
+      code: 'ai_disabled',
+      error: 'The AI assistant is turned off because no API key is configured on the server.',
+    });
+  }
+  return res.status(502).json({
+    success: false,
+    code: 'ai_error',
+    error: 'The AI service did not respond. Nothing was generated. Please try again in a moment.',
+  });
+}
 
 // ── POST /api/ai/chat ────────────────────────────
 // Business owner AI assistant
@@ -65,13 +81,16 @@ router.post('/chat', authenticate, resolveBusiness, [
         return res.status(404).json({ success: false, error: 'Conversation not found' });
       }
 
-      const existing = await db('messages')
-        .where({ conversation_id: convId })
-        .orderBy('created_at', 'asc')
-        .limit(20);
-      conversationMessages = existing.map(m => ({ role: m.role, content: m.content }));
-    } else {
-      // Create a new conversation
+      conversationMessages = await loadHistory(convId, 20);
+    }
+
+    conversationMessages.push({ role: 'user', content: message });
+
+    const result = await callLLM(conversationMessages, systemPrompt);
+    if (result.status !== 'ok') return sendAIFailure(res, result);
+
+    // Save the exchange only once there is one
+    if (!convId) {
       const [conv] = await db('conversations')
         .insert({
           business_id: req.businessId,
@@ -83,16 +102,7 @@ router.post('/chat', authenticate, resolveBusiness, [
       convId = conv.id;
     }
 
-    // Add current message
-    conversationMessages.push({ role: 'user', content: message });
-
-    // Save user message
     await db('messages').insert({ conversation_id: convId, role: 'user', content: message });
-
-    // Call LLM
-    const result = await callLLM(conversationMessages, systemPrompt);
-
-    // Save assistant message
     await db('messages').insert({ conversation_id: convId, role: 'assistant', content: result.content });
     await db('conversations').where({ id: convId, business_id: req.businessId }).update({ updated_at: new Date() });
 
@@ -161,6 +171,7 @@ Instructions:
     const result = await callLLM([{ role: 'user', content: prompt }],
       'You are a professional business communication assistant. Generate follow-up messages for businesses to send to their customers.');
 
+    if (result.status !== 'ok') return sendAIFailure(res, result);
     await trackAIUsage(req.businessId, req.userId, 'follow_up', result);
 
     return res.json({ success: true, data: { message: result.content } });
@@ -202,6 +213,7 @@ Instructions:
     const result = await callLLM([{ role: 'user', content: prompt }],
       'You are a social media marketing assistant for businesses. Generate engaging promotional content.');
 
+    if (result.status !== 'ok') return sendAIFailure(res, result);
     await trackAIUsage(req.businessId, req.userId, 'promotion', result);
 
     return res.json({ success: true, data: { message: result.content } });
@@ -239,6 +251,7 @@ Provide:
     const result = await callLLM([{ role: 'user', content: prompt }],
       'You are a business conversation analyst. Summarize conversations concisely.');
 
+    if (result.status !== 'ok') return sendAIFailure(res, result);
     await trackAIUsage(req.businessId, req.userId, 'summarize', result);
 
     return res.json({ success: true, data: { summary: result.content } });
@@ -275,6 +288,7 @@ If you don't have the answer, say so politely.`;
     const result = await callLLM([{ role: 'user', content: prompt }],
       'You are a customer service assistant. Write helpful replies on behalf of the business.');
 
+    if (result.status !== 'ok') return sendAIFailure(res, result);
     await trackAIUsage(req.businessId, req.userId, 'write_reply', result);
 
     return res.json({ success: true, data: { reply: result.content } });
@@ -283,101 +297,6 @@ If you don't have the answer, say so politely.`;
     return res.status(500).json({ success: false, error: 'Something went wrong' });
   }
 });
-
-// ── POST /api/ai/grounding-test ──────────────────
-// Enterprise Grounding & Guardrail Inspector
-router.post('/grounding-test', authenticate, resolveBusiness, async (req, res) => {
-  try {
-    const { query } = req.body;
-    if (!query) return res.status(422).json({ success: false, error: 'Query is required' });
-
-    const start = Date.now();
-    const qLower = query.toLowerCase();
-    const words = qLower.split(/\s+/).filter(w => w.length > 2);
-
-    const [products, faqs, policies, knowledgeChunks] = await Promise.all([
-      db('products').where({ business_id: req.businessId, is_available: true }),
-      db('faqs').where({ business_id: req.businessId }),
-      db('business_policies').where({ business_id: req.businessId }),
-      db('knowledge_chunks').where({ business_id: req.businessId }).limit(10),
-    ]);
-
-    const retrievedChunks = [];
-
-    // Match products
-    for (const p of products) {
-      const matchScore = words.reduce((acc, w) => {
-        return acc + ((p.name.toLowerCase().includes(w) ? 0.4 : 0) + ((p.description || '').toLowerCase().includes(w) ? 0.2 : 0));
-      }, 0);
-      if (matchScore > 0 || qLower.includes('product') || qLower.includes('price') || qLower.includes('menu')) {
-        retrievedChunks.push({
-          type: 'Catalog Item',
-          title: p.name,
-          source: `Product Catalog (${p.category || 'General'})`,
-          content: `${p.name} — ${p.price} ${p.currency || 'USD'}. ${p.description || ''}`,
-          relevance: Math.min(0.99, 0.70 + matchScore * 0.2),
-        });
-      }
-    }
-
-    // Match FAQs
-    for (const f of faqs) {
-      const matchScore = words.reduce((acc, w) => {
-        return acc + (f.question.toLowerCase().includes(w) ? 0.5 : 0) + (f.answer.toLowerCase().includes(w) ? 0.25 : 0);
-      }, 0);
-      if (matchScore > 0 || qLower.includes('faq') || qLower.includes('how') || qLower.includes('where')) {
-        retrievedChunks.push({
-          type: 'Verified FAQ',
-          title: f.question,
-          source: 'Business Knowledge FAQ',
-          content: f.answer,
-          relevance: Math.min(0.99, 0.75 + matchScore * 0.2),
-        });
-      }
-    }
-
-    // Match policies
-    for (const pol of policies) {
-      const matchScore = words.reduce((acc, w) => {
-        return acc + (pol.title.toLowerCase().includes(w) ? 0.4 : 0) + (pol.content.toLowerCase().includes(w) ? 0.3 : 0);
-      }, 0);
-      if (matchScore > 0 || qLower.includes('policy') || qLower.includes('hours') || qLower.includes('deliver') || qLower.includes('pay')) {
-        retrievedChunks.push({
-          type: 'Operating Policy',
-          title: pol.title,
-          source: `Policy [${pol.policy_type}]`,
-          content: pol.content,
-          relevance: Math.min(0.99, 0.80 + matchScore * 0.2),
-        });
-      }
-    }
-
-    // Sort by relevance desc
-    retrievedChunks.sort((a, b) => b.relevance - a.relevance);
-    const topChunks = retrievedChunks.slice(0, 5);
-
-    const latency = Date.now() - start + 18;
-    const isGrounded = topChunks.length > 0;
-
-    return res.json({
-      success: true,
-      data: {
-        query,
-        is_grounded: isGrounded,
-        confidence: isGrounded ? (topChunks[0]?.relevance || 0.95) : 0.0,
-        guardrail_status: isGrounded ? 'PASSED_GROUNDED' : 'UNGROUNDED_FALLBACK',
-        retrieved_chunks: topChunks,
-        total_matched: topChunks.length,
-        latency_ms: latency,
-        tokens_evaluated: Math.round(query.length / 3.5 + topChunks.reduce((acc, c) => acc + c.content.length / 3.5, 0)),
-      },
-    });
-  } catch (err) {
-    console.error('Grounding test error:', err);
-    return res.status(500).json({ success: false, error: 'Failed to inspect grounding' });
-  }
-});
-
 
 /**
  * Build data context for analytics-type questions.

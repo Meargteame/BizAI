@@ -4,7 +4,7 @@
  */
 const express = require('express');
 const db = require('../db/connection');
-const { buildBusinessContext, searchKnowledge, buildSystemPrompt, callLLM, trackAIUsage } = require('../services/ai');
+const { buildBusinessContext, searchKnowledge, buildSystemPrompt, isAIEnabled, callLLM, unavailableNotice, trackAIUsage } = require('../services/ai');
 const { authenticate, resolveBusiness } = require('../middleware/auth');
 const config = require('../config');
 const { isUuid } = require('../lib/tenant');
@@ -23,6 +23,7 @@ router.get('/status', authenticate, resolveBusiness, async (req, res) => {
     return res.json({
       success: true,
       data: {
+        ai: { enabled: isAIEnabled(), model: config.llmModel },
         web_widget: {
           enabled: true,
           portal_url: `${baseUrl}/c/${business.slug}`,
@@ -141,10 +142,12 @@ router.post('/simulate', authenticate, resolveBusiness, async (req, res) => {
     const systemPrompt = buildSystemPrompt(augmented, true);
     const llmResult = await callLLM([{ role: 'user', content: message.trim() }], systemPrompt);
 
+    const answered = llmResult.status === 'ok';
+    const reply = answered ? llmResult.content : unavailableNotice(business, message);
     await db('messages').insert({
       conversation_id: conv.id,
-      role: 'assistant',
-      content: llmResult.content,
+      role: answered ? 'assistant' : 'system',
+      content: reply,
     });
 
     await trackAIUsage(business.id, req.userId, `${channel}_simulation`, llmResult);
@@ -158,7 +161,8 @@ router.post('/simulate', authenticate, resolveBusiness, async (req, res) => {
     return res.json({
       success: true,
       data: {
-        reply: llmResult.content,
+        reply,
+        ai_status: llmResult.status,
         lead,
         conversation_id: conv.id,
         channel,
@@ -252,7 +256,7 @@ router.post('/telegram/webhook', async (req, res) => {
     return res.json({
       method: 'sendMessage',
       chat_id: chat.id,
-      text: result.content,
+      text: result.status === 'ok' ? result.content : unavailableNotice(business, text),
     });
   } catch (err) {
     console.error('Telegram webhook error:', err);

@@ -148,6 +148,9 @@ if (require.main === module) {
     console.log(`\n🚀 BizAI Backend (Express) running on http://localhost:${config.port}`);
     console.log(`📡 Health check: http://localhost:${config.port}/api/health`);
     console.log(`🌍 Environment: ${config.nodeEnv}`);
+    console.log(config.llmApiKey
+      ? `🤖 AI: enabled (${config.llmModel})`
+      : '🤖 AI: disabled. Set LLM_API_KEY to enable replies.');
   });
 
   // Graceful shutdown

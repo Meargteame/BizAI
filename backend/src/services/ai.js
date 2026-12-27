@@ -114,204 +114,150 @@ RULES:
 11. If there isn't enough data to generate insights, say so honestly.`;
 }
 
+/** Published USD prices per million tokens [input, output], checked 2026-12-27. */
+const MODEL_PRICES = {
+  'gemini-3.5-flash-lite': [0.30, 2.50],
+  'gemini-3.1-flash-lite': [0.25, 1.50],
+  'gemini-3.6-flash': [1.50, 7.50],
+};
+
+function isAIEnabled() {
+  return !!config.llmApiKey;
+}
+
+function failure(status, reason) {
+  return { status, reason, content: null, inputTokens: 0, outputTokens: 0 };
+}
+
 /**
- * Call the LLM API (Gemini by default).
- * Returns { content, inputTokens, outputTokens }.
+ * Call the LLM API (Gemini).
+ *
+ * Always resolves to { status, content, reason, inputTokens, outputTokens }:
+ *   - "ok"        `content` is text written by the model
+ *   - "disabled"  no API key is configured; nothing was called
+ *   - "error"     the call failed, timed out or returned nothing usable
+ * `content` is null unless status is "ok", so a failure can never be shown,
+ * stored or billed as if the AI had answered.
  */
 async function callLLM(messages, systemPrompt) {
-  if (!config.llmApiKey) {
-    return generateFallbackResponse(messages, systemPrompt);
-  }
+  if (!isAIEnabled()) return failure('disabled', 'no_api_key');
 
   try {
-    // Build Gemini API request
-    const contents = [];
-
-    for (const msg of messages) {
-      contents.push({
-        role: msg.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: msg.content }],
-      });
-    }
-
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${config.llmModel}:generateContent?key=${config.llmApiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.llmModel)}:generateContent`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        // The key goes in a header; URLs end up in logs.
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.llmApiKey },
         body: JSON.stringify({
           system_instruction: { parts: [{ text: systemPrompt }] },
-          contents,
+          contents: messages.map((msg) => ({
+            role: msg.role === 'assistant' ? 'model' : 'user',
+            parts: [{ text: msg.content }],
+          })),
           generationConfig: {
             temperature: 0.7,
-            maxOutputTokens: 1024,
+            maxOutputTokens: 2048,
           },
         }),
+        signal: AbortSignal.timeout(config.llmTimeoutMs),
       }
     );
 
     if (!response.ok) {
-      const errText = await response.text();
-      console.error('LLM API error:', response.status, errText);
-      return {
-        content: "I'm having trouble connecting to the AI service right now. Please try again in a moment.",
-        inputTokens: 0,
-        outputTokens: 0,
-      };
+      // Status only: the provider's error text can echo parts of the request.
+      console.error(`LLM API error: HTTP ${response.status} for model ${config.llmModel}`);
+      return failure('error', `http_${response.status}`);
     }
 
     const data = await response.json();
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || "I couldn't generate a response. Please try again.";
-    const usage = data.usageMetadata || {};
+    const candidate = data.candidates?.[0];
+    const text = (candidate?.content?.parts || [])
+      .filter((part) => !part.thought && part.text)
+      .map((part) => part.text)
+      .join('')
+      .trim();
+    if (!text) {
+      const reason = candidate?.finishReason || data.promptFeedback?.blockReason || 'unknown';
+      console.error(`LLM returned no text (${reason})`);
+      return failure('error', 'empty_response');
+    }
 
+    const usage = data.usageMetadata || {};
     return {
+      status: 'ok',
+      reason: null,
       content: text,
       inputTokens: usage.promptTokenCount || 0,
-      outputTokens: usage.candidatesTokenCount || 0,
+      outputTokens: (usage.candidatesTokenCount || 0) + (usage.thoughtsTokenCount || 0),
     };
   } catch (err) {
-    console.error('LLM call error:', err);
-    return {
-      content: "Something went wrong with the AI service. Please try again.",
-      inputTokens: 0,
-      outputTokens: 0,
-    };
+    const reason = err.name === 'TimeoutError' ? 'timeout' : 'network';
+    console.error(`LLM call failed: ${reason}`);
+    return failure('error', reason);
   }
 }
 
 /**
- * Track AI usage for cost monitoring.
+ * What a customer sees when the AI did not answer. It states only facts from
+ * the business profile and never pretends to be an answer.
+ */
+function unavailableNotice(business, customerMessage) {
+  const isAmharic = /[\u1200-\u137F]/.test(customerMessage);
+  if (isAmharic) {
+    return business.phone
+      ? `ይቅርታ፣ አሁን በራስ-ሰር መመለስ አልችልም። እባክዎ ${business.name}ን በ ${business.phone} ያነጋግሩ።`
+      : `ይቅርታ፣ አሁን በራስ-ሰር መመለስ አልችልም። እባክዎ ${business.name}ን በቀጥታ ያነጋግሩ።`;
+  }
+  return `Sorry, I can't answer automatically right now. Please contact ${business.name} directly${business.phone ? ` at ${business.phone}` : ''}.`;
+}
+
+/**
+ * The most recent turns of a conversation, oldest first, ready for the LLM.
+ * System notices are not part of the dialogue and are left out.
+ */
+async function loadHistory(conversationId, limit) {
+  const rows = await db('messages')
+    .where({ conversation_id: conversationId })
+    .whereIn('role', ['user', 'assistant'])
+    .orderBy('created_at', 'desc')
+    .limit(limit);
+  const history = rows.reverse().map((m) => ({ role: m.role, content: m.content }));
+  while (history[0]?.role === 'assistant') history.shift(); // dialogue starts with the user
+  return history;
+}
+
+/**
+ * Track AI usage for cost monitoring. Only successful calls are recorded.
+ * The cost is null when the model's price is unknown, rather than a guess.
  */
 async function trackAIUsage(businessId, userId, requestType, result) {
+  if (result.status !== 'ok') return;
+  const price = MODEL_PRICES[config.llmModel];
   try {
     await db('ai_generations').insert({
       business_id: businessId,
       user_id: userId,
       model: config.llmModel,
       request_type: requestType,
-      input_tokens: result.inputTokens || 0,
-      output_tokens: result.outputTokens || 0,
-      estimated_cost: ((result.inputTokens || 0) * 0.000001 + (result.outputTokens || 0) * 0.000004).toFixed(6),
+      input_tokens: result.inputTokens,
+      output_tokens: result.outputTokens,
+      estimated_cost: price
+        ? ((result.inputTokens * price[0] + result.outputTokens * price[1]) / 1e6).toFixed(6)
+        : null,
     });
   } catch (err) {
     console.error('Track AI usage error:', err);
   }
 }
 
-/**
- * Intelligent context-grounded fallback response generator.
- * Used when LLM API key is not configured yet.
- */
-function generateFallbackResponse(messages, systemPrompt = '') {
-  const lastMsg = messages[messages.length - 1];
-  const query = (lastMsg && lastMsg.content ? lastMsg.content : '').trim();
-  const lower = query.toLowerCase();
-
-  // Extract business name if present in prompt
-  const nameMatch = systemPrompt.match(/Business Name:\s*([^\n]+)/i);
-  const businessName = nameMatch ? nameMatch[1].trim() : 'our business';
-
-  // Check language (Amharic detection)
-  const isAmharic = /[\u1200-\u137F]/.test(query);
-
-  let reply = '';
-
-  // 1. Follow-up generation prompt
-  if (query.includes('Generate a follow-up message') || systemPrompt.includes('follow-up')) {
-    if (query.includes('Amharic') || isAmharic) {
-      reply = `ጤና ይስጥልኝ! ስለ ምርቶቻችን ላሳዩት ፍላጎት እናመሰግናለን። ተጨማሪ ጥያቄ ካለዎት ወይም ትዕዛዝ ለመስጠት ከፈለጉ በቀላሉ ያነጋግሩን።\n\n${businessName}`;
-    } else {
-      reply = `Hello, thank you for reaching out to ${businessName}. Following up to see if you have any questions regarding our products or if you need assistance placing an order.\n\nRegards,\n${businessName}`;
-    }
-  }
-  // 2. Promotion generation prompt
-  else if (query.includes('Generate a promotional social media post') || systemPrompt.includes('promotional content')) {
-    reply = `${businessName}\n\nFreshly roasted specialty coffee now available. Sourced directly from Yirgacheffe and Sidama farmers.\n\nLocation: Bole Medhanialem, Addis Ababa\nDelivery available across Addis Ababa.\nInquiries & Orders: +251 911 234 567`;
-  }
-  // 3. Summarize prompt
-  else if (query.includes('Summarize this customer conversation') || systemPrompt.includes('conversation analyst')) {
-    reply = `Conversation Summary:\n- Customer Intent: Inquiry regarding products and pricing.\n- Status: Active interest confirmed.\n- Action Item: Follow up with product specifications and confirm contact details.`;
-  }
-  // 4. Owner data query (stats/leads/appointments)
-  else if (systemPrompt.includes('Current Business Data:')) {
-    const dataSection = systemPrompt.split('Current Business Data:')[1] || '';
-    reply = `Current activity summary:\n\n${dataSection.trim()}`;
-  }
-  // 5. Customer chat: Greetings
-  else if (lower.includes('hello') || lower.includes('hi') || lower.includes('hey') || lower.includes('selam') || lower.includes('ሰላም')) {
-    if (isAmharic) {
-      reply = `ጤና ይስጥልኝ! እንኳን ወደ ${businessName} በደህና መጡ። ስለ ምርቶቻችን፣ ዋጋ፣ የስራ ሰዓት ወይም አድራሻችን መጠየቅ ይችላሉ።`;
-    } else {
-      reply = `Hello, welcome to ${businessName}. How can I assist you today with our products, prices, or hours?`;
-    }
-  }
-  // 6. Customer chat: Price inquiries
-  else if (lower.includes('price') || lower.includes('cost') || lower.includes('how much') || lower.includes('ዋጋ') || lower.includes('ስንት')) {
-    const productsSection = systemPrompt.match(/Products & Services:([\s\S]*?)(?=\n\n[A-Z]|$)/i);
-    if (productsSection && productsSection[1].trim()) {
-      reply = isAmharic
-        ? `የምርቶቻችን እና አገልግሎቶቻችን ዋጋዎች የሚከተሉት ናቸው:\n${productsSection[1].trim()}\n\nተጨማሪ መረጃ ወይም ትዕዛዝ መስጠት ይፈልጋሉ?`
-        : `Here are our available products and pricing:\n${productsSection[1].trim()}\n\nWould you like more details on any specific item or assistance with an order?`;
-    } else {
-      reply = isAmharic
-        ? `የተወሰነ ዋጋ ዝርዝር አልተገኘም። እባክዎ በቀጥታ ያነጋግሩን።`
-        : `For specific custom pricing or bulk orders, please contact our team directly.`;
-    }
-  }
-  // 7. Customer chat: Hours inquiries
-  else if (lower.includes('hour') || lower.includes('open') || lower.includes('close') || lower.includes('time') || lower.includes('ሰዓት')) {
-    const hoursSection = systemPrompt.match(/Opening Hours:([\s\S]*?)(?=\n\n[A-Z]|$)/i);
-    if (hoursSection && hoursSection[1].trim()) {
-      reply = isAmharic
-        ? `የስራ ሰዓቶቻችን:\n${hoursSection[1].trim()}`
-        : `Our business hours are:\n${hoursSection[1].trim()}`;
-    } else {
-      reply = `We are open Monday through Saturday during regular business hours. Feel free to message us anytime!`;
-    }
-  }
-  // 8. Customer chat: Location / address inquiries
-  else if (lower.includes('where') || lower.includes('location') || lower.includes('address') || lower.includes('ቦታ') || lower.includes('የት')) {
-    const locMatch = systemPrompt.match(/Location:\s*([^\n]+)/i);
-    const location = locMatch ? locMatch[1].trim() : 'Addis Ababa, Ethiopia';
-    reply = isAmharic
-      ? `የምንገኝበት አድራሻ: ${location} ነው።`
-      : `We are located at: ${location}. We look forward to your visit!`;
-  }
-  // 9. Customer chat: Contact inquiries
-  else if (lower.includes('phone') || lower.includes('call') || lower.includes('contact') || lower.includes('ስልክ') || lower.includes('ደውል')) {
-    const phoneMatch = systemPrompt.match(/Phone:\s*([^\n]+)/i);
-    const emailMatch = systemPrompt.match(/Email:\s*([^\n]+)/i);
-    const phone = phoneMatch ? phoneMatch[1].trim() : '+251 911 000 000';
-    const email = emailMatch ? emailMatch[1].trim() : '';
-    reply = isAmharic
-      ? `በስልክ: ${phone}${email ? ` ወይም በኢሜይል: ${email}` : ''} ሊያገኙን ይችላሉ።`
-      : `You can reach us at ${phone}${email ? ` or via email at ${email}` : ''}.`;
-  }
-  // 10. General inquiry matching FAQs or Knowledge
-  else {
-    // Check if any FAQ matches keywords
-    const faqsSection = systemPrompt.match(/FAQs:([\s\S]*?)(?=\n\n[A-Z]|$)/i);
-    if (faqsSection && faqsSection[1].toLowerCase().includes(query.split(' ')[0].toLowerCase())) {
-      reply = `Based on our business FAQs:\n${faqsSection[1].trim()}`;
-    } else {
-      reply = isAmharic
-        ? `ጥያቄዎ ደርሶናል። ስለ ${businessName} ተጨማሪ መረጃ ለመስጠት ደስ ይለኛል። ስለ ምርቶች፣ ዋጋ፣ ወይም የስራ ሰዓት መጠየቅ ይችላሉ።`
-        : `Thank you for reaching out to ${businessName}! I'm here to assist you with information about our products, pricing, working hours, and services. How can I assist you further?`;
-    }
-  }
-
-  return {
-    content: reply,
-    inputTokens: query.length,
-    outputTokens: reply.length,
-  };
-}
-
 module.exports = {
   buildBusinessContext,
   searchKnowledge,
   buildSystemPrompt,
+  isAIEnabled,
   callLLM,
+  unavailableNotice,
+  loadHistory,
   trackAIUsage,
 };
-

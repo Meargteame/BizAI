@@ -25,13 +25,17 @@ function FollowUpModal({ lead, onClose }) {
   const [lang, setLang] = useState('en');
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [error, setError] = useState('');
 
   const generate = async () => {
     setLoading(true);
+    setError('');
     try {
       const { data } = await api.post('/ai/follow-up', { lead_id: lead.id, tone, language: lang });
       if (data.success) setMsg(data.data.message);
-    } catch {}
+    } catch (err) {
+      setError(err.response?.data?.error || 'Could not generate a message. Please try again.');
+    }
     setLoading(false);
   };
 
@@ -72,6 +76,8 @@ function FollowUpModal({ lead, onClose }) {
             {loading ? <span className="bz-spinner" /> : <SparklesIcon size={14} />}
             {loading ? 'Generating…' : 'Generate message'}
           </button>
+
+          {error && <div className="bz-error-box">⚠ {error}</div>}
 
           {msg && (
             <div>

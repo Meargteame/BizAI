@@ -84,6 +84,7 @@ function AppointmentForm({ slug, onBooked }) {
 export default function PublicWidgetPage() {
   const { slug } = useParams();
   const [business, setBusiness] = useState(null);
+  const [aiEnabled, setAiEnabled] = useState(false);
   const [bizLoading, setBizLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
 
@@ -103,6 +104,7 @@ export default function PublicWidgetPage() {
         const { data } = await api.get(`/public/business/${slug}`);
         if (data.success && data.data?.business) {
           setBusiness(data.data.business);
+          setAiEnabled(!!data.data.ai_enabled);
           setMessages([{ role: 'assistant', content: `${WELCOME}\n\n— ${data.data.business.name}` }]);
         } else {
           setNotFound(true);
@@ -182,8 +184,8 @@ export default function PublicWidgetPage() {
         <div>
           <div className="bz-widget-biz-name">{business?.name}</div>
           <div className="bz-widget-status">
-            <span className="bz-dot" />
-            AI Assistant online
+            {aiEnabled && <span className="bz-dot" />}
+            {aiEnabled ? 'AI Assistant online' : 'Leave us a message'}
           </div>
         </div>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>

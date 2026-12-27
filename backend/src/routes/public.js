@@ -4,7 +4,7 @@ const db = require('../db/connection');
 const config = require('../config');
 const { isUuid } = require('../lib/tenant');
 const { isValidDate, isValidTime, isPast } = require('../lib/booking');
-const { buildBusinessContext, searchKnowledge, buildSystemPrompt, callLLM, trackAIUsage } = require('../services/ai');
+const { buildBusinessContext, searchKnowledge, buildSystemPrompt, isAIEnabled, callLLM, unavailableNotice, loadHistory, trackAIUsage } = require('../services/ai');
 
 const router = express.Router();
 
@@ -69,6 +69,7 @@ router.get('/business/:slug', async (req, res) => {
       success: true,
       data: {
         business: publicBusiness,
+        ai_enabled: isAIEnabled(),
         products,
         faqs,
         policies,
@@ -178,12 +179,8 @@ router.post('/chat/:slug', async (req, res) => {
     }
 
     // Fetch message history for context
-    const pastMessages = await db('messages')
-      .where({ conversation_id: convId })
-      .orderBy('created_at', 'asc')
-      .limit(16);
-
-    const historyForLLM = pastMessages.map(m => ({ role: m.role, content: m.content }));
+    const pastMessages = await loadHistory(convId, 16);
+    const historyForLLM = [...pastMessages];
     historyForLLM.push({ role: 'user', content: message.trim() });
 
     // Save user's message
@@ -206,11 +203,14 @@ router.post('/chat/:slug', async (req, res) => {
     // Call LLM
     const llmResult = await callLLM(historyForLLM, systemPrompt);
 
-    // Save assistant reply
+    const answered = llmResult.status === 'ok';
+    const reply = answered ? llmResult.content : unavailableNotice(business, message);
+
+    // Save the reply. A notice is stored as "system", never as an AI answer.
     const [savedMsg] = await db('messages').insert({
       conversation_id: convId,
-      role: 'assistant',
-      content: llmResult.content,
+      role: answered ? 'assistant' : 'system',
+      content: reply,
     }).returning('*');
 
     // Track AI usage
@@ -226,13 +226,15 @@ router.post('/chat/:slug', async (req, res) => {
     return res.json({
       success: true,
       data: {
-        reply: llmResult.content,
+        reply,
+        ai_status: llmResult.status, // ok | disabled | error
         conversation_id: convId,
         message_id: savedMsg.id,
-        // Ask for contact details once the customer is engaged and not yet known.
+        // Ask for contact details once the customer is engaged and not yet
+        // known, or at once when the AI could not help them.
         capture_lead: business.ai_can_capture_leads
           && !leadId && !conversation.lead_id
-          && pastMessages.some((m) => m.role === 'user'),
+          && (!answered || pastMessages.some((m) => m.role === 'user')),
       },
     });
   } catch (err) {

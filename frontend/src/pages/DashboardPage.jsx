@@ -60,7 +60,7 @@ export default function DashboardPage() {
             <div className="bz-banner-text">Welcome back, {user?.name?.split(' ')[0]} 👋</div>
             {business && (
               <div className="bz-banner-sub">
-                {business.name} · AI assistant is active
+                {business.name}
               </div>
             )}
           </div>

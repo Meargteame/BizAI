@@ -20,6 +20,18 @@ function resolveJwtSecret() {
   return secret;
 }
 
+const DEFAULT_LLM_MODEL = 'gemini-3.5-flash-lite';
+
+// Models Google has shut down. Calling one can only fail.
+const RETIRED_LLM_MODELS = /^gemini-(1\.\d|2\.0)-|^gemini-(3-pro|3\.1-flash-lite)-preview$/;
+
+function resolveLlmModel() {
+  const model = process.env.LLM_MODEL || DEFAULT_LLM_MODEL;
+  if (!RETIRED_LLM_MODELS.test(model)) return model;
+  console.warn(`LLM_MODEL "${model}" has been shut down by Google. Using "${DEFAULT_LLM_MODEL}" instead; please update your .env file.`);
+  return DEFAULT_LLM_MODEL;
+}
+
 const config = {
   port: parseInt(process.env.PORT || '3000', 10),
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -33,7 +45,8 @@ const config = {
 
   // LLM
   llmApiKey: process.env.LLM_API_KEY || '',
-  llmModel: process.env.LLM_MODEL || 'gemini-2.0-flash',
+  llmModel: resolveLlmModel(),
+  llmTimeoutMs: parseInt(process.env.LLM_TIMEOUT_MS || '20000', 10),
 
   // Inbound channel webhooks. Each stays disabled until its secret is set.
   channelWebhookSecret: process.env.CHANNEL_WEBHOOK_SECRET || '',

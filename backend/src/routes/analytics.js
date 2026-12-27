@@ -202,7 +202,7 @@ router.get('/events', async (req, res) => {
           model: a.model,
           type: a.request_type,
           tokens: (a.input_tokens || 0) + (a.output_tokens || 0),
-          cost: parseFloat(a.estimated_cost || 0),
+          cost: a.estimated_cost === null ? null : parseFloat(a.estimated_cost), // null = unknown
           timestamp: a.created_at,
         })),
       },

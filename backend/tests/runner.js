@@ -1,9 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { startTestApp } = require('./helpers/testApp');
+const { startTestApp, aiReply } = require('./helpers/testApp');
 
 test('BizAI Backend End-to-End Suite', async (t) => {
-  const { url, close } = await startTestApp({ seed: true });
+  const { url, close, ai } = await startTestApp({ seed: true, env: { LLM_API_KEY: 'test-key', LLM_MODEL: 'test-model' } });
+  ai.handler = () => aiReply('Test reply');
   let token = '';
 
   t.after(async () => {

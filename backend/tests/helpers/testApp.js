@@ -57,7 +57,10 @@ async function startTestApp({ seed = false, env = {} } = {}) {
   };
 
   try {
-    runScript('migrate.js', process.env);
+    const migrate = require(path.join(SRC, 'db', 'migrate.js'));
+    const log = console.log;
+    console.log = () => {};
+    try { await migrate(); } finally { console.log = log; }
     if (seed) runScript('seed.js', process.env);
 
     const app = require(path.join(SRC, 'index.js'));

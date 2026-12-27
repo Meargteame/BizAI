@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import Layout from '../components/layout/Layout';
 import api from '../lib/api';
-import { ZapIcon, GlobeIcon, SparklesIcon } from '../components/icons/Icons';
+
 import { useAuth } from '../contexts/AuthContext';
 
 export default function IntegrationsPage() {
@@ -79,13 +79,10 @@ export default function IntegrationsPage() {
           </div>
 
           <div className="bz-stack" style={{ gap: 12 }}>
-            <div className="bz-form-group">
-              <label className="bz-label">Bot Token</label>
-              <input className="bz-input" placeholder="123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11" readOnly={!status?.telegram?.connected === false} />
-              <div className="bz-hint">Get this from @BotFather on Telegram. Set it in your backend .env file as TELEGRAM_BOT_TOKEN</div>
-            </div>
             <div className="bz-alert bz-alert--info">
-              Set TELEGRAM_BOT_TOKEN in your .env file and restart the backend. The webhook is auto-registered at /api/integrations/telegram/webhook
+              {status?.telegram?.enabled
+                ? 'The server is ready to receive Telegram messages. The webhook must still be registered with Telegram by hand.'
+                : 'Not available yet. The server administrator needs to set CHANNEL_WEBHOOK_SECRET first.'}
             </div>
           </div>
         </div>
@@ -103,22 +100,21 @@ export default function IntegrationsPage() {
             </div>
           </div>
           <div className="bz-alert bz-alert--info">
-            Configure WHATSAPP_TOKEN and WHATSAPP_PHONE_ID in your .env file. Webhook URL: /api/integrations/whatsapp/webhook
+            Not available yet. BizAI cannot reply on WhatsApp.
           </div>
         </div>
 
         {/* AI Settings */}
         <div className="bz-card">
           <div className="bz-card-title" style={{ marginBottom: 4 }}>AI Settings</div>
-          <div className="bz-card-subtitle" style={{ marginBottom: 16 }}>Powered by Google Gemini. Set your API key for full AI capability.</div>
-          <div className="bz-form-group">
-            <label className="bz-label">Gemini API Key</label>
-            <input className="bz-input" type="password" placeholder="Set as GEMINI_API_KEY in backend .env" readOnly />
-            <div className="bz-hint">Without an API key, the AI uses built-in fallback responses. Add your key in backend/.env as GEMINI_API_KEY</div>
-          </div>
-          <div className="bz-alert bz-alert--success" style={{ marginTop: 12 }}>
-            <SparklesIcon size={14} /> AI fallback is active — the assistant works even without a Gemini key, with built-in Amharic support.
-          </div>
+          <div className="bz-card-subtitle" style={{ marginBottom: 16 }}>Powered by Google Gemini.</div>
+          {!loading && (
+            <div className={`bz-alert ${status?.ai?.enabled ? 'bz-alert--info' : 'bz-alert--warning'}`}>
+              {status?.ai?.enabled
+                ? `An API key is set. Replies use ${status.ai.model}.`
+                : 'AI replies are off because no API key is set. Customers see a notice and can leave their contact details. To turn AI on, set LLM_API_KEY in backend/.env and restart the server.'}
+            </div>
+          )}
         </div>
       </div>
     </Layout>

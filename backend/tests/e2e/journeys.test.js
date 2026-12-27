@@ -101,6 +101,17 @@ test('Core journeys in a browser', async (t) => {
     await owner.waitForText('Hana Bekele');
   });
 
+  await t.test('when the AI fails, the customer gets an honest notice and a way to leave details', async () => {
+    app.ai.handler = () => new Response('{}', { status: 500 });
+    const page = await browser.newPage();
+    await page.goto(`${app.url}/c/${slug}`);
+    await page.type('textarea', 'Do you have parking?');
+    await page.clickSelector('.bz-chat-input-area button');
+    await page.waitForText("can't answer automatically right now");
+    await page.waitForText('Leave your contact info');
+    app.ai.handler = () => aiReply('ok');
+  });
+
   await t.test('customer requests a booking, and the owner sees the right day and time', async () => {
     const page = await browser.newPage();
     await page.goto(`${app.url}/c/${slug}`);

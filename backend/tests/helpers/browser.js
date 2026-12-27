@@ -24,6 +24,7 @@ async function launchBrowser() {
 
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'bizai-e2e-'));
   const proc = spawn(exe, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
+    '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', // tests never leave this machine
     '--no-first-run', '--no-default-browser-check', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });
 
   const portFile = path.join(profile, 'DevToolsActivePort');

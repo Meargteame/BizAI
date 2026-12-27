@@ -52,7 +52,7 @@ function ConvDetail({ conv, onClose }) {
                   }}
                 >
                   <div style={{ fontSize: 10, color: 'var(--text-muted)', alignSelf: 'flex-end', flexShrink: 0 }}>
-                    {m.role === 'assistant' ? 'AI' : 'Customer'}
+                    {{ assistant: 'AI', system: 'Automatic notice' }[m.role] || 'Customer'}
                   </div>
                   <div style={{
                     padding: '8px 12px',

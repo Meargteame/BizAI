@@ -77,7 +77,7 @@ export default function AIChatPage() {
     } catch (err) {
       setMessages(ms => [...ms, {
         role: 'assistant',
-        content: 'Sorry, something went wrong. Check your AI API key in Settings → Integrations.',
+        content: err.response?.data?.error || 'Sorry, something went wrong. Please try again.',
       }]);
     } finally {
       setLoading(false);

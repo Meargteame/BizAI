@@ -7,16 +7,18 @@
 
 ## 🚀 Overview
 
-**BizAI** empowers business owners to give their business information—products, services, prices in Ethiopian Birr (ETB), policies, opening hours, and FAQs—to an AI business assistant. The assistant answers customer inquiries across **Web, Telegram, and WhatsApp**, captures high-intent leads, automates follow-up messages in **Amharic and English**, and schedules appointments.
+**BizAI** empowers business owners to give their business information—products, services, prices in Ethiopian Birr (ETB), policies, opening hours, and FAQs—to an AI business assistant. The assistant answers customer inquiries on a **public web page**, captures leads, drafts follow-up messages in **Amharic and English**, and takes appointment requests.
+
+**Channel status:** Telegram can receive and answer messages, but the webhook must be registered by hand. WhatsApp messages are recorded as leads only; BizAI does not reply there. Follow-ups are drafted for you to send; nothing is sent automatically.
 
 ---
 
 ## 🛠️ Tech Stack & Architecture
 
 - **Backend:** Node.js & Express.js (100% pure Express, PostgreSQL with Knex.js)
-- **Frontend:** Vanilla CSS & modern ES6 JavaScript Single Page Application (Glassmorphic dark design system, responsive, zero bundler latency)
-- **AI Engine:** Google Gemini LLM API integration with automatic context-grounded fallback (answers accurately even before adding an external API key)
-- **Database:** PostgreSQL (15 relational tables with UUID keys and cascading relations)
+- **Frontend:** React 19 single-page app built with Vite
+- **AI Engine:** Google Gemini API. Requires `LLM_API_KEY`; without it, AI replies are off and customers see a notice instead. `LLM_MODEL` defaults to `gemini-3.5-flash-lite`.
+- **Database:** PostgreSQL 15 or newer (16 tables with UUID keys)
 
 ---
 
@@ -63,6 +65,8 @@ npm run migrate
 ```
 
 ### 2. Seed Realistic Sample Data
+> ⚠️ This **deletes everything** in the database first. It only runs against a local, non-production database.
+
 Populate realistic Ethiopian SME demo data (*Lucy Specialty Coffee & Roastery* in Bole Medhanialem):
 
 ```bash
@@ -77,6 +81,7 @@ npm run seed
 The Express server serves both the API and the SPA frontend:
 
 ```bash
+npm --prefix ../frontend install && npm --prefix ../frontend run build
 npm start
 ```
 
@@ -86,10 +91,11 @@ Access the platform:
 - **Health Check Endpoint:** [http://localhost:3000/api/health](http://localhost:3000/api/health)
 
 ### 4. Run Test Suite
-Run the automated end-to-end integration test suite:
+Tests need a local PostgreSQL server. They create temporary databases and drop them afterwards, so your development data is not touched. No real AI calls are made.
 
 ```bash
-npm test
+npm test           # API, security and AI behaviour
+npm run test:e2e   # core journeys in an installed Chrome or Edge
 ```
 
 ---
