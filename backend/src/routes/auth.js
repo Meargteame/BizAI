@@ -71,7 +71,8 @@ router.post('/login', [
   body('email')
     .trim()
     .notEmpty().withMessage('Email is required')
-    .isEmail().withMessage('Please enter a valid email address'),
+    .isEmail().withMessage('Please enter a valid email address')
+    .normalizeEmail(), // must match registration, or some owners can never sign back in
   body('password')
     .notEmpty().withMessage('Password is required'),
   handleValidation,

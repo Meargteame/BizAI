@@ -3,7 +3,18 @@ const db = require('../db/connection');
 const { authenticate, resolveBusiness } = require('../middleware/auth');
 const { uuidParam, findForeignReference } = require('../lib/tenant');
 
+const { isValidDate, isValidTime } = require('../lib/booking');
+
 const router = express.Router();
+
+/** Returns an error message for a badly formatted date or time, or null. */
+function findFormatError({ date, start_time, end_time }) {
+  if (date !== undefined && !isValidDate(date)) return 'Date must be a valid YYYY-MM-DD date';
+  for (const time of [start_time, end_time]) {
+    if (time && !isValidTime(time)) return 'Time must be in HH:MM format';
+  }
+  return null;
+}
 router.use(authenticate, resolveBusiness);
 router.param('id', uuidParam);
 
@@ -50,6 +61,9 @@ router.post('/', async (req, res) => {
 
     const refError = await findForeignReference(req.businessId, { customer_id });
     if (refError) return res.status(404).json({ success: false, error: refError });
+
+    const formatError = findFormatError({ date, start_time, end_time });
+    if (formatError) return res.status(422).json({ success: false, error: formatError });
 
     // Validate date is not in the past
     const appointmentDate = new Date(date);
@@ -98,12 +112,15 @@ router.put('/:id', async (req, res) => {
     const refError = await findForeignReference(req.businessId, { customer_id });
     if (refError) return res.status(404).json({ success: false, error: refError });
 
+    const formatError = findFormatError({ date, start_time, end_time });
+    if (formatError) return res.status(422).json({ success: false, error: formatError });
+
     const updates = { updated_at: new Date() };
     if (customer_id !== undefined) updates.customer_id = customer_id;
     if (service !== undefined) updates.service = service;
     if (date !== undefined) updates.date = date;
-    if (start_time !== undefined) updates.start_time = start_time;
-    if (end_time !== undefined) updates.end_time = end_time;
+    if (start_time !== undefined) updates.start_time = start_time || null;
+    if (end_time !== undefined) updates.end_time = end_time || null;
     if (status !== undefined) updates.status = status;
     if (notes !== undefined) updates.notes = notes;
     if (customer_name !== undefined) updates.customer_name = customer_name;

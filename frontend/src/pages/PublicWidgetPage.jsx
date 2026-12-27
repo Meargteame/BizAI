@@ -8,23 +8,41 @@ const WELCOME = "👋 Hello! I'm your AI assistant. How can I help you today?\n\
 function LeadForm({ onCapture }) {
   const [form, setForm] = useState({ name: '', phone: '', email: '' });
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const h = (k, v) => setForm(f => ({ ...f, [k]: v }));
-  const submit = (e) => { e.preventDefault(); onCapture(form); };
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!form.phone.trim() && !form.email.trim()) {
+      setError('Please add a phone number or an email');
+      return;
+    }
+    setError('');
+    setLoading(true);
+    try {
+      await onCapture(form);
+    } catch (err) {
+      setError(err.response?.data?.error || 'Could not send your details. Please try again.');
+      setLoading(false);
+    }
+  };
   return (
     <div className="bz-card" style={{ margin: '12px 0' }}>
       <div style={{ fontWeight: 600, marginBottom: 12, fontSize: 14 }}>Leave your contact info</div>
+      {error && <div className="bz-error-box" style={{ marginBottom: 10 }}>⚠ {error}</div>}
       <form className="bz-stack" style={{ gap: 10 }} onSubmit={submit}>
         <input className="bz-input" value={form.name} onChange={e => h('name', e.target.value)} placeholder="Your name" required />
         <input className="bz-input" value={form.phone} onChange={e => h('phone', e.target.value)} placeholder="Phone number" />
-        <input className="bz-input" type="email" value={form.email} onChange={e => h('email', e.target.value)} placeholder="Email (optional)" />
-        <button type="submit" className="bz-btn bz-btn--primary bz-btn--full">Send</button>
+        <input className="bz-input" type="email" value={form.email} onChange={e => h('email', e.target.value)} placeholder="Email" />
+        <button type="submit" className="bz-btn bz-btn--primary bz-btn--full" disabled={loading}>
+          {loading ? 'Sending…' : 'Send details'}
+        </button>
       </form>
     </div>
   );
 }
 
 function AppointmentForm({ slug, onBooked }) {
-  const [form, setForm] = useState({ customer_name: '', customer_phone: '', service: '', date: '', time: '' });
+  const [form, setForm] = useState({ customer_name: '', customer_phone: '', service: '', date: '', start_time: '' });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const h = (k, v) => setForm(f => ({ ...f, [k]: v }));
@@ -32,6 +50,7 @@ function AppointmentForm({ slug, onBooked }) {
   const submit = async (e) => {
     e.preventDefault();
     setLoading(true);
+    setError('');
     try {
       await api.post(`/public/appointments/${slug}`, form);
       onBooked();
@@ -47,15 +66,15 @@ function AppointmentForm({ slug, onBooked }) {
       {error && <div className="bz-error-box" style={{ marginBottom: 10 }}>⚠ {error}</div>}
       <form className="bz-stack" style={{ gap: 10 }} onSubmit={submit}>
         <input className="bz-input" value={form.customer_name} onChange={e => h('customer_name', e.target.value)} placeholder="Your name" required />
-        <input className="bz-input" value={form.customer_phone} onChange={e => h('customer_phone', e.target.value)} placeholder="Phone number" />
+        <input className="bz-input" value={form.customer_phone} onChange={e => h('customer_phone', e.target.value)} placeholder="Phone number" required />
         <input className="bz-input" value={form.service} onChange={e => h('service', e.target.value)} placeholder="Service / purpose" />
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
           <input className="bz-input" type="date" value={form.date} onChange={e => h('date', e.target.value)} required />
-          <input className="bz-input" type="time" value={form.time} onChange={e => h('time', e.target.value)} required />
+          <input className="bz-input" type="time" value={form.start_time} onChange={e => h('start_time', e.target.value)} required />
         </div>
         <button type="submit" className="bz-btn bz-btn--primary bz-btn--full" disabled={loading}>
           {loading ? <span className="bz-spinner" /> : null}
-          {loading ? 'Booking…' : 'Confirm booking'}
+          {loading ? 'Booking…' : 'Request booking'}
         </button>
       </form>
     </div>
@@ -98,7 +117,7 @@ export default function PublicWidgetPage() {
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages, showLeadForm, showApptForm]);
 
   const send = async (text) => {
     const msg = text || input.trim();
@@ -117,13 +136,8 @@ export default function PublicWidgetPage() {
         if (!convId && reply.conversation_id) setConvId(reply.conversation_id);
         setMessages(ms => [...ms, { role: 'assistant', content: reply.reply || reply.message || '…' }]);
 
-        // Show lead form if AI suggests it
-        if (reply.capture_lead && !leadCaptured) {
-          setTimeout(() => setShowLeadForm(true), 800);
-        }
-        if (reply.offer_appointment && !apptBooked) {
-          setTimeout(() => setShowApptForm(true), 800);
-        }
+        // The server asks for contact details once the customer is engaged
+        if (reply.capture_lead && !leadCaptured) setShowLeadForm(true);
       }
     } catch {
       setMessages(ms => [...ms, { role: 'assistant', content: 'Sorry, I had trouble responding. Please try again.' }]);
@@ -132,12 +146,11 @@ export default function PublicWidgetPage() {
   };
 
   const captureLead = async (form) => {
-    try {
-      await api.post(`/public/leads/${slug}`, { ...form, interest: messages.slice(-4).map(m => m.content).join(' ') });
-      setShowLeadForm(false);
-      setLeadCaptured(true);
-      setMessages(ms => [...ms, { role: 'assistant', content: `Thank you, ${form.name}! We've saved your contact and will reach out soon. 😊` }]);
-    } catch {}
+    const asked = messages.filter(m => m.role === 'user').slice(-3).map(m => m.content).join(' | ');
+    await api.post(`/public/leads/${slug}`, { ...form, interest: asked.slice(0, 500), conversation_id: convId });
+    setShowLeadForm(false);
+    setLeadCaptured(true);
+    setMessages(ms => [...ms, { role: 'assistant', content: `Thank you, ${form.name}! We've saved your contact and will reach out soon. 😊` }]);
   };
 
   if (bizLoading) {
@@ -173,15 +186,18 @@ export default function PublicWidgetPage() {
             AI Assistant online
           </div>
         </div>
-        {business?.ai_can_create_appointments && !apptBooked && (
-          <button
-            className="bz-btn bz-btn--secondary bz-btn--sm"
-            style={{ marginLeft: 'auto' }}
-            onClick={() => setShowApptForm(s => !s)}
-          >
-            <CalendarIcon size={13} /> Book appointment
-          </button>
-        )}
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          {business?.ai_can_capture_leads && !leadCaptured && (
+            <button className="bz-btn bz-btn--secondary bz-btn--sm" onClick={() => setShowLeadForm(s => !s)}>
+              Leave contact
+            </button>
+          )}
+          {business?.ai_can_create_appointments && !apptBooked && (
+            <button className="bz-btn bz-btn--secondary bz-btn--sm" onClick={() => setShowApptForm(s => !s)}>
+              <CalendarIcon size={13} /> Book appointment
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Chat body */}
@@ -225,7 +241,7 @@ export default function PublicWidgetPage() {
               onBooked={() => {
                 setApptBooked(true);
                 setShowApptForm(false);
-                setMessages(ms => [...ms, { role: 'assistant', content: '✅ Your appointment has been booked! We\'ll confirm it shortly.' }]);
+                setMessages(ms => [...ms, { role: 'assistant', content: '✅ Your booking request was sent. The business will confirm it shortly.' }]);
               }}
             />
           )}

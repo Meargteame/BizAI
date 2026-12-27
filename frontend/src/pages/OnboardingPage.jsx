@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../lib/api';
 import { CheckIcon } from '../components/icons/Icons';
@@ -30,16 +30,19 @@ const STEPS = [
 ];
 
 export default function OnboardingPage() {
-  const { refreshBusiness } = useAuth();
+  const { business, refreshBusiness } = useAuth();
   const navigate = useNavigate();
-  const [step, setStep] = useState(1);
+  // The business as it was when the page opened. An owner who already created
+  // one resumes at step 2, since creating a second is refused.
+  const [existing] = useState(business);
+  const [step, setStep] = useState(existing ? 2 : 1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const [biz, setBiz] = useState({
     name: '', business_type: '', description: '', location: '', phone: '', email: '', website: '',
   });
-  const [hours, setHours] = useState(DEFAULT_HOURS);
+  const [hours, setHours] = useState(existing?.opening_hours || DEFAULT_HOURS);
   const [product, setProduct] = useState({ name: '', price: '', description: '', category: '' });
   const [skipProduct, setSkipProduct] = useState(false);
 
@@ -105,6 +108,8 @@ export default function OnboardingPage() {
       setLoading(false);
     }
   };
+
+  if (existing?.onboarding_completed) return <Navigate to="/dashboard" replace />;
 
   return (
     <div className="bz-onboarding-page">

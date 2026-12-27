@@ -43,6 +43,9 @@ const config = {
   // CORS
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
 
+  // Built frontend served by this app
+  frontendDist: process.env.FRONTEND_DIST || require('path').join(__dirname, '..', '..', 'frontend', 'dist'),
+
   // Rate limiting
   publicRateLimitPerMinute: parseInt(process.env.PUBLIC_RATE_LIMIT_PER_MINUTE || '30', 10),
   aiRateLimitPerMinute: parseInt(process.env.AI_RATE_LIMIT_PER_MINUTE || '20', 10),

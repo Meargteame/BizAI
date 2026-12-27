@@ -94,7 +94,7 @@ app.use('/api/public', publicRoutes);
 app.use('/api/integrations', integrationsRoutes);
 
 // Static frontend assets (Vite build output)
-const frontendDir = path.join(__dirname, '..', '..', 'frontend', 'dist');
+const frontendDir = config.frontendDist;
 app.use(express.static(frontendDir));
 
 // ── 404 Handler for API ───────────────────────────

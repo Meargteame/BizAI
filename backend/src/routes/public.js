@@ -3,11 +3,30 @@ const rateLimit = require('express-rate-limit');
 const db = require('../db/connection');
 const config = require('../config');
 const { isUuid } = require('../lib/tenant');
+const { isValidDate, isValidTime, isPast } = require('../lib/booking');
 const { buildBusinessContext, searchKnowledge, buildSystemPrompt, callLLM, trackAIUsage } = require('../services/ai');
 
 const router = express.Router();
 
 const MAX_MESSAGE_LENGTH = 4000;
+
+// Column sizes for contact details typed by customers
+const CONTACT_LIMITS = {
+  name: 255, customer_name: 255, phone: 50, customer_phone: 50, email: 255, customer_email: 255,
+  service: 255, service_name: 255,
+};
+
+/** Returns an error message for the first unusable contact field, or null. */
+function findContactError(body) {
+  for (const [field, max] of Object.entries(CONTACT_LIMITS)) {
+    const value = body[field];
+    if (value === undefined || value === null) continue;
+    if (typeof value !== 'string' || value.length > max) {
+      return `${field.replace(/_/g, ' ')} must be text of at most ${max} characters`;
+    }
+  }
+  return null;
+}
 
 // Rate limiting for public endpoints
 const publicLimiter = rateLimit({
@@ -73,6 +92,8 @@ router.post('/chat/:slug', async (req, res) => {
     if (message.length > MAX_MESSAGE_LENGTH) {
       return res.status(422).json({ success: false, error: `Message is too long (max ${MAX_MESSAGE_LENGTH} characters)` });
     }
+    const contactError = findContactError(req.body);
+    if (contactError) return res.status(422).json({ success: false, error: contactError });
 
     const business = await db('businesses').where({ slug: req.params.slug }).first();
     if (!business) {
@@ -208,6 +229,10 @@ router.post('/chat/:slug', async (req, res) => {
         reply: llmResult.content,
         conversation_id: convId,
         message_id: savedMsg.id,
+        // Ask for contact details once the customer is engaged and not yet known.
+        capture_lead: business.ai_can_capture_leads
+          && !leadId && !conversation.lead_id
+          && pastMessages.some((m) => m.role === 'user'),
       },
     });
   } catch (err) {
@@ -220,7 +245,15 @@ router.post('/chat/:slug', async (req, res) => {
 // Direct lead capture / contact form
 router.post('/leads/:slug', async (req, res) => {
   try {
-    const { name, phone, email, interest, notes } = req.body;
+    const contactError = findContactError(req.body);
+    if (contactError) return res.status(422).json({ success: false, error: contactError });
+
+    const text = (value) => (typeof value === 'string' && value.trim()) || null;
+    const name = text(req.body.name);
+    const phone = text(req.body.phone);
+    const email = text(req.body.email);
+    const notes = text(req.body.notes);
+    const interest = text(req.body.interest)?.slice(0, 500) || null; // column limit
     const source = 'web_form';
     if (!name || (!phone && !email)) {
       return res.status(422).json({ success: false, error: 'Name and either phone or email are required' });
@@ -229,6 +262,10 @@ router.post('/leads/:slug', async (req, res) => {
     const business = await db('businesses').where({ slug: req.params.slug }).first();
     if (!business) {
       return res.status(404).json({ success: false, error: 'Business not found' });
+    }
+
+    if (!business.ai_can_capture_leads) {
+      return res.status(403).json({ success: false, error: 'This business is not collecting contact details online' });
     }
 
     // Find or create customer
@@ -242,9 +279,9 @@ router.post('/leads/:slug', async (req, res) => {
     if (!customer) {
       const [newCustomer] = await db('customers').insert({
         business_id: business.id,
-        name: name.trim(),
-        phone: phone ? phone.trim() : null,
-        email: email ? email.trim() : null,
+        name,
+        phone,
+        email,
         notes: notes || 'Submitted contact form',
       }).returning('*');
       customer = newCustomer;
@@ -254,14 +291,22 @@ router.post('/leads/:slug', async (req, res) => {
     const [lead] = await db('leads').insert({
       business_id: business.id,
       customer_id: customer.id,
-      name: name.trim(),
-      phone: phone ? phone.trim() : null,
-      email: email ? email.trim() : null,
-      interest: interest ? interest.trim() : null,
-      notes: notes ? notes.trim() : null,
+      name,
+      phone,
+      email,
+      interest,
+      notes,
       source,
       status: 'new',
     }).returning('*');
+
+    // Attach the chat it came from, so the owner sees what the customer asked
+    if (isUuid(req.body.conversation_id)) {
+      await db('conversations')
+        .where({ id: req.body.conversation_id, business_id: business.id, is_public: true })
+        .whereNull('lead_id')
+        .update({ lead_id: lead.id, customer_id: customer.id, updated_at: new Date() });
+    }
 
     await db('analytics_events').insert({
       business_id: business.id,
@@ -285,17 +330,39 @@ router.post('/leads/:slug', async (req, res) => {
 router.post('/appointments/:slug', async (req, res) => {
   try {
     const { customer_name, customer_phone, customer_email, service_name, service, date, start_time, end_time, notes } = req.body;
+    const contactError = findContactError(req.body);
+    if (contactError) return res.status(422).json({ success: false, error: contactError });
 
-    if (!customer_name || !customer_phone || !date || !start_time) {
+    if (!customer_name?.trim() || !customer_phone?.trim() || !date || !start_time) {
       return res.status(422).json({
         success: false,
         error: 'Name, phone, date, and start time are required',
       });
     }
+    if (!isValidDate(date) || !isValidTime(start_time) || (end_time && !isValidTime(end_time))) {
+      return res.status(422).json({ success: false, error: 'Please choose a valid date and time' });
+    }
+    if (isPast(date, start_time)) {
+      return res.status(422).json({ success: false, error: 'Please choose a time in the future' });
+    }
 
     const business = await db('businesses').where({ slug: req.params.slug }).first();
     if (!business) {
       return res.status(404).json({ success: false, error: 'Business not found' });
+    }
+
+    if (!business.ai_can_create_appointments) {
+      return res.status(403).json({ success: false, error: 'This business is not taking online bookings' });
+    }
+
+    // A repeated submission is not a second booking. Different customers may
+    // share a time: requests stay pending until the owner confirms them.
+    const duplicate = await db('appointments')
+      .where({ business_id: business.id, customer_phone: customer_phone.trim(), date, start_time })
+      .whereNot({ status: 'cancelled' })
+      .first('id');
+    if (duplicate) {
+      return res.status(409).json({ success: false, error: 'You have already requested this time' });
     }
 
     // Find or create customer

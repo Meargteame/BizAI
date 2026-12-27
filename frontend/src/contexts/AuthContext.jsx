@@ -15,10 +15,11 @@ export function AuthProvider({ children }) {
         setUser(data.data.user);
         setBusiness(data.data.business);
       }
-    } catch {
+    } catch (err) {
       setUser(null);
       setBusiness(null);
-      localStorage.removeItem('bizai_token');
+      // Keep the session through a temporary network or server problem.
+      if (err.response?.status === 401) localStorage.removeItem('bizai_token');
     } finally {
       setLoading(false);
     }
@@ -37,8 +38,12 @@ export function AuthProvider({ children }) {
     const { data } = await api.post('/auth/login', { email, password });
     if (data.success) {
       localStorage.setItem('bizai_token', data.data.token);
-      setUser(data.data.user);
-      return data.data;
+      // Load the business before the user counts as signed in. Otherwise the
+      // route guard sees "no business" and sends the owner to onboarding.
+      const { data: me } = await api.get('/auth/me');
+      setBusiness(me.data.business);
+      setUser(me.data.user);
+      return { ...data.data, business: me.data.business };
     }
     throw new Error(data.error);
   };

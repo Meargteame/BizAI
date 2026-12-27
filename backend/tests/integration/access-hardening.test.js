@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const path = require('node:path');
 const jwt = require('jsonwebtoken');
-const { spawnSync } = require('node:child_process');
+const { execFile } = require('node:child_process');
 const { startTestApp, BACKEND, SRC } = require('../helpers/testApp');
 
 test('Access hardening', async (t) => {
@@ -37,21 +37,25 @@ test('Access hardening', async (t) => {
     assert.strictEqual(res.status, 422);
   });
 
-  const load = (file, env) => spawnSync(process.execPath, ['-e', `require(${JSON.stringify(path.join(SRC, file))})`], {
-    cwd: BACKEND, env: { ...process.env, ...env }, encoding: 'utf8', timeout: 20000,
+  // Resolves to true if the module loads (or the script finishes) without error.
+  const loads = (file, env) => new Promise((resolve) => {
+    execFile(process.execPath, ['-e', `require(${JSON.stringify(path.join(SRC, file))})`], {
+      cwd: BACKEND, env: { ...process.env, ...env }, timeout: 20000,
+    }, (err) => resolve(!err));
   });
 
-  await t.test('production refuses to start with a missing or placeholder JWT secret', () => {
-    for (const JWT_SECRET of ['', 'short', 'dev-secret-change-me', 'please-change-this-value-to-something-random']) {
-      assert.notStrictEqual(load('config.js', { NODE_ENV: 'production', JWT_SECRET }).status, 0, JWT_SECRET);
-    }
-    assert.strictEqual(load('config.js', { NODE_ENV: 'production', JWT_SECRET: 'f'.repeat(64) }).status, 0);
+  await t.test('production refuses to start with a missing or placeholder JWT secret', async () => {
+    const secrets = ['', 'short', 'dev-secret-change-me', 'please-change-this-value-to-something-random', 'f'.repeat(64)];
+    const started = await Promise.all(secrets.map((JWT_SECRET) => loads('config.js', { NODE_ENV: 'production', JWT_SECRET })));
+    assert.deepStrictEqual(started, [false, false, false, false, true]);
   });
 
   await t.test('the seed script refuses production and remote databases', async () => {
     const before = (await app.db('users')).length;
-    assert.notStrictEqual(load('db/seed.js', { NODE_ENV: 'production' }).status, 0);
-    assert.notStrictEqual(load('db/seed.js', { DATABASE_URL: 'postgresql://u:p@db.example.invalid:5432/x' }).status, 0);
+    assert.deepStrictEqual(await Promise.all([
+      loads('db/seed.js', { NODE_ENV: 'production' }),
+      loads('db/seed.js', { DATABASE_URL: 'postgresql://u:p@db.example.invalid:5432/x' }),
+    ]), [false, false]);
     assert.strictEqual((await app.db('users')).length, before);
   });
 });

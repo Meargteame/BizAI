@@ -12,7 +12,7 @@ function AppointmentModal({ appt, onClose, onSaved }) {
     customer_phone: appt?.customer_phone || '',
     service: appt?.service || '',
     date: appt?.date || '',
-    time: appt?.time || '',
+    start_time: appt?.start_time?.slice(0, 5) || '',
     notes: appt?.notes || '',
     status: appt?.status || 'pending',
   });
@@ -23,7 +23,7 @@ function AppointmentModal({ appt, onClose, onSaved }) {
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!form.customer_name.trim() || !form.date || !form.time) {
+    if (!form.customer_name.trim() || !form.date || !form.start_time) {
       setError('Name, date, and time are required');
       return;
     }
@@ -73,7 +73,7 @@ function AppointmentModal({ appt, onClose, onSaved }) {
               </div>
               <div className="bz-form-group">
                 <label className="bz-label">Time <span className="bz-required">*</span></label>
-                <input className="bz-input" type="time" value={form.time} onChange={e => handle('time', e.target.value)} />
+                <input className="bz-input" type="time" value={form.start_time} onChange={e => handle('start_time', e.target.value)} />
               </div>
             </div>
             {editing && (
@@ -195,7 +195,7 @@ export default function AppointmentsPage() {
                       <td>{appt.service || <span className="bz-text-muted">—</span>}</td>
                       <td>
                         <div style={{ fontWeight: 500 }}>{appt.date}</div>
-                        <div className="bz-text-xs bz-text-muted">{appt.time}</div>
+                        <div className="bz-text-xs bz-text-muted">{appt.start_time?.slice(0, 5)}</div>
                       </td>
                       <td>
                         <span className={`bz-badge bz-badge--${STATUS_BADGE[appt.status] || 'muted'}`} style={{ textTransform: 'capitalize' }}>
