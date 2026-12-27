@@ -32,6 +32,16 @@ function resolveLlmModel() {
   return DEFAULT_LLM_MODEL;
 }
 
+/** A broken limit must not mean "no limit", so an unreadable value uses the default. */
+function resolveDailyBudget() {
+  const raw = process.env.AI_DAILY_BUDGET_USD;
+  if (raw === undefined || raw.trim() === '') return 1;
+  const value = Number(raw);
+  if (Number.isFinite(value) && value >= 0) return value;
+  console.warn('AI_DAILY_BUDGET_USD is not a valid amount. Using 1 USD per business per day.');
+  return 1;
+}
+
 const config = {
   port: parseInt(process.env.PORT || '3000', 10),
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -46,6 +56,7 @@ const config = {
   // LLM
   llmApiKey: process.env.LLM_API_KEY || '',
   llmModel: resolveLlmModel(),
+  aiDailyBudgetUsd: resolveDailyBudget(), // per business
   llmTimeoutMs: parseInt(process.env.LLM_TIMEOUT_MS || '20000', 10),
 
   // Inbound channel webhooks. Each stays disabled until its secret is set.

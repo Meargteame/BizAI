@@ -25,6 +25,8 @@ async function launchBrowser() {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'bizai-e2e-'));
   const proc = spawn(exe, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', // tests never leave this machine
+    '--disable-background-networking', '--disable-component-update', // helpers that outlive the browser
+    '--disable-features=OptimizationGuideOnDeviceModel,OptimizationHints',
     '--no-first-run', '--no-default-browser-check', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });
 
   const portFile = path.join(profile, 'DevToolsActivePort');
@@ -41,13 +43,21 @@ async function launchBrowser() {
   ws.onmessage = ({ data }) => {
     const msg = JSON.parse(data);
     if (!msg.id) return;
-    const { resolve, reject } = pending.get(msg.id);
+    const call = pending.get(msg.id);
+    if (!call) return; // answered after its timeout
     pending.delete(msg.id);
-    if (msg.error) reject(new Error(msg.error.message)); else resolve(msg.result);
+    clearTimeout(call.timer);
+    if (msg.error) call.reject(new Error(msg.error.message)); else call.resolve(msg.result);
   };
+  // The browser can drop a command when a page navigates at the wrong moment.
+  // Without a timeout, that would hang the whole run.
   const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
     const id = nextId++;
-    pending.set(id, { resolve, reject });
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`Browser did not answer ${method}`));
+    }, 5000);
+    pending.set(id, { resolve, reject, timer });
     ws.send(JSON.stringify({ id, method, params, sessionId }));
   });
 
@@ -127,7 +137,12 @@ async function launchBrowser() {
       await send('Browser.close').catch(() => {});
       await Promise.race([exited, sleep(5000)]);
       if (proc.exitCode === null) proc.kill();
-      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      ws.close();
+      try {
+        fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      } catch (err) {
+        console.warn(`Could not remove the temporary browser profile ${profile}: ${err.code}`);
+      }
     },
   };
 }

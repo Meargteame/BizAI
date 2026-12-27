@@ -1,7 +1,6 @@
 /** Appointment date and time rules. Dates are plain YYYY-MM-DD, times are 24-hour HH:MM. */
 
-// Businesses have no timezone setting yet; BizAI currently serves Ethiopia only.
-const TIME_ZONE = 'Africa/Addis_Ababa';
+const { TIME_ZONE } = require('./time');
 
 function isValidDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;

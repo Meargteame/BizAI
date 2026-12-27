@@ -4,7 +4,7 @@ const db = require('../db/connection');
 const config = require('../config');
 const { isUuid } = require('../lib/tenant');
 const { isValidDate, isValidTime, isPast } = require('../lib/booking');
-const { buildBusinessContext, searchKnowledge, buildSystemPrompt, isAIEnabled, callLLM, unavailableNotice, loadHistory, trackAIUsage } = require('../services/ai');
+const { buildBusinessContext, searchKnowledge, buildSystemPrompt, isAIEnabled, generate, unavailableNotice, loadHistory } = require('../services/ai');
 
 const router = express.Router();
 
@@ -201,7 +201,9 @@ router.post('/chat/:slug', async (req, res) => {
     const systemPrompt = buildSystemPrompt(augmented, true);
 
     // Call LLM
-    const llmResult = await callLLM(historyForLLM, systemPrompt);
+    const llmResult = await generate({
+      businessId: business.id, type: 'public_chat', messages: historyForLLM, systemPrompt,
+    });
 
     const answered = llmResult.status === 'ok';
     const reply = answered ? llmResult.content : unavailableNotice(business, message);
@@ -212,9 +214,6 @@ router.post('/chat/:slug', async (req, res) => {
       role: answered ? 'assistant' : 'system',
       content: reply,
     }).returning('*');
-
-    // Track AI usage
-    await trackAIUsage(business.id, null, 'public_chat', llmResult);
 
     // Log analytics event
     await db('analytics_events').insert({
@@ -227,7 +226,7 @@ router.post('/chat/:slug', async (req, res) => {
       success: true,
       data: {
         reply,
-        ai_status: llmResult.status, // ok | disabled | error
+        ai_status: llmResult.status, // ok | disabled | limited | error
         conversation_id: convId,
         message_id: savedMsg.id,
         // Ask for contact details once the customer is engaged and not yet

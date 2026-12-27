@@ -17,7 +17,7 @@
 
 - **Backend:** Node.js & Express.js (100% pure Express, PostgreSQL with Knex.js)
 - **Frontend:** React 19 single-page app built with Vite
-- **AI Engine:** Google Gemini API. Requires `LLM_API_KEY`; without it, AI replies are off and customers see a notice instead. `LLM_MODEL` defaults to `gemini-3.5-flash-lite`.
+- **AI Engine:** Google Gemini API. Requires `LLM_API_KEY`; without it, AI replies are off and customers see a notice instead. `LLM_MODEL` defaults to `gemini-3.5-flash-lite`. Each business can spend up to `AI_DAILY_BUDGET_USD` per day (default $1, Addis Ababa time); after that, customers see the notice until midnight.
 - **Database:** PostgreSQL 15 or newer (16 tables with UUID keys)
 
 ---
@@ -64,6 +64,8 @@ cd backend
 npm run migrate
 ```
 
+`npm run migrate:status` lists applied and pending migrations. To change the schema, add a new file to `backend/src/db/migrations/`; never edit one that has already shipped.
+
 ### 2. Seed Realistic Sample Data
 > ⚠️ This **deletes everything** in the database first. It only runs against a local, non-production database.
 
@@ -90,7 +92,14 @@ Access the platform:
 - **Public Customer Assistant Page:** [http://localhost:3000/c/lucy-coffee](http://localhost:3000/c/lucy-coffee)
 - **Health Check Endpoint:** [http://localhost:3000/api/health](http://localhost:3000/api/health)
 
-### 4. Run Test Suite
+### 4. Link a WhatsApp Number (server administrator)
+Messages are matched to a business by the number they were sent to, using the `phone_number_id` shown in Meta's WhatsApp settings. Messages to a number that is not linked are ignored.
+
+```bash
+npm run whatsapp:link -- <business-slug> <phone_number_id>
+```
+
+### 5. Run Test Suite
 Tests need a local PostgreSQL server. They create temporary databases and drop them afterwards, so your development data is not touched. No real AI calls are made.
 
 ```bash

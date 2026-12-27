@@ -4,11 +4,13 @@
  */
 const express = require('express');
 const db = require('../db/connection');
-const { buildBusinessContext, searchKnowledge, buildSystemPrompt, isAIEnabled, callLLM, unavailableNotice, trackAIUsage } = require('../services/ai');
+const { buildBusinessContext, searchKnowledge, buildSystemPrompt, isAIEnabled, generate, unavailableNotice } = require('../services/ai');
 const { authenticate, resolveBusiness } = require('../middleware/auth');
 const config = require('../config');
 const { isUuid } = require('../lib/tenant');
 const webhookAuth = require('../lib/webhookAuth');
+const { findOrCreateContact, findBusinessByConnection } = require('../lib/channels');
+const budget = require('../services/aiBudget');
 
 const router = express.Router();
 
@@ -18,12 +20,13 @@ router.get('/status', authenticate, resolveBusiness, async (req, res) => {
     const business = await db('businesses').where({ id: req.businessId }).first();
     const baseUrl = `${req.protocol}://${req.get('host')}`;
     // "Connected" means a verified message has actually arrived on the channel.
+    const whatsappLinked = !!(await db('channel_connections').where({ business_id: business.id, channel: 'whatsapp' }).first('id'));
     const seen = await db('webhook_events').where({ business_id: business.id }).distinct('channel').pluck('channel');
 
     return res.json({
       success: true,
       data: {
-        ai: { enabled: isAIEnabled(), model: config.llmModel },
+        ai: { enabled: isAIEnabled(), model: config.llmModel, daily_budget: await budget.status(business.id) },
         web_widget: {
           enabled: true,
           portal_url: `${baseUrl}/c/${business.slug}`,
@@ -35,9 +38,9 @@ router.get('/status', authenticate, resolveBusiness, async (req, res) => {
           webhook_url: `${baseUrl}/api/integrations/telegram/webhook?business_id=${business.id}`,
         },
         whatsapp: {
-          enabled: !!(config.whatsappAppSecret && config.whatsappVerifyToken),
-          connected: seen.includes('whatsapp'),
-          webhook_url: `${baseUrl}/api/integrations/whatsapp/webhook?business_id=${business.id}`,
+          enabled: !!(config.whatsappAppSecret && config.whatsappVerifyToken) && whatsappLinked,
+          connected: whatsappLinked && seen.includes('whatsapp'),
+          webhook_url: `${baseUrl}/api/integrations/whatsapp/webhook`, // one address for every business
         },
       },
     });
@@ -140,7 +143,10 @@ router.post('/simulate', authenticate, resolveBusiness, async (req, res) => {
     }
 
     const systemPrompt = buildSystemPrompt(augmented, true);
-    const llmResult = await callLLM([{ role: 'user', content: message.trim() }], systemPrompt);
+    const llmResult = await generate({
+      businessId: business.id, userId: req.userId, type: `${channel}_simulation`,
+      messages: [{ role: 'user', content: message.trim() }], systemPrompt,
+    });
 
     const answered = llmResult.status === 'ok';
     const reply = answered ? llmResult.content : unavailableNotice(business, message);
@@ -149,8 +155,6 @@ router.post('/simulate', authenticate, resolveBusiness, async (req, res) => {
       role: answered ? 'assistant' : 'system',
       content: reply,
     });
-
-    await trackAIUsage(business.id, req.userId, `${channel}_simulation`, llmResult);
 
     await db('analytics_events').insert({
       business_id: business.id,
@@ -190,6 +194,8 @@ router.post('/telegram/webhook', async (req, res) => {
   if (typeof update.message?.text !== 'string' || !update.message.chat) {
     return res.sendStatus(200); // authentic, but not a text message
   }
+  const senderId = update.message.from?.id;
+  if (!Number.isSafeInteger(senderId)) return res.sendStatus(200); // no identifiable person
 
   let claim = null;
   try {
@@ -203,36 +209,14 @@ router.post('/telegram/webhook', async (req, res) => {
 
     const senderName = [from?.first_name, from?.last_name].filter(Boolean).join(' ') || from?.username || 'Telegram Contact';
 
-    // Find or create customer
-    let customer = await db('customers')
-      .where({ business_id: business.id, name: senderName })
-      .first();
-
-    if (!customer) {
-      const [newCust] = await db('customers').insert({
-        business_id: business.id,
-        name: senderName,
-        notes: `Telegram handle: @${from?.username || ''}`,
-      }).returning('*');
-      customer = newCust;
-    }
-
-    // Capture lead
-    let lead = await db('leads')
-      .where({ business_id: business.id, customer_id: customer.id })
-      .first();
-
-    if (!lead) {
-      const [newLead] = await db('leads').insert({
-        business_id: business.id,
-        customer_id: customer.id,
-        name: customer.name,
-        status: 'new',
-        source: 'telegram',
-        interest: text.substring(0, 160),
-      }).returning('*');
-      lead = newLead;
-    }
+    await findOrCreateContact({
+      businessId: business.id,
+      channel: 'telegram',
+      externalId: String(senderId),
+      name: senderName,
+      notes: from.username ? `Telegram handle: @${from.username}` : null,
+      interest: text.substring(0, 160),
+    });
 
     // Build context & reply
     const businessContext = await buildBusinessContext(business.id);
@@ -243,9 +227,9 @@ router.post('/telegram/webhook', async (req, res) => {
     }
 
     const systemPrompt = buildSystemPrompt(augmented, true);
-    const result = await callLLM([{ role: 'user', content: text }], systemPrompt);
-
-    await trackAIUsage(business.id, null, 'telegram_webhook', result);
+    const result = await generate({
+      businessId: business.id, type: 'telegram_webhook', messages: [{ role: 'user', content: text }], systemPrompt,
+    });
 
     await db('analytics_events').insert({
       business_id: business.id,
@@ -286,48 +270,37 @@ router.post('/whatsapp/webhook', async (req, res) => {
 
   let claim = null;
   try {
-    const body = req.body;
-    const businessId = req.query.business_id;
-    const business = isUuid(businessId) ? await db('businesses').where({ id: businessId }).first() : null;
-    if (!business) return res.sendStatus(404);
+    // One request can carry messages for several numbers.
+    const changes = (Array.isArray(req.body?.entry) ? req.body.entry : []).flatMap((e) => e?.changes || []);
+    for (const change of changes) {
+      const value = change?.value;
+      if (!Array.isArray(value?.messages)) continue; // delivery receipts and similar
 
-    const message = body?.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
-    if (!message || message.type !== 'text' || !message.id || typeof message.from !== 'string') {
-      return res.sendStatus(200);
+      // Only the signed body says which number was messaged. The URL is not
+      // signed, so nothing in it may choose the business.
+      const businessId = await findBusinessByConnection('whatsapp', value.metadata?.phone_number_id);
+      if (!businessId) {
+        console.warn('WhatsApp message ignored: its number is not linked to a business');
+        continue;
+      }
+
+      for (const message of value.messages) {
+        if (message?.type !== 'text' || !message.id || typeof message.from !== 'string') continue;
+
+        const event = { channel: 'whatsapp', scope: 'global', eventId: message.id, businessId };
+        if (!(await webhookAuth.claimEvent(event))) continue; // already handled
+        claim = event;
+        await findOrCreateContact({
+          businessId,
+          channel: 'whatsapp',
+          externalId: message.from,
+          name: `WhatsApp ${message.from.slice(-4)}`,
+          phone: message.from,
+          interest: message.text?.body?.substring(0, 160) || 'WhatsApp message',
+        });
+        claim = null;
+      }
     }
-
-    const event = { channel: 'whatsapp', scope: 'global', eventId: message.id, businessId: business.id };
-    if (!(await webhookAuth.claimEvent(event))) return res.sendStatus(200); // already handled
-    claim = event;
-
-    const fromPhone = message.from;
-    const text = message.text?.body;
-
-    // Register customer
-    let customer = await db('customers')
-      .where({ business_id: business.id, phone: fromPhone })
-      .first();
-
-    if (!customer) {
-      const [newCust] = await db('customers').insert({
-        business_id: business.id,
-        name: `WhatsApp ${fromPhone.slice(-4)}`,
-        phone: fromPhone,
-      }).returning('*');
-      customer = newCust;
-    }
-
-    // Capture lead
-    await db('leads').insert({
-      business_id: business.id,
-      customer_id: customer.id,
-      name: customer.name,
-      phone: fromPhone,
-      status: 'new',
-      source: 'whatsapp',
-      interest: text ? text.substring(0, 160) : 'WhatsApp message',
-    });
-
     return res.sendStatus(200);
   } catch (err) {
     console.error('WhatsApp webhook error:', err);

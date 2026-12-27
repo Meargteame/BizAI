@@ -115,6 +115,11 @@ export default function IntegrationsPage() {
                 : 'AI replies are off because no API key is set. Customers see a notice and can leave their contact details. To turn AI on, set LLM_API_KEY in backend/.env and restart the server.'}
             </div>
           )}
+          {!loading && status?.ai?.enabled && status.ai.daily_budget && (
+            <div className="bz-card-subtitle" style={{ marginTop: 12 }}>
+              {`Used today: about $${status.ai.daily_budget.used_usd.toFixed(2)} of $${status.ai.daily_budget.limit_usd.toFixed(2)}. At the limit, AI replies pause until midnight and customers see a notice with your contact details.`}
+            </div>
+          )}
         </div>
       </div>
     </Layout>

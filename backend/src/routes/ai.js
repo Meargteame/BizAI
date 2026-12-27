@@ -5,7 +5,7 @@ const db = require('../db/connection');
 const config = require('../config');
 const { authenticate, resolveBusiness } = require('../middleware/auth');
 const { handleValidation } = require('../middleware/validate');
-const { buildBusinessContext, searchKnowledge, buildSystemPrompt, callLLM, loadHistory, trackAIUsage } = require('../services/ai');
+const { buildBusinessContext, searchKnowledge, buildSystemPrompt, generate, loadHistory } = require('../services/ai');
 
 const router = express.Router();
 
@@ -25,6 +25,13 @@ function sendAIFailure(res, result) {
       success: false,
       code: 'ai_disabled',
       error: 'The AI assistant is turned off because no API key is configured on the server.',
+    });
+  }
+  if (result.status === 'limited') {
+    return res.status(429).json({
+      success: false,
+      code: 'ai_limit',
+      error: 'Your business has reached its AI limit for today. It resets at midnight.',
     });
   }
   return res.status(502).json({
@@ -86,7 +93,9 @@ router.post('/chat', authenticate, resolveBusiness, [
 
     conversationMessages.push({ role: 'user', content: message });
 
-    const result = await callLLM(conversationMessages, systemPrompt);
+    const result = await generate({
+      businessId: req.businessId, userId: req.userId, type: 'chat', messages: conversationMessages, systemPrompt,
+    });
     if (result.status !== 'ok') return sendAIFailure(res, result);
 
     // Save the exchange only once there is one
@@ -105,9 +114,6 @@ router.post('/chat', authenticate, resolveBusiness, [
     await db('messages').insert({ conversation_id: convId, role: 'user', content: message });
     await db('messages').insert({ conversation_id: convId, role: 'assistant', content: result.content });
     await db('conversations').where({ id: convId, business_id: req.businessId }).update({ updated_at: new Date() });
-
-    // Track usage
-    await trackAIUsage(req.businessId, req.userId, 'chat', result);
 
     return res.json({
       success: true,
@@ -168,11 +174,14 @@ Instructions:
 - Include the business name at the end
 - Do not make up any offers or prices not mentioned in the conversation`;
 
-    const result = await callLLM([{ role: 'user', content: prompt }],
-      'You are a professional business communication assistant. Generate follow-up messages for businesses to send to their customers.');
-
+    const result = await generate({
+      businessId: req.businessId,
+      userId: req.userId,
+      type: 'follow_up',
+      messages: [{ role: 'user', content: prompt }],
+      systemPrompt: 'You are a professional business communication assistant. Generate follow-up messages for businesses to send to their customers.',
+    });
     if (result.status !== 'ok') return sendAIFailure(res, result);
-    await trackAIUsage(req.businessId, req.userId, 'follow_up', result);
 
     return res.json({ success: true, data: { message: result.content } });
   } catch (err) {
@@ -210,11 +219,14 @@ Instructions:
 - Include a call to action
 - Do not invent prices or details not provided`;
 
-    const result = await callLLM([{ role: 'user', content: prompt }],
-      'You are a social media marketing assistant for businesses. Generate engaging promotional content.');
-
+    const result = await generate({
+      businessId: req.businessId,
+      userId: req.userId,
+      type: 'promotion',
+      messages: [{ role: 'user', content: prompt }],
+      systemPrompt: 'You are a social media marketing assistant for businesses. Generate engaging promotional content.',
+    });
     if (result.status !== 'ok') return sendAIFailure(res, result);
-    await trackAIUsage(req.businessId, req.userId, 'promotion', result);
 
     return res.json({ success: true, data: { message: result.content } });
   } catch (err) {
@@ -248,11 +260,14 @@ Provide:
 2. Important details mentioned
 3. Recommended next action`;
 
-    const result = await callLLM([{ role: 'user', content: prompt }],
-      'You are a business conversation analyst. Summarize conversations concisely.');
-
+    const result = await generate({
+      businessId: req.businessId,
+      userId: req.userId,
+      type: 'summarize',
+      messages: [{ role: 'user', content: prompt }],
+      systemPrompt: 'You are a business conversation analyst. Summarize conversations concisely.',
+    });
     if (result.status !== 'ok') return sendAIFailure(res, result);
-    await trackAIUsage(req.businessId, req.userId, 'summarize', result);
 
     return res.json({ success: true, data: { summary: result.content } });
   } catch (err) {
@@ -285,11 +300,14 @@ ${businessContext}
 
 If you don't have the answer, say so politely.`;
 
-    const result = await callLLM([{ role: 'user', content: prompt }],
-      'You are a customer service assistant. Write helpful replies on behalf of the business.');
-
+    const result = await generate({
+      businessId: req.businessId,
+      userId: req.userId,
+      type: 'write_reply',
+      messages: [{ role: 'user', content: prompt }],
+      systemPrompt: 'You are a customer service assistant. Write helpful replies on behalf of the business.',
+    });
     if (result.status !== 'ok') return sendAIFailure(res, result);
-    await trackAIUsage(req.businessId, req.userId, 'write_reply', result);
 
     return res.json({ success: true, data: { reply: result.content } });
   } catch (err) {

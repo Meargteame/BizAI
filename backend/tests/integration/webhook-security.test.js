@@ -16,7 +16,7 @@ test('Channel webhooks reject forged, unauthorized and replayed messages', async
 
   let nextUpdate = 1000;
   const update = (text = 'hello', id = nextUpdate++) => ({
-    update_id: id, message: { chat: { id: 42 }, from: { first_name: 'Sara' }, text },
+    update_id: id, message: { chat: { id: 42 }, from: { id: 42, first_name: 'Sara' }, text },
   });
   const telegram = (body, { token = secret, business = first.business.id } = {}) =>
     request('POST', `/api/integrations/telegram/webhook${business ? `?business_id=${business}` : ''}`, {
@@ -77,9 +77,9 @@ test('Channel webhooks reject forged, unauthorized and replayed messages', async
   await t.test('Telegram: a failed update can be retried', async () => {
     const body = update('x');
     body.message.chat = { id: 1 };
-    body.message.from = { first_name: 'n'.repeat(300) }; // too long for the column
+    body.message.from = { id: 99, first_name: 'n'.repeat(300) }; // too long for the column
     assert.strictEqual((await telegram(body)).status, 500);
-    body.message.from = { first_name: 'Sara' };
+    body.message.from = { id: 99, first_name: 'Sara' };
     assert.strictEqual((await telegram(body)).body.method, 'sendMessage');
   });
 
@@ -92,8 +92,11 @@ test('Channel webhooks reject forged, unauthorized and replayed messages', async
     assert.strictEqual(status.body.data.whatsapp.connected, false);
   });
 
+  await db('channel_connections').insert({ business_id: first.business.id, channel: 'whatsapp', external_id: '10001' });
   const waBody = (id, from = '251911000000') => JSON.stringify({
-    entry: [{ changes: [{ value: { messages: [{ id, type: 'text', from, text: { body: 'hi' } }] } }] }],
+    entry: [{ changes: [{ value: {
+      metadata: { phone_number_id: '10001' }, messages: [{ id, type: 'text', from, text: { body: 'hi' } }],
+    } }] }],
   });
   const sign = (raw, key = 'test-app-secret') => `sha256=${crypto.createHmac('sha256', key).update(raw).digest('hex')}`;
   const whatsapp = (raw, signature, business = first.business.id) =>

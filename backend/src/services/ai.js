@@ -4,6 +4,7 @@
  */
 const config = require('../config');
 const db = require('../db/connection');
+const budget = require('./aiBudget');
 
 /**
  * Build the business context for AI prompts.
@@ -114,12 +115,7 @@ RULES:
 11. If there isn't enough data to generate insights, say so honestly.`;
 }
 
-/** Published USD prices per million tokens [input, output], checked 2026-12-27. */
-const MODEL_PRICES = {
-  'gemini-3.5-flash-lite': [0.30, 2.50],
-  'gemini-3.1-flash-lite': [0.25, 1.50],
-  'gemini-3.6-flash': [1.50, 7.50],
-};
+const MAX_OUTPUT_TOKENS = 2048;
 
 function isAIEnabled() {
   return !!config.llmApiKey;
@@ -127,6 +123,34 @@ function isAIEnabled() {
 
 function failure(status, reason) {
   return { status, reason, content: null, inputTokens: 0, outputTokens: 0 };
+}
+
+/**
+ * Generate text for a business. The only way routes may use the AI: it
+ * enforces the daily budget before calling and records the cost afterwards.
+ * Resolves like callLLM, plus status "limited" when the budget is used up.
+ */
+async function generate({ businessId, userId = null, type, messages, systemPrompt }) {
+  if (!isAIEnabled()) return failure('disabled', 'no_api_key');
+
+  const promptBytes = Buffer.byteLength(systemPrompt + messages.map((m) => m.content).join(''));
+  const reservation = await budget.reserve(businessId, promptBytes, MAX_OUTPUT_TOKENS);
+  if (!reservation) {
+    console.warn(`AI daily budget reached for business ${businessId}`);
+    return failure('limited', 'daily_budget');
+  }
+
+  const result = await callLLM(messages, systemPrompt);
+  if (result.status === 'ok') {
+    // Without a token count the real cost is unknown, so keep the reserved amount.
+    if (result.outputTokens > 0) await budget.settle(reservation, budget.costOf(result));
+    await trackAIUsage(businessId, userId, type, result);
+  } else if (result.reason.startsWith('http_')) {
+    await budget.settle(reservation, 0); // refused by the provider, so not billed
+  }
+  // After a timeout, lost connection or blocked reply the provider may still
+  // bill, so the reserved amount stays counted.
+  return result;
 }
 
 /**
@@ -157,7 +181,7 @@ async function callLLM(messages, systemPrompt) {
           })),
           generationConfig: {
             temperature: 0.7,
-            maxOutputTokens: 2048,
+            maxOutputTokens: MAX_OUTPUT_TOKENS,
           },
         }),
         signal: AbortSignal.timeout(config.llmTimeoutMs),
@@ -233,7 +257,6 @@ async function loadHistory(conversationId, limit) {
  */
 async function trackAIUsage(businessId, userId, requestType, result) {
   if (result.status !== 'ok') return;
-  const price = MODEL_PRICES[config.llmModel];
   try {
     await db('ai_generations').insert({
       business_id: businessId,
@@ -242,9 +265,7 @@ async function trackAIUsage(businessId, userId, requestType, result) {
       request_type: requestType,
       input_tokens: result.inputTokens,
       output_tokens: result.outputTokens,
-      estimated_cost: price
-        ? ((result.inputTokens * price[0] + result.outputTokens * price[1]) / 1e6).toFixed(6)
-        : null,
+      estimated_cost: budget.isPriceKnown() ? budget.costOf(result).toFixed(6) : null,
     });
   } catch (err) {
     console.error('Track AI usage error:', err);
@@ -256,8 +277,7 @@ module.exports = {
   searchKnowledge,
   buildSystemPrompt,
   isAIEnabled,
-  callLLM,
+  generate,
   unavailableNotice,
   loadHistory,
-  trackAIUsage,
 };

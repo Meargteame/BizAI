@@ -40,6 +40,7 @@ async function startTestApp({ seed = false, env = {} } = {}) {
     JWT_SECRET: crypto.randomBytes(32).toString('hex'),
     LLM_API_KEY: '',
     LLM_MODEL: '',
+    AI_DAILY_BUDGET_USD: '',
     CHANNEL_WEBHOOK_SECRET: crypto.randomBytes(32).toString('hex'),
     WHATSAPP_APP_SECRET: 'test-app-secret',
     WHATSAPP_VERIFY_TOKEN: 'test-verify-token',
@@ -51,6 +52,8 @@ async function startTestApp({ seed = false, env = {} } = {}) {
   const admin = new Client({ connectionString: adminUrl.toString() });
   await admin.connect();
   await admin.query(`create database ${name}`);
+  // Throwaway data need not survive a power cut. This only speeds up commits.
+  await admin.query(`alter database ${name} set synchronous_commit = off`);
   const dropDatabase = async () => {
     await admin.query(`drop database if exists ${name} with (force)`);
     await admin.end();

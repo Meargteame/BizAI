@@ -7,6 +7,7 @@ const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
 const config = require('./config');
+const migrations = require('./db/migrate');
 
 // Import routes
 const authRoutes = require('./routes/auth');
@@ -148,6 +149,11 @@ if (require.main === module) {
     console.log(`\n🚀 BizAI Backend (Express) running on http://localhost:${config.port}`);
     console.log(`📡 Health check: http://localhost:${config.port}/api/health`);
     console.log(`🌍 Environment: ${config.nodeEnv}`);
+    migrations.status()
+      .then(({ pending }) => {
+        if (pending.length) console.warn(`⚠️  ${pending.length} database migration(s) pending. Run: npm run migrate`);
+      })
+      .catch(() => console.warn('⚠️  Could not check database migrations'));
     console.log(config.llmApiKey
       ? `🤖 AI: enabled (${config.llmModel})`
       : '🤖 AI: disabled. Set LLM_API_KEY to enable replies.');
