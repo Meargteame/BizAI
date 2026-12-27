@@ -1,0 +1,335 @@
+const express = require('express');
+const rateLimit = require('express-rate-limit');
+const db = require('../db/connection');
+const config = require('../config');
+const { buildBusinessContext, searchKnowledge, buildSystemPrompt, callLLM, trackAIUsage } = require('../services/ai');
+
+const router = express.Router();
+
+// Rate limiting for public endpoints
+const publicLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  message: { success: false, error: 'Too many requests. Please try again shortly.' },
+});
+
+router.use(publicLimiter);
+
+// ── GET /api/public/business/:slug ───────────────
+// Get public business profile, catalog, FAQs, policies
+router.get('/business/:slug', async (req, res) => {
+  try {
+    const business = await db('businesses')
+      .where({ slug: req.params.slug })
+      .select('id', 'name', 'slug', 'business_type', 'description', 'location', 'phone', 'email', 'website', 'opening_hours', 'currency', 'ai_tone', 'ai_can_capture_leads', 'ai_can_create_appointments')
+      .first();
+
+    if (!business) {
+      return res.status(404).json({ success: false, error: 'Business not found' });
+    }
+
+    const products = await db('products')
+      .where({ business_id: business.id, is_available: true })
+      .select('id', 'name', 'description', 'category', 'price', 'currency', 'image_url')
+      .orderBy('name', 'asc');
+
+    const faqs = await db('faqs')
+      .where({ business_id: business.id })
+      .select('id', 'question', 'answer')
+      .orderBy('sort_order', 'asc');
+
+    const policies = await db('business_policies')
+      .where({ business_id: business.id })
+      .select('id', 'title', 'content', 'policy_type');
+
+    return res.json({
+      success: true,
+      data: {
+        business,
+        products,
+        faqs,
+        policies,
+      },
+    });
+  } catch (err) {
+    console.error('Public business profile error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to load business profile' });
+  }
+});
+
+// ── POST /api/public/chat/:slug ──────────────────
+// Public customer chatbot interaction
+router.post('/chat/:slug', async (req, res) => {
+  try {
+    const { message, conversation_id, customer_name, customer_phone, customer_email, channel = 'web_widget' } = req.body;
+    if (!message || !message.trim()) {
+      return res.status(422).json({ success: false, error: 'Message cannot be empty' });
+    }
+
+    const business = await db('businesses').where({ slug: req.params.slug }).first();
+    if (!business) {
+      return res.status(404).json({ success: false, error: 'Business not found' });
+    }
+
+    // Identify or create customer if contact info is provided
+    let customerId = null;
+    let leadId = null;
+
+    if (customer_phone || customer_email) {
+      let customerQuery = db('customers').where({ business_id: business.id });
+      if (customer_phone) customerQuery = customerQuery.where({ phone: customer_phone });
+      else customerQuery = customerQuery.where({ email: customer_email });
+
+      let existingCustomer = await customerQuery.first();
+
+      if (!existingCustomer) {
+        const [newCust] = await db('customers').insert({
+          business_id: business.id,
+          name: customer_name || 'Customer',
+          phone: customer_phone || null,
+          email: customer_email || null,
+          notes: 'Interacted via public web widget',
+        }).returning('*');
+        existingCustomer = newCust;
+      }
+      customerId = existingCustomer.id;
+
+      // Automatically create or update lead if business captures leads
+      if (business.ai_can_capture_leads) {
+        let existingLead = await db('leads')
+          .where({ business_id: business.id, customer_id: customerId })
+          .first();
+
+        if (!existingLead) {
+          const [newLead] = await db('leads').insert({
+            business_id: business.id,
+            customer_id: customerId,
+            name: customer_name || existingCustomer.name,
+            phone: customer_phone || existingCustomer.phone,
+            email: customer_email || existingCustomer.email,
+            status: 'new',
+            source: channel,
+            interest: message.substring(0, 200),
+          }).returning('*');
+          leadId = newLead.id;
+        } else {
+          leadId = existingLead.id;
+        }
+      }
+    }
+
+    // Resolve or create public conversation
+    let convId = conversation_id;
+    let conversation = null;
+
+    if (convId) {
+      conversation = await db('conversations')
+        .where({ id: convId, business_id: business.id })
+        .first();
+    }
+
+    if (!conversation) {
+      const [newConv] = await db('conversations').insert({
+        business_id: business.id,
+        customer_id: customerId,
+        lead_id: leadId,
+        channel,
+        title: message.substring(0, 80),
+        status: 'open',
+        is_public: true,
+      }).returning('*');
+      conversation = newConv;
+      convId = conversation.id;
+    } else {
+      // Update customer or lead id on existing conversation if now known
+      const updates = { updated_at: new Date() };
+      if (customerId && !conversation.customer_id) updates.customer_id = customerId;
+      if (leadId && !conversation.lead_id) updates.lead_id = leadId;
+      await db('conversations').where({ id: convId }).update(updates);
+    }
+
+    // Fetch message history for context
+    const pastMessages = await db('messages')
+      .where({ conversation_id: convId })
+      .orderBy('created_at', 'asc')
+      .limit(16);
+
+    const historyForLLM = pastMessages.map(m => ({ role: m.role, content: m.content }));
+    historyForLLM.push({ role: 'user', content: message.trim() });
+
+    // Save user's message
+    await db('messages').insert({
+      conversation_id: convId,
+      role: 'user',
+      content: message.trim(),
+    });
+
+    // Build context
+    const businessContext = await buildBusinessContext(business.id);
+    const knowledgeSnippets = await searchKnowledge(business.id, message);
+    let augmented = businessContext;
+    if (knowledgeSnippets.length > 0) {
+      augmented += '\n\nKnowledge Base:\n' + knowledgeSnippets.join('\n---\n');
+    }
+
+    const systemPrompt = buildSystemPrompt(augmented, true);
+
+    // Call LLM
+    const llmResult = await callLLM(historyForLLM, systemPrompt);
+
+    // Save assistant reply
+    const [savedMsg] = await db('messages').insert({
+      conversation_id: convId,
+      role: 'assistant',
+      content: llmResult.content,
+    }).returning('*');
+
+    // Track AI usage
+    await trackAIUsage(business.id, null, 'public_chat', llmResult);
+
+    // Log analytics event
+    await db('analytics_events').insert({
+      business_id: business.id,
+      event_type: 'customer_inquiry',
+      event_data: JSON.stringify({ channel, conversation_id: convId, customer_id: customerId }),
+    });
+
+    return res.json({
+      success: true,
+      data: {
+        reply: llmResult.content,
+        conversation_id: convId,
+        message_id: savedMsg.id,
+      },
+    });
+  } catch (err) {
+    console.error('Public chat error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to process inquiry' });
+  }
+});
+
+// ── POST /api/public/leads/:slug ─────────────────
+// Direct lead capture / contact form
+router.post('/leads/:slug', async (req, res) => {
+  try {
+    const { name, phone, email, interest, notes, source = 'web_form' } = req.body;
+    if (!name || (!phone && !email)) {
+      return res.status(422).json({ success: false, error: 'Name and either phone or email are required' });
+    }
+
+    const business = await db('businesses').where({ slug: req.params.slug }).first();
+    if (!business) {
+      return res.status(404).json({ success: false, error: 'Business not found' });
+    }
+
+    // Find or create customer
+    let customer = null;
+    if (phone) {
+      customer = await db('customers').where({ business_id: business.id, phone }).first();
+    } else if (email) {
+      customer = await db('customers').where({ business_id: business.id, email }).first();
+    }
+
+    if (!customer) {
+      const [newCustomer] = await db('customers').insert({
+        business_id: business.id,
+        name: name.trim(),
+        phone: phone ? phone.trim() : null,
+        email: email ? email.trim() : null,
+        notes: notes || 'Submitted contact form',
+      }).returning('*');
+      customer = newCustomer;
+    }
+
+    // Create lead
+    const [lead] = await db('leads').insert({
+      business_id: business.id,
+      customer_id: customer.id,
+      name: name.trim(),
+      phone: phone ? phone.trim() : null,
+      email: email ? email.trim() : null,
+      interest: interest ? interest.trim() : null,
+      notes: notes ? notes.trim() : null,
+      source,
+      status: 'new',
+    }).returning('*');
+
+    await db('analytics_events').insert({
+      business_id: business.id,
+      event_type: 'lead_captured',
+      event_data: JSON.stringify({ channel: source, lead_id: lead.id, customer_id: customer.id }),
+    });
+
+    return res.status(201).json({
+      success: true,
+      data: { lead, message: 'Thank you! We have received your request and will follow up shortly.' },
+    });
+  } catch (err) {
+    console.error('Public lead capture error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to submit contact request' });
+  }
+});
+
+// ── POST /api/public/appointments/:slug ──────────
+// Direct appointment booking
+router.post('/appointments/:slug', async (req, res) => {
+  try {
+    const { customer_name, customer_phone, customer_email, service_name, service, date, start_time, end_time, notes } = req.body;
+
+    if (!customer_name || !customer_phone || !date || !start_time) {
+      return res.status(422).json({
+        success: false,
+        error: 'Name, phone, date, and start time are required',
+      });
+    }
+
+    const business = await db('businesses').where({ slug: req.params.slug }).first();
+    if (!business) {
+      return res.status(404).json({ success: false, error: 'Business not found' });
+    }
+
+    // Find or create customer
+    let customer = await db('customers')
+      .where({ business_id: business.id, phone: customer_phone.trim() })
+      .first();
+
+    if (!customer) {
+      const [newCust] = await db('customers').insert({
+        business_id: business.id,
+        name: customer_name.trim(),
+        phone: customer_phone.trim(),
+        email: customer_email ? customer_email.trim() : null,
+      }).returning('*');
+      customer = newCust;
+    }
+
+    const [appointment] = await db('appointments').insert({
+      business_id: business.id,
+      customer_id: customer.id,
+      service: (service_name || service || 'Consultation').trim(),
+      customer_name: customer_name.trim(),
+      customer_phone: customer_phone.trim(),
+      date,
+      start_time,
+      end_time: end_time || null,
+      status: 'pending',
+      notes: notes || 'Booked online via public widget',
+    }).returning('*');
+
+    await db('analytics_events').insert({
+      business_id: business.id,
+      event_type: 'appointment_booked',
+      event_data: JSON.stringify({ channel: 'web_widget', appointment_id: appointment.id }),
+    });
+
+    return res.status(201).json({
+      success: true,
+      data: { appointment, message: 'Appointment requested successfully!' },
+    });
+  } catch (err) {
+    console.error('Public appointment booking error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to schedule appointment' });
+  }
+});
+
+module.exports = router;

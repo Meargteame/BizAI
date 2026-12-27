@@ -1,0 +1,275 @@
+import React, { useEffect, useState, useRef } from 'react';
+import { useParams } from 'react-router-dom';
+import api from '../lib/api';
+import { SendIcon, CalendarIcon } from '../components/icons/Icons';
+
+const WELCOME = "👋 Hello! I'm your AI assistant. How can I help you today?\n\nSelam! AI assistant neger. Hulum nen metaheQ yiChalal? 🇪🇹";
+
+function LeadForm({ onCapture }) {
+  const [form, setForm] = useState({ name: '', phone: '', email: '' });
+  const [loading, setLoading] = useState(false);
+  const h = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const submit = (e) => { e.preventDefault(); onCapture(form); };
+  return (
+    <div className="bz-card" style={{ margin: '12px 0' }}>
+      <div style={{ fontWeight: 600, marginBottom: 12, fontSize: 14 }}>Leave your contact info</div>
+      <form className="bz-stack" style={{ gap: 10 }} onSubmit={submit}>
+        <input className="bz-input" value={form.name} onChange={e => h('name', e.target.value)} placeholder="Your name" required />
+        <input className="bz-input" value={form.phone} onChange={e => h('phone', e.target.value)} placeholder="Phone number" />
+        <input className="bz-input" type="email" value={form.email} onChange={e => h('email', e.target.value)} placeholder="Email (optional)" />
+        <button type="submit" className="bz-btn bz-btn--primary bz-btn--full">Send</button>
+      </form>
+    </div>
+  );
+}
+
+function AppointmentForm({ slug, onBooked }) {
+  const [form, setForm] = useState({ customer_name: '', customer_phone: '', service: '', date: '', time: '' });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const h = (k, v) => setForm(f => ({ ...f, [k]: v }));
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      await api.post(`/public/appointments/${slug}`, form);
+      onBooked();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Booking failed');
+    }
+    setLoading(false);
+  };
+
+  return (
+    <div className="bz-card" style={{ margin: '12px 0' }}>
+      <div style={{ fontWeight: 600, marginBottom: 12, fontSize: 14 }}>Book an appointment</div>
+      {error && <div className="bz-error-box" style={{ marginBottom: 10 }}>⚠ {error}</div>}
+      <form className="bz-stack" style={{ gap: 10 }} onSubmit={submit}>
+        <input className="bz-input" value={form.customer_name} onChange={e => h('customer_name', e.target.value)} placeholder="Your name" required />
+        <input className="bz-input" value={form.customer_phone} onChange={e => h('customer_phone', e.target.value)} placeholder="Phone number" />
+        <input className="bz-input" value={form.service} onChange={e => h('service', e.target.value)} placeholder="Service / purpose" />
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <input className="bz-input" type="date" value={form.date} onChange={e => h('date', e.target.value)} required />
+          <input className="bz-input" type="time" value={form.time} onChange={e => h('time', e.target.value)} required />
+        </div>
+        <button type="submit" className="bz-btn bz-btn--primary bz-btn--full" disabled={loading}>
+          {loading ? <span className="bz-spinner" /> : null}
+          {loading ? 'Booking…' : 'Confirm booking'}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+export default function PublicWidgetPage() {
+  const { slug } = useParams();
+  const [business, setBusiness] = useState(null);
+  const [bizLoading, setBizLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+
+  const [messages, setMessages] = useState([]);
+  const [input, setInput] = useState('');
+  const [sending, setSending] = useState(false);
+  const [convId, setConvId] = useState(null);
+  const [showLeadForm, setShowLeadForm] = useState(false);
+  const [showApptForm, setShowApptForm] = useState(false);
+  const [leadCaptured, setLeadCaptured] = useState(false);
+  const [apptBooked, setApptBooked] = useState(false);
+  const bottomRef = useRef(null);
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const { data } = await api.get(`/public/business/${slug}`);
+        if (data.success && data.data?.business) {
+          setBusiness(data.data.business);
+          setMessages([{ role: 'assistant', content: `${WELCOME}\n\n— ${data.data.business.name}` }]);
+        } else {
+          setNotFound(true);
+        }
+      } catch {
+        setNotFound(true);
+      }
+      setBizLoading(false);
+    };
+    load();
+  }, [slug]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  const send = async (text) => {
+    const msg = text || input.trim();
+    if (!msg || sending) return;
+    setInput('');
+    setMessages(ms => [...ms, { role: 'user', content: msg }]);
+    setSending(true);
+
+    try {
+      const { data } = await api.post(`/public/chat/${slug}`, {
+        message: msg,
+        conversation_id: convId,
+      });
+      if (data.success) {
+        const reply = data.data;
+        if (!convId && reply.conversation_id) setConvId(reply.conversation_id);
+        setMessages(ms => [...ms, { role: 'assistant', content: reply.reply || reply.message || '…' }]);
+
+        // Show lead form if AI suggests it
+        if (reply.capture_lead && !leadCaptured) {
+          setTimeout(() => setShowLeadForm(true), 800);
+        }
+        if (reply.offer_appointment && !apptBooked) {
+          setTimeout(() => setShowApptForm(true), 800);
+        }
+      }
+    } catch {
+      setMessages(ms => [...ms, { role: 'assistant', content: 'Sorry, I had trouble responding. Please try again.' }]);
+    }
+    setSending(false);
+  };
+
+  const captureLead = async (form) => {
+    try {
+      await api.post(`/public/leads/${slug}`, { ...form, interest: messages.slice(-4).map(m => m.content).join(' ') });
+      setShowLeadForm(false);
+      setLeadCaptured(true);
+      setMessages(ms => [...ms, { role: 'assistant', content: `Thank you, ${form.name}! We've saved your contact and will reach out soon. 😊` }]);
+    } catch {}
+  };
+
+  if (bizLoading) {
+    return (
+      <div className="bz-loading-page">
+        <div className="bz-spinner bz-spinner--lg" />
+        <span>Loading…</span>
+      </div>
+    );
+  }
+
+  if (notFound) {
+    return (
+      <div className="bz-loading-page" style={{ flexDirection: 'column', gap: 16 }}>
+        <div style={{ fontSize: 48 }}>🔍</div>
+        <div style={{ fontSize: 20, fontWeight: 700 }}>Business not found</div>
+        <div style={{ color: 'var(--text-secondary)' }}>This link may be invalid or the business has been removed.</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="bz-widget-page">
+      {/* Header */}
+      <div className="bz-widget-header">
+        <div className="bz-widget-business-mark">
+          {business?.name?.[0]?.toUpperCase() || 'B'}
+        </div>
+        <div>
+          <div className="bz-widget-biz-name">{business?.name}</div>
+          <div className="bz-widget-status">
+            <span className="bz-dot" />
+            AI Assistant online
+          </div>
+        </div>
+        {business?.ai_can_create_appointments && !apptBooked && (
+          <button
+            className="bz-btn bz-btn--secondary bz-btn--sm"
+            style={{ marginLeft: 'auto' }}
+            onClick={() => setShowApptForm(s => !s)}
+          >
+            <CalendarIcon size={13} /> Book appointment
+          </button>
+        )}
+      </div>
+
+      {/* Chat body */}
+      <div className="bz-widget-body">
+        {/* Messages */}
+        <div className="bz-chat-messages" style={{ flex: 1 }}>
+          {messages.map((m, i) => (
+            <div
+              key={i}
+              className={`bz-message bz-message--${m.role === 'user' ? 'user' : 'assistant'}`}
+            >
+              {m.role === 'assistant' && (
+                <div className="bz-message-avatar" style={{ background: 'var(--accent)', color: 'white', flexShrink: 0 }}>
+                  {business?.name?.[0]?.toUpperCase() || '✦'}
+                </div>
+              )}
+              <div className="bz-message-bubble">{m.content}</div>
+            </div>
+          ))}
+
+          {sending && (
+            <div className="bz-message bz-message--assistant">
+              <div className="bz-message-avatar" style={{ background: 'var(--accent)', color: 'white' }}>
+                {business?.name?.[0]?.toUpperCase() || '✦'}
+              </div>
+              <div className="bz-message-bubble" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+                <div className="bz-chat-typing"><span /><span /><span /></div>
+              </div>
+            </div>
+          )}
+
+          {/* Lead form */}
+          {showLeadForm && !leadCaptured && (
+            <LeadForm onCapture={captureLead} />
+          )}
+
+          {/* Appointment form */}
+          {showApptForm && !apptBooked && (
+            <AppointmentForm
+              slug={slug}
+              onBooked={() => {
+                setApptBooked(true);
+                setShowApptForm(false);
+                setMessages(ms => [...ms, { role: 'assistant', content: '✅ Your appointment has been booked! We\'ll confirm it shortly.' }]);
+              }}
+            />
+          )}
+
+          <div ref={bottomRef} />
+        </div>
+
+        {/* Quick replies */}
+        {messages.length <= 1 && !sending && (
+          <div style={{ padding: '0 0 10px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+              {['What are your prices?', 'What are your hours?', 'Where are you located?', 'How do I pay?'].map(q => (
+                <button key={q} className="bz-btn bz-btn--secondary bz-btn--sm" onClick={() => send(q)}>
+                  {q}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Input */}
+        <div className="bz-chat-input-area">
+          <textarea
+            className="bz-chat-textarea"
+            value={input}
+            onChange={e => setInput(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
+            placeholder="Ask a question… (English or Amharic)"
+            rows={1}
+            disabled={sending}
+          />
+          <button
+            className="bz-btn bz-btn--primary bz-btn--icon"
+            onClick={() => send()}
+            disabled={!input.trim() || sending}
+          >
+            <SendIcon size={16} />
+          </button>
+        </div>
+
+        <div style={{ textAlign: 'center', padding: '8px 0 16px', fontSize: 11, color: 'var(--text-muted)' }}>
+          Powered by <strong style={{ color: 'var(--accent-text)' }}>BizAI</strong> · AI assistant for Ethiopian businesses
+        </div>
+      </div>
+    </div>
+  );
+}
