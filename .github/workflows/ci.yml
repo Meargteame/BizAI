@@ -44,6 +44,8 @@ jobs:
         run: |
           {
             echo "DOMAIN=localhost"
+            echo "HTTP_PORT=8080" # GitHub's machine uses 443 itself
+            echo "HTTPS_PORT=8443"
             echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
             echo "JWT_SECRET=$(openssl rand -hex 32)"
             echo "CHANNEL_WEBHOOK_SECRET=$(openssl rand -hex 32)"
@@ -51,12 +53,12 @@ jobs:
       - run: docker compose up -d --build --wait --wait-timeout 300
       - name: The app answers over https
         run: |
-          curl -fsSk --retry 10 --retry-delay 2 --retry-all-errors https://localhost/api/health
-          curl -fsSk https://localhost/ | grep -q BizAI
+          curl -fsSk --retry 10 --retry-delay 2 --retry-all-errors https://localhost:8443/api/health
+          curl -fsSk https://localhost:8443/ | grep -q BizAI
       - name: A backup brings lost data back
         run: |
           users() { docker compose exec -T db psql -U bizai -d bizai -tAc 'select count(*) from users'; }
-          curl -fsSk https://localhost/api/auth/register -H 'Content-Type: application/json' \
+          curl -fsSk https://localhost:8443/api/auth/register -H 'Content-Type: application/json' \
             -d '{"name":"CI","email":"ci@example.com","password":"Password123!"}' > /dev/null
           test "$(users)" = 1
           docker compose exec -T backup sh /deploy/backup.sh once
