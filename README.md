@@ -15,10 +15,21 @@
 
 ## 🛠️ Tech Stack & Architecture
 
-- **Backend:** Node.js & Express.js (100% pure Express, PostgreSQL with Knex.js)
-- **Frontend:** React 19 single-page app built with Vite
+- **App:** one Next.js 16 app (App Router, React 19) with both the pages and the API
+- **Data:** PostgreSQL 15 or newer, through Knex.js
 - **AI Engine:** Google Gemini API. Requires `LLM_API_KEY`; without it, AI replies are off and customers see a notice instead. `LLM_MODEL` defaults to `gemini-3.5-flash-lite`. Each business can spend up to `AI_DAILY_BUDGET_USD` per day (default $1, Addis Ababa time); after that, customers see the notice until midnight. One visitor can use about `AI_VISITOR_BUDGET_PERCENT` of it (default 20%). Behind a reverse proxy, set `TRUST_PROXY_HOPS` to the number of proxies, or all web visitors count as one.
-- **Database:** PostgreSQL 15 or newer
+
+| Folder | What is in it |
+| :--- | :--- |
+| `src/app` | Pages. `(owner)` holds the dashboard pages, which need a signed-in owner |
+| `src/app/api` | The API: one `route.js` per address |
+| `src/server` | Server code the API uses: database, migrations, AI, Telegram, email, sign-in and limits |
+| `src/components`, `src/lib`, `src/styles` | What the pages share |
+| `src/dev` | Sample data for the preview, left out of production builds |
+| `scripts` | Commands such as `npm run migrate` |
+| `tests` | API tests (`integration`) and browser tests (`e2e`) |
+
+The reports in `docs/` were written before the move to Next.js. Where they say `backend/src` and `frontend/src`, look in `src/server`, `src/app` and `src/components`.
 
 ---
 
@@ -48,7 +59,7 @@
    - Status updates: `Pending`, `Confirmed`, `Completed`, `Cancelled`
 
 5. **Live Customer Widget Simulator & Public Link**:
-   - Standalone customer view: `http://localhost:3000/c/lucy-coffee`
+   - Standalone customer view: `http://localhost:5180/c/lucy-coffee`
    - Real-time customer chat in English & Amharic
    - Lead capture form & direct appointment booking
 
@@ -56,21 +67,21 @@
 
 ## 🏃 Quick Start Guide
 
-### 1. Database Setup & Migration
-Copy `backend/.env.example` to `backend/.env` and fill in your own values.
+You need Node.js 22.12 or newer and PostgreSQL.
 
-Make sure PostgreSQL is running on `localhost:5432`, then run:
+### 1. Install and set up the database
+Copy `.env.example` to `.env` and fill in your own values. Make sure PostgreSQL is running on `localhost:5432`, then run:
 
 ```bash
-cd backend
+npm install
 npm run migrate
 ```
 
-`npm run migrate:status` lists applied and pending migrations. To change the schema, add a new file to `backend/src/db/migrations/`; never edit one that has already shipped.
+`npm run migrate:status` lists applied and pending migrations. To change the schema, add a new file to `src/server/db/migrations/`; never edit or rename one that has already shipped.
 
-**Password reset emails:** set `SMTP_URL` and `MAIL_FROM` in `backend/.env` (examples are in `.env.example`). Without them, development prints the email in the backend terminal, and production turns password reset off.
+**Password reset emails:** set `SMTP_URL` and `MAIL_FROM` in `.env` (examples are in `.env.example`). Without them, development prints the email in the terminal, and production turns password reset off.
 
-**See the design without a backend:** run `npm run dev` in `frontend` and open `http://localhost:5180/preview` (dashboard), `/preview/setup` (onboarding) or `/c/preview-coffee` (customer chat). These show sample data and exist only in development.
+**See the design without a database:** run `npm run dev` and open `http://localhost:5180/preview` (dashboard), `/preview/setup` (onboarding) or `/c/preview-coffee` (customer chat). These show sample data and exist only in development.
 
 ### 2. Seed Realistic Sample Data
 > ⚠️ This **deletes everything** in the database first. It only runs against a local, non-production database.
@@ -85,18 +96,25 @@ npm run seed
 - **Email:** `demo@bizai.et`
 - **Password:** `Password123!`
 
-### 3. Run Backend & Frontend Server
-The Express server serves both the API and the SPA frontend:
+### 3. Run the app
+```bash
+npm run dev
+```
+
+For production:
 
 ```bash
-npm --prefix ../frontend install && npm --prefix ../frontend run build
+npm run build
 npm start
 ```
 
-Access the platform:
-- **Owner Dashboard & AI Suite:** [http://localhost:3000](http://localhost:3000)
-- **Public Customer Assistant Page:** [http://localhost:3000/c/lucy-coffee](http://localhost:3000/c/lucy-coffee)
-- **Health Check Endpoint:** [http://localhost:3000/api/health](http://localhost:3000/api/health)
+Use `npm start`, not `next start`: it runs `server.js`, which adds each visitor's real address. Without that, visitors could dodge the rate limits and the AI spending limit. It needs a strong `JWT_SECRET`.
+
+Rate limits are counted in memory, so run one server. Several would each count on their own.
+
+- **Owner Dashboard & AI Suite:** [http://localhost:5180](http://localhost:5180)
+- **Public Customer Assistant Page:** [http://localhost:5180/c/lucy-coffee](http://localhost:5180/c/lucy-coffee)
+- **Health Check Endpoint:** [http://localhost:5180/api/health](http://localhost:5180/api/health)
 
 ### 4. Link a WhatsApp Number (server administrator)
 Messages are matched to a business by the number they were sent to, using the `phone_number_id` shown in Meta's WhatsApp settings. Messages to a number that is not linked are ignored.
@@ -110,7 +128,7 @@ Tests need a local PostgreSQL server. They create temporary databases and drop t
 
 ```bash
 npm test           # API, security and AI behaviour
-npm run test:e2e   # core journeys in an installed Chrome or Edge
+npm run test:e2e   # builds the app, then core journeys in an installed Chrome or Edge
 ```
 
 ---

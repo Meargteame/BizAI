@@ -14,10 +14,9 @@ service-account*.json
 node_modules/
 
 # Build output
-dist/
-dist-ssr/
+.next/
+next-env.d.ts
 build/
-.vite/
 *.tsbuildinfo
 
 # Tests and coverage
@@ -33,10 +32,6 @@ playwright-report/
 *.dump
 *.backup
 pgdata/
-
-# Customer uploads (keep the folder only)
-backend/uploads/*
-!backend/uploads/.gitkeep
 
 # Logs, caches and temp files
 logs/

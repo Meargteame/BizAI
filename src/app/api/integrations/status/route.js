@@ -1,0 +1,39 @@
+import db from '#server/db/connection.js';
+import config from '#server/config.js';
+import { member } from '#server/auth.js';
+import { ok, route } from '#server/http.js';
+import { isAIEnabled } from '#server/services/ai.js';
+import * as telegram from '#server/services/telegram.js';
+import * as webhookAuth from '#server/lib/webhookAuth.js';
+import * as budget from '#server/services/aiBudget.js';
+
+export const GET = route(member, async (req) => {
+  const business = await db('businesses').where({ id: req.businessId }).first();
+  const baseUrl = config.publicUrl || `${req.headers.get('x-forwarded-proto')?.split(',')[0] || 'http'}://${req.headers.get('host')}`;
+  const bot = await telegram.getConnection(business.id);
+  // For WhatsApp, "connected" means that a verified message has arrived.
+  const whatsappLinked = !!(await db('channel_connections').where({ business_id: business.id, channel: 'whatsapp' }).first('id'));
+  const seen = await db('webhook_events').where({ business_id: business.id }).distinct('channel').pluck('channel');
+
+  return ok({
+    ai: { enabled: isAIEnabled(), model: config.llmModel, daily_budget: await budget.status(business.id) },
+    web_widget: {
+      enabled: true,
+      portal_url: `${baseUrl}/c/${business.slug}`,
+      embed_code: `<script src="${baseUrl}/widget.js" data-business="${business.slug}"></script>`,
+    },
+    telegram: {
+      enabled: webhookAuth.telegramWebhooksEnabled(),
+      can_connect: telegram.canConnect(),
+      connected: !!bot?.token,
+      bot_username: bot?.username || null,
+      needs_reconnect: !!bot && !bot.token, // the server's secret has changed
+      webhook_url: `${baseUrl}/api/integrations/telegram/webhook?business_id=${business.id}`,
+    },
+    whatsapp: {
+      enabled: !!(config.whatsappAppSecret && config.whatsappVerifyToken) && whatsappLinked,
+      connected: whatsappLinked && seen.includes('whatsapp'),
+      webhook_url: `${baseUrl}/api/integrations/whatsapp/webhook`, // one address for every business
+    },
+  });
+}, 'Failed to fetch integration status');

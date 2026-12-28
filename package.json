@@ -1,0 +1,42 @@
+{
+  "name": "bizai",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AI sales assistant for small businesses in Ethiopia",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "imports": {
+    "#server/*": "./src/server/*"
+  },
+  "scripts": {
+    "predev": "node scripts/migrate.js --check",
+    "dev": "next dev -p 5180",
+    "build": "next build",
+    "start": "node server.js",
+    "lint": "oxlint",
+    "migrate": "node scripts/migrate.js",
+    "migrate:status": "node scripts/migrate.js --status",
+    "whatsapp:link": "node scripts/linkWhatsApp.js",
+    "seed": "node scripts/seed.js",
+    "test": "node --test \"tests/integration/*.test.js\"",
+    "test:e2e": "next build && node --test --test-concurrency=1 \"tests/e2e/*.test.js\""
+  },
+  "dependencies": {
+    "@next/env": "16.5.3",
+    "axios": "^1.23.0",
+    "bcryptjs": "^2.4.3",
+    "jsonwebtoken": "^9.0.3",
+    "knex": "^3.1.0",
+    "next": "16.5.3",
+    "nodemailer": "^11.4.1",
+    "pg": "^8.13.1",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "validator": "^13.15.35"
+  },
+  "devDependencies": {
+    "oxlint": "^1.81.0"
+  }
+}

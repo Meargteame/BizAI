@@ -1,0 +1,181 @@
+'use client';
+
+import { useState } from 'react';
+import Layout from '@/components/layout/Layout';
+import { Chips, Empty, Field, ListState, Modal, SearchBox } from '@/components/ui/parts';
+import api from '@/lib/api';
+import useLoad from '@/lib/useLoad';
+import { PlusIcon, EditIcon, TrashIcon, PackageIcon } from '@/components/icons/Icons';
+
+function ProductModal({ product, onClose, onSaved }) {
+  const editing = !!product?.id;
+  const [form, setForm] = useState({
+    name: product?.name || '',
+    price: product?.price || '',
+    currency: product?.currency || 'ETB',
+    category: product?.category || '',
+    description: product?.description || '',
+    is_available: product?.is_available !== false,
+  });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const handle = (k, v) => setForm(f => ({ ...f, [k]: v }));
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!form.name.trim()) { setError('Name is required'); return; }
+    setLoading(true);
+    try {
+      const payload = { ...form, price: form.price === '' ? null : Number(form.price) };
+      if (editing) {
+        await api.put(`/products/${product.id}`, payload);
+      } else {
+        await api.post('/products', payload);
+      }
+      onSaved();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Failed to save product');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Modal title={editing ? 'Edit product' : 'Add product'} onClose={onClose}>
+        {error && <div className="bz-error-box" role="alert" style={{ marginBottom: 16 }}>{error}</div>}
+
+        <form onSubmit={submit}>
+          <div className="bz-modal-body">
+            <Field label="Name" required>
+              <input className="bz-input" value={form.name} onChange={e => handle('name', e.target.value)} placeholder="e.g. Latte Coffee" />
+            </Field>
+
+            <div className="bz-grid-2">
+              <Field label="Price">
+                <input className="bz-input" type="number" min="0" step="0.01" value={form.price} onChange={e => handle('price', e.target.value)} placeholder="0.00" />
+              </Field>
+              <Field label="Currency">
+                <select className="bz-select" value={form.currency} onChange={e => handle('currency', e.target.value)}>
+                  <option value="ETB">ETB (Birr)</option>
+                  <option value="USD">USD</option>
+                  <option value="EUR">EUR</option>
+                </select>
+              </Field>
+            </div>
+
+            <Field label="Category">
+              <input className="bz-input" value={form.category} onChange={e => handle('category', e.target.value)} placeholder="e.g. Beverages, Food, Services" />
+            </Field>
+
+            <Field label="Description">
+              <textarea className="bz-textarea" rows={3} value={form.description} onChange={e => handle('description', e.target.value)} placeholder="What is it? Who is it for?" />
+            </Field>
+
+            <label className="bz-checkbox-row">
+              <input type="checkbox" checked={form.is_available} onChange={e => handle('is_available', e.target.checked)} />
+              <span className="bz-text-sm">Available for sale</span>
+            </label>
+          </div>
+
+          <div className="bz-modal-footer">
+            <button type="button" className="bz-btn bz-btn--ghost" onClick={onClose}>Cancel</button>
+            <button type="submit" className="bz-btn bz-btn--primary" disabled={loading}>
+              {loading ? <span className="bz-spinner" /> : null}
+              {loading ? 'Saving…' : editing ? 'Save changes' : 'Add product'}
+            </button>
+          </div>
+        </form>
+    </Modal>
+  );
+}
+
+export default function ProductsPage() {
+  const { data, loading, reload, setData } = useLoad('/products');
+  const [modal, setModal] = useState(null); // null | 'new' | product object
+  const [category, setCategory] = useState('all');
+  const [search, setSearch] = useState('');
+  const [error, setError] = useState('');
+  const products = data || [];
+
+  const handleDelete = async (product) => {
+    if (!window.confirm(`Delete ${product.name}? This cannot be undone.`)) return;
+    setError('');
+    try {
+      await api.delete(`/products/${product.id}`);
+      setData(ps => ps.filter(p => p.id !== product.id));
+    } catch {
+      setError(`${product.name} could not be deleted. Please try again.`);
+    }
+  };
+
+  const categories = [...new Set(products.map(p => p.category).filter(Boolean))];
+  const chosen = categories.includes(category) ? category : 'all'; // the last product in it may be gone
+  const word = search.trim().toLowerCase();
+  const visible = products
+    .filter(p => chosen === 'all' || p.category === chosen)
+    .filter(p => !word || [p.name, p.description, p.category].some(t => t?.toLowerCase().includes(word)));
+
+  return (
+    <Layout
+      title="Products"
+      subtitle="The AI uses these to answer price questions"
+      actions={
+        <button type="button" className="bz-btn bz-btn--primary" onClick={() => setModal('new')} aria-label="Add product">
+          <PlusIcon size={15} /> <span className="bz-hide-phone">Add product</span>
+        </button>
+      }
+    >
+      {products.length > 0 && (
+        <div className="bz-toolbar">
+          <Chips options={[['all', `All · ${products.length}`], ...categories.map(c => [c, c])]} value={chosen} onChange={setCategory} label="Category" />
+          <SearchBox value={search} onChange={setSearch} placeholder="Search products" />
+        </div>
+      )}
+      {error && <div className="bz-error-box" role="alert" style={{ marginBottom: 14 }}>{error}</div>}
+
+      {!data ? <ListState loading={loading} onRetry={reload} /> : visible.length === 0 ? (
+        <div className="bz-card">
+          <Empty icon={PackageIcon} title={products.length === 0 ? 'No products yet' : 'No products match'}>
+            {products.length === 0 ? 'Add what you sell. The AI uses it to answer customers who ask about prices.' : 'Try another category or search.'}
+          </Empty>
+        </div>
+      ) : (
+        <div className="bz-table-wrap">
+          <table className="bz-table">
+            <thead>
+              <tr><th>Name</th><th>Category</th><th>Price</th><th>Status</th><th><span className="bz-sr-only">Actions</span></th></tr>
+            </thead>
+            <tbody>
+              {visible.map(p => (
+                <tr key={p.id}>
+                  <td className="bz-cell-wide" style={{ width: '50%' }}>
+                    <div style={{ fontWeight: 500 }}>{p.name}</div>
+                    {p.description && <div className="bz-text-sm bz-text-secondary bz-clip" title={p.description}>{p.description}</div>}
+                  </td>
+                  <td className={`bz-text-secondary ${p.category ? 'bz-cell-wide' : 'bz-cell-blank'}`}>{p.category || '—'}</td>
+                  <td className="bz-num" style={{ fontWeight: 600 }}>{Number(p.price) ? `${Number(p.price).toLocaleString()} ${p.currency || 'ETB'}` : '—'}</td>
+                  <td>
+                    <span className={`bz-badge bz-badge--${p.is_available ? 'success' : 'muted'}`}>{p.is_available ? 'Available' : 'Unavailable'}</span>
+                  </td>
+                  <td className="bz-cell-actions">
+                    <button type="button" className="bz-btn bz-btn--ghost bz-btn--icon-sm" onClick={() => setModal(p)} aria-label={`Edit ${p.name}`} title="Edit"><EditIcon size={15} /></button>
+                    <button type="button" className="bz-btn bz-btn--ghost bz-btn--delete bz-btn--icon-sm" onClick={() => handleDelete(p)} aria-label={`Delete ${p.name}`} title="Delete"><TrashIcon size={15} /></button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {modal && (
+        <ProductModal
+          product={modal === 'new' ? null : modal}
+          onClose={() => setModal(null)}
+          onSaved={() => { setModal(null); reload(); }}
+        />
+      )}
+    </Layout>
+  );
+}
