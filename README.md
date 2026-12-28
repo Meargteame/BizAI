@@ -9,7 +9,18 @@
 
 **BizAI** empowers business owners to give their business information—products, services, prices in Ethiopian Birr (ETB), policies, opening hours, and FAQs—to an AI business assistant. The assistant answers customer inquiries on a **public web page**, captures leads, drafts follow-up messages in **Amharic and English**, and takes appointment requests.
 
-**Channel status:** Telegram can receive and answer messages, and the chats appear under Conversations. Owners connect their own bot under Integrations; the server needs `CHANNEL_WEBHOOK_SECRET` and an https `PUBLIC_URL` for this. Owners can reply to web and Telegram chats themselves, which pauses the AI in that chat for 12 hours. WhatsApp messages are recorded as leads only; BizAI does not reply there. Follow-ups are drafted for you to send; nothing is sent automatically.
+**Channel status**
+
+| Channel | What works |
+| :--- | :--- |
+| Chat page (`/c/your-shop`) | The AI answers by itself |
+| Telegram bot | The AI answers by itself. The owner connects a bot under Integrations |
+| The seller's own Telegram account | The AI writes drafts for people who write to the seller personally. The seller sends, changes or skips them on the Conversations page or in Telegram |
+| WhatsApp | Messages are saved as leads only. BizAI does not reply there |
+
+Telegram needs `CHANNEL_WEBHOOK_SECRET` and an https `PUBLIC_URL` on the server. Under Settings, owners choose for each channel whether the AI answers by itself or asks first. When an owner replies, the AI pauses in that chat for 12 hours. Follow-ups are always drafts; nothing is sent automatically.
+
+**What the AI may do:** look up a product, save a phone number the customer wrote, and tell the owner that a customer needs a person. Every amount of money in an answer is compared with the shop's own prices, FAQs and policies before it is sent. If an amount is not there, the AI has to answer again, and if it still is not, the owner gets the question instead.
 
 ---
 
@@ -27,7 +38,9 @@
 | `src/components`, `src/lib`, `src/styles` | What the pages share |
 | `src/dev` | Sample data for the preview, left out of production builds |
 | `scripts` | Commands such as `npm run migrate` |
-| `tests` | API tests (`integration`) and browser tests (`e2e`) |
+| `tests` | Tests of single functions (`unit`), of the API (`integration`) and in a browser (`e2e`) |
+| `evaluation` | Questions for the real AI, with the right answers |
+| `deploy` | What `docker-compose.yml` needs to run everything on a server |
 
 The reports in `docs/` were written before the move to Next.js. Where they say `backend/src` and `frontend/src`, look in `src/server`, `src/app` and `src/components`.
 
@@ -51,6 +64,7 @@ The reports in `docs/` were written before the move to Next.js. Where they say `
 
 3. **Customer Inquiries & Leads Inbox**:
    - Multi-channel inquiry tracking (Web Widget, Telegram, WhatsApp)
+   - AI drafts to send, change or skip, and alerts in Telegram when a customer needs you
    - Pipeline statuses: `New` 🟡, `Contacted` 🔵, `Converted` 🟢, `Lost` ⚪
    - 1-Click AI follow-up message generator ready to copy and paste to customers
 
@@ -101,7 +115,7 @@ npm run seed
 npm run dev
 ```
 
-For production:
+**To put it on the internet, follow [docs/deploy.md](docs/deploy.md).** It covers https, daily backups and problem alerts. To only try the production version on your computer:
 
 ```bash
 npm run build
@@ -114,7 +128,7 @@ Rate limits are counted in memory, so run one server. Several would each count o
 
 - **Owner Dashboard & AI Suite:** [http://localhost:5180](http://localhost:5180)
 - **Public Customer Assistant Page:** [http://localhost:5180/c/lucy-coffee](http://localhost:5180/c/lucy-coffee)
-- **Health Check Endpoint:** [http://localhost:5180/api/health](http://localhost:5180/api/health)
+- **Health Check Endpoint:** [http://localhost:5180/api/health](http://localhost:5180/api/health) (answers 503 when the database cannot be reached)
 
 ### 4. Link a WhatsApp Number (server administrator)
 Messages are matched to a business by the number they were sent to, using the `phone_number_id` shown in Meta's WhatsApp settings. Messages to a number that is not linked are ignored.
@@ -127,9 +141,19 @@ npm run whatsapp:link -- <business-slug> <phone_number_id>
 Tests need a local PostgreSQL server. They create temporary databases and drop them afterwards, so your development data is not touched. No real AI calls are made.
 
 ```bash
-npm test           # API, security and AI behaviour
+npm test           # functions, API, security and AI behaviour
 npm run test:e2e   # builds the app, then core journeys in an installed Chrome or Edge
 ```
+
+### 6. Measure the Real AI
+The tests above use a scripted AI. This asks the real one about 70 questions in Amharic, Amharic in Latin letters, and English, about a made-up shop:
+
+```bash
+npm run evaluate                # all questions
+npm run evaluate -- am- do-     # only those whose name starts like this
+```
+
+It needs `LLM_API_KEY` in `.env` and costs a few cents. It checks amounts, facts, language, actions, and that the AI says so when it does not know. Then have someone who speaks Amharic read the answers in `evaluation/results/`. Run it again whenever you change the model or the instructions in `src/server/services/ai.js`.
 
 ---
 
@@ -137,7 +161,7 @@ npm run test:e2e   # builds the app, then core journeys in an installed Chrome o
 
 | Endpoint | Method | Description |
 | :--- | :--- | :--- |
-| `/api/health` | `GET` | Service health status |
+| `/api/health` | `GET` | Whether the app and its database work |
 | `/api/auth/register` | `POST` | Create owner account |
 | `/api/auth/login` | `POST` | Authenticate & get JWT |
 | `/api/business` | `GET`, `PUT` | Manage business profile & hours |
@@ -146,6 +170,14 @@ npm run test:e2e   # builds the app, then core journeys in an installed Chrome o
 | `/api/policies` | `GET`, `POST` | Payment, delivery, & return policies |
 | `/api/leads` | `GET`, `POST`, `PUT`, `DELETE` | Leads pipeline management |
 | `/api/appointments` | `GET`, `POST`, `PUT`, `DELETE` | Booking & appointment scheduling |
+| `/api/conversations` | `GET`, `POST`, `PUT` | Chats with customers |
+| `/api/conversations/:id/reply` | `POST` | Write to the customer yourself |
+| `/api/conversations/:id/draft` | `POST`, `DELETE` | Send or skip the AI's draft |
+| `/api/conversations/:id/ai` | `PUT` | Pause or resume the AI in one chat |
+| `/api/integrations/status` | `GET` | What is connected, and today's AI spending |
+| `/api/integrations/telegram/connection` | `POST`, `DELETE` | Connect or disconnect the Telegram bot |
+| `/api/integrations/telegram/accounts/:id` | `PUT` | Allow or stop a seller's own Telegram account |
+| `/api/integrations/telegram/alerts` | `POST`, `DELETE` | Turn alerts in Telegram on or off |
 | `/api/ai/chat` | `POST` | Owner AI co-pilot chat |
 | `/api/ai/follow-up` | `POST` | Generate grounded follow-up message |
 | `/api/ai/generate-promotion`| `POST` | Generate Telegram/Instagram promo |

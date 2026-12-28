@@ -1,6 +1,7 @@
 import db from '#server/db/connection.js';
 import config from '#server/config.js';
 import { empty, route } from '#server/http.js';
+import { reportProblem } from '#server/lib/alerts.js';
 import { findOrCreateContact, findBusinessByConnection } from '#server/lib/channels.js';
 import * as webhookAuth from '#server/lib/webhookAuth.js';
 
@@ -63,7 +64,7 @@ export const POST = route(async (req) => {
     }
     return empty(busy ? 503 : 200);
   } catch (err) {
-    console.error('WhatsApp webhook error:', err);
+    reportProblem('WhatsApp webhook', err);
     if (claim) await webhookAuth.releaseEvent(claim).catch(() => {});
     return empty(500); // Meta will retry
   }

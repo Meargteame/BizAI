@@ -74,7 +74,7 @@ export const POST = route(member, async (req) => {
 
   // 4. Answer as a real channel would
   const answer = await answerCustomer({
-    business, conversationId: conv.id, text: message.trim(), type: `${channel}_simulation`, userId: req.userId,
+    business, conversationId: conv.id, channel, text: message.trim(), type: `${channel}_simulation`, userId: req.userId,
   });
   if (answer.content !== null) {
     await db('messages').insert({ conversation_id: conv.id, role: answer.role, content: answer.content });

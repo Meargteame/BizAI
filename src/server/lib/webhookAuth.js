@@ -44,7 +44,7 @@ function verifyWhatsAppSignature(req) {
 }
 
 /** After this long, an unfinished event was abandoned: its server has died. */
-const ABANDONED_AFTER_SECONDS = 120 + config.llmTimeoutMs / 1000;
+const ABANDONED_AFTER_SECONDS = 120 + (2 * config.llmTimeoutMs) / 1000; // see ANSWER_TIMEOUT_MS
 
 /**
  * Start handling an event. Returns:

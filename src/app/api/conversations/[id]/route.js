@@ -3,6 +3,7 @@ import { member } from '#server/auth.js';
 import { fail, ok, route } from '#server/http.js';
 import { findForeignReference } from '#server/lib/tenant.js';
 import { isAIEnabled } from '#server/services/ai.js';
+import { isDraftMode } from '#server/services/drafts.js';
 import { findReplyProblem } from '#server/services/inbox.js';
 
 export const GET = route(member, async (req) => {
@@ -25,6 +26,8 @@ export const GET = route(member, async (req) => {
 
   conv.reply_problem = await findReplyProblem(conv);
   conv.ai_enabled = isAIEnabled();
+  conv.drafts_only = isDraftMode(req.business, conv.channel);
+  if (conv.ai_draft_for !== messages.at(-1)?.id) conv.ai_draft = null; // something was written since
 
   return ok(conv);
 });
@@ -35,7 +38,7 @@ export const PUT = route(member, async (req) => {
     .first();
   if (!conv) return fail(404, 'Conversation not found');
 
-  const { status, title, lead_id, customer_id } = req.body;
+  const { status, title, lead_id, customer_id, handled } = req.body;
   const refError = await findForeignReference(req.businessId, { customer_id, lead_id });
   if (refError) return fail(404, refError);
 
@@ -44,6 +47,7 @@ export const PUT = route(member, async (req) => {
   if (title !== undefined) updates.title = title;
   if (lead_id !== undefined) updates.lead_id = lead_id;
   if (customer_id !== undefined) updates.customer_id = customer_id;
+  if (handled === true) Object.assign(updates, { handoff_at: null, handoff_reason: null });
 
   await db('conversations').where({ id: req.params.id, business_id: req.businessId }).update(updates);
   const updated = await db('conversations').where({ id: req.params.id, business_id: req.businessId }).first();

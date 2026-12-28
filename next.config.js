@@ -1,5 +1,34 @@
 import { PHASE_DEVELOPMENT_SERVER } from 'next/constants.js';
 
+/**
+ * What pages may load and who may show them in a frame. Inline scripts stay
+ * allowed: Next.js needs them on pages that are built in advance.
+ */
+const contentPolicy = (frameAncestors) => [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' data: blob: https:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  `frame-ancestors ${frameAncestors}`,
+].join('; ');
+
+const securityHeaders = async () => [
+  { source: '/:path*', headers: [
+    { key: 'X-Content-Type-Options', value: 'nosniff' },
+    { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+    { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+    { key: 'Strict-Transport-Security', value: 'max-age=31536000' }, // browsers ignore it without https
+  ] },
+  // widget.js shows the customer chat inside the shop's own website.
+  { source: '/c/:path*', headers: [{ key: 'Content-Security-Policy', value: contentPolicy('*') }] },
+  { source: '/((?!c/).*)', headers: [{ key: 'Content-Security-Policy', value: contentPolicy("'self'") }] },
+];
+
 export default (phase) => ({
   // Pages named page.dev.jsx, such as the preview, only exist in development.
   pageExtensions: phase === PHASE_DEVELOPMENT_SERVER ? ['dev.jsx', 'jsx', 'js'] : ['jsx', 'js'],
@@ -7,4 +36,6 @@ export default (phase) => ({
   turbopack: { root: import.meta.dirname },
   poweredByHeader: false,
   devIndicators: false,
+  // Development needs eval and a websocket, which the policy forbids.
+  ...(phase !== PHASE_DEVELOPMENT_SERVER && { headers: securityHeaders }),
 });

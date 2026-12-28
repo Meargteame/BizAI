@@ -8,14 +8,31 @@ import api from '@/lib/api';
 import { channelLabel, customerName, fullTime, isOwnChat, needsReply, shortTime } from '@/lib/format';
 import usePolling from '@/lib/usePolling';
 import { setWaiting } from '@/lib/useWaiting';
-import { ArrowLeftIcon, MessagesIcon, PhoneIcon, SendIcon } from '@/components/icons/Icons';
+import { ArrowLeftIcon, MessagesIcon, PhoneIcon, SendIcon, SparklesIcon } from '@/components/icons/Icons';
 
 const isPaused = (conv) => !!conv?.ai_paused_until && new Date(conv.ai_paused_until) > new Date();
 
 const senderLabel = (role, ownChat) => ({
   user: ownChat ? 'You' : 'Customer', assistant: 'AI', owner: 'You', system: 'Automatic notice',
 }[role] || 'Customer');
+/** An answer by the AI to the latest message, which only the owner can send. */
+const hasDraft = (conv) => !!conv.ai_draft && conv.ai_draft_for === conv.last_message?.id;
 const PREVIEW_PREFIX = { assistant: 'AI: ', owner: 'You: ' };
+
+function AiDraft({ text, warnings, busy, onSend, onEdit, onSkip }) {
+  return (
+    <div className="bz-draft">
+      <div className="bz-draft-label"><SparklesIcon size={13} /> Draft by the AI. Not sent yet.</div>
+      <div className="bz-draft-text">{text}</div>
+      {warnings?.length > 0 && <div className="bz-alert bz-alert--warning">Check first: {warnings.join(', ')} is not in your price list.</div>}
+      <div className="bz-row" style={{ gap: 8 }}>
+        <button type="button" className="bz-btn bz-btn--primary bz-btn--sm" disabled={busy} onClick={onSend}><SendIcon size={14} /> Send draft</button>
+        <button type="button" className="bz-btn bz-btn--secondary bz-btn--sm" disabled={busy} onClick={onEdit}>Edit</button>
+        <button type="button" className="bz-btn bz-btn--ghost bz-btn--sm" disabled={busy} onClick={onSkip}>Skip</button>
+      </div>
+    </div>
+  );
+}
 
 /** One open chat. Mounted again for every conversation. */
 function Thread({ conv, draft, setDraft, onBack, onChanged }) {
@@ -29,6 +46,8 @@ function Thread({ conv, draft, setDraft, onBack, onChanged }) {
   const paused = isPaused(detail);
   const own = isOwnChat(conv);
   const phone = detail?.customer?.phone;
+  const [editing, setEditing] = useState(null); // the draft that was moved to the reply box
+  const showDraft = !!detail?.ai_draft && !detail.reply_problem && !(editing === detail.ai_draft_for && draft.trim());
 
   const load = useCallback(async () => {
     try {
@@ -65,6 +84,16 @@ function Thread({ conv, draft, setDraft, onBack, onChanged }) {
       if (data.data.warning) setError(data.data.warning);
     });
   };
+  const sendDraft = () => run(async () => {
+    const { data } = await api.post(`/conversations/${conv.id}/draft`, { message_id: detail.ai_draft_for });
+    atBottom.current = true;
+    if (data.data.warning) setError(data.data.warning);
+  });
+  const skipDraft = () => run(() => api.delete(`/conversations/${conv.id}/draft`));
+  const editDraft = () => {
+    setEditing(detail.ai_draft_for);
+    setDraft(() => detail.ai_draft);
+  };
   const setPaused = (value) => run(() => api.put(`/conversations/${conv.id}/ai`, { paused: value }));
 
   return (
@@ -98,8 +127,18 @@ function Thread({ conv, draft, setDraft, onBack, onChanged }) {
 
       {detail?.is_public && (
         <div className="bz-thread-foot">
+          {detail.handoff_at && (
+            <div className="bz-alert bz-alert--warning" style={{ justifyContent: 'space-between' }}>
+              <span>This customer needs you: {detail.handoff_reason}</span>
+              <button type="button" className="bz-btn bz-btn--secondary bz-btn--sm" disabled={busy} onClick={() => run(() => api.put(`/conversations/${conv.id}`, { handled: true }))}>Done</button>
+            </div>
+          )}
           {!detail.ai_enabled ? (
-            <span className="bz-text-sm bz-text-secondary">AI replies are off. Customers only get an automatic notice until you answer.</span>
+            <span className="bz-text-sm bz-text-secondary">
+              {detail.drafts_only ? 'The AI is off, so it writes no drafts. This customer waits for your answer.' : 'AI replies are off. Customers only get an automatic notice until you answer.'}
+            </span>
+          ) : detail.drafts_only && !paused ? !showDraft && (
+            <span className="bz-text-sm bz-text-secondary">The AI only writes drafts here. Nothing is sent without you.</span>
           ) : !detail.reply_problem && (
             <div className="bz-row--between">
               <span className="bz-text-sm bz-text-secondary">
@@ -113,6 +152,7 @@ function Thread({ conv, draft, setDraft, onBack, onChanged }) {
             </div>
           )}
           {error && <div className="bz-error-box" role="alert">{error}</div>}
+          {showDraft && <AiDraft text={detail.ai_draft} warnings={detail.ai_draft_warnings} busy={busy} onSend={sendDraft} onEdit={editDraft} onSkip={skipDraft} />}
           {detail.reply_problem ? (
             <div className="bz-alert bz-alert--info">{detail.reply_problem}</div>
           ) : (
@@ -156,7 +196,8 @@ function InboxItem({ conv, active, onOpen }) {
         <div className="bz-inbox-preview bz-truncate">{last ? `${isOwnChat(conv) ? '' : PREVIEW_PREFIX[last.role] || ''}${last.content}` : conv.title}</div>
         <div className="bz-inbox-line">
           <Channel channel={conv.channel} />
-          {waiting && <span className="bz-badge bz-badge--warning">Needs reply</span>}
+          {hasDraft(conv) ? <span className="bz-badge bz-badge--accent">Draft ready</span>
+            : waiting && <span className="bz-badge bz-badge--warning">{conv.handoff_at ? 'Needs you' : 'Needs reply'}</span>}
         </div>
       </div>
     </button>
@@ -183,7 +224,7 @@ export default function ConversationsPage() {
     }
   }, []);
 
-  usePolling(load, 20000);
+  usePolling(load, 8000);
 
   const all = conversations || [];
   const customers = all.filter((c) => !isOwnChat(c));

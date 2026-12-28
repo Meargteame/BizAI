@@ -36,7 +36,9 @@ test('Versioned migrations', async (t) => {
 
     app.migrateAgain();
     assert.deepStrictEqual(await recorded(), all);
-    assert.deepStrictEqual([await db('businesses'), await db('customers')], before);
+    // Newer columns come back empty. Everything else must be the same.
+    const after = [await db('businesses').select(Object.keys(before[0][0])), await db('customers')];
+    assert.deepStrictEqual(after, before);
     assert.ok(await db.schema.hasTable('channel_identities'));
     assert.ok(await db.schema.hasColumn('conversations', 'external_chat_id'));
   });

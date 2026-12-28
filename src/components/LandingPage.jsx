@@ -41,6 +41,7 @@ const FAQS = [
   ['Does it speak Amharic?', 'Yes. Customers can write in Amharic or English, and BizAI answers in the language they used.'],
   ['Do I need coding skills?', 'No. You fill in forms about your business and share a link. Connecting Telegram means pasting in the token of your bot.'],
   ['Can I reply to customers myself?', 'Yes. Open a web or Telegram chat and send your reply. The AI then pauses in that chat for 12 hours.'],
+  ['Can I check answers before they are sent?', 'Yes. BizAI can write a draft and wait for your OK, on your chat page, your Telegram bot or your own Telegram account.'],
   ['Does it work with WhatsApp?', 'Not for replies yet. BizAI answers on your chat page, your website and Telegram.'],
   ['How does it know about my business?', 'It uses the products, prices, hours, policies and questions you enter. Update them whenever something changes.'],
 ];

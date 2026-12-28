@@ -105,6 +105,9 @@ const config = {
   whatsappAppSecret: process.env.WHATSAPP_APP_SECRET || '',
   whatsappVerifyToken: process.env.WHATSAPP_VERIFY_TOKEN || '',
 
+  // How long to wait for the rest of a question in a seller's own Telegram account
+  ownAccountDelayMs: parseInt(process.env.OWN_ACCOUNT_DELAY_MS || '7000', 10),
+
   trustProxyHops: resolveProxyHops(),
   publicUrl,
   // Where links in emails lead
@@ -113,6 +116,9 @@ const config = {
   // Email. Without both, password reset is off outside development.
   smtpUrl: process.env.SMTP_URL || '',
   mailFrom: process.env.MAIL_FROM || '',
+
+  // Where problems on the server are reported, if email is set up
+  alertEmail: process.env.ALERT_EMAIL || '',
 
   // Rate limiting
   publicRateLimitPerMinute: parseInt(process.env.PUBLIC_RATE_LIMIT_PER_MINUTE || '30', 10),

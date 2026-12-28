@@ -42,6 +42,9 @@ async function main() {
 
   const server = await startServer({ port: config.port });
   console.log(`🚀 BizAI is running on http://localhost:${server.port}`);
+  if (!config.publicUrl) console.warn('⚠️  PUBLIC_URL is not set, so Telegram cannot be connected and links in emails lead to localhost.');
+  if (!config.smtpUrl || !config.mailFrom) console.warn('⚠️  Email is not set up: no password resets and no problem alerts.');
+  else if (!config.alertEmail) console.warn('⚠️  ALERT_EMAIL is not set, so nobody is told when something breaks.');
   console.log(config.llmApiKey ? `🤖 AI: on (${config.llmModel})` : '🤖 AI: off. Set LLM_API_KEY to turn replies on.');
   await status()
     .then(({ pending }) => {

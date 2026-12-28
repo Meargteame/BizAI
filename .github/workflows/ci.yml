@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASE_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm test
+      - run: npm run test:e2e
+
+  # Starts the real containers, then loses the data and restores it.
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Settings for this test only
+        run: |
+          {
+            echo "DOMAIN=localhost"
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+            echo "JWT_SECRET=$(openssl rand -hex 32)"
+            echo "CHANNEL_WEBHOOK_SECRET=$(openssl rand -hex 32)"
+          } > .env
+      - run: docker compose up -d --build --wait --wait-timeout 300
+      - name: The app answers over https
+        run: |
+          curl -fsSk --retry 10 --retry-delay 2 --retry-all-errors https://localhost/api/health
+          curl -fsSk https://localhost/ | grep -q BizAI
+      - name: A backup brings lost data back
+        run: |
+          users() { docker compose exec -T db psql -U bizai -d bizai -tAc 'select count(*) from users'; }
+          curl -fsSk https://localhost/api/auth/register -H 'Content-Type: application/json' \
+            -d '{"name":"CI","email":"ci@example.com","password":"Password123!"}' > /dev/null
+          test "$(users)" = 1
+          docker compose exec -T backup sh /deploy/backup.sh once
+          file=$(ls -t backups | head -1)
+          docker compose exec -T db psql -U bizai -d bizai -c 'truncate users cascade'
+          test "$(users)" = 0
+          docker compose stop app
+          docker compose exec -T backup sh /deploy/restore.sh "$file"
+          docker compose start app
+          test "$(users)" = 1
+      - if: failure()
+        run: docker compose ps && docker compose logs --tail 100

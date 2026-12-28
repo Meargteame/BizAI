@@ -20,6 +20,7 @@ const STATUS_LABEL = {
 
 function FollowUpModal({ lead, onClose }) {
   const [msg, setMsg] = useState('');
+  const [unknownAmounts, setUnknownAmounts] = useState([]);
   const [tone, setTone] = useState('professional');
   const [lang, setLang] = useState('en');
   const [loading, setLoading] = useState(false);
@@ -30,7 +31,10 @@ function FollowUpModal({ lead, onClose }) {
     setError('');
     try {
       const { data } = await api.post('/ai/follow-up', { lead_id: lead.id, tone, language: lang });
-      if (data.success) setMsg(data.data.message);
+      if (data.success) {
+        setMsg(data.data.message);
+        setUnknownAmounts(data.data.unknown_amounts || []);
+      }
     } catch (err) {
       setError(err.response?.data?.error || 'Could not generate a message. Please try again.');
     }
@@ -68,6 +72,11 @@ function FollowUpModal({ lead, onClose }) {
             <Field label="Message">
               <textarea className="bz-textarea" rows={6} value={msg} onChange={e => setMsg(e.target.value)} style={{ lineHeight: 1.7 }} />
             </Field>
+            {unknownAmounts.some(amount => msg.toLowerCase().includes(amount)) && (
+              <div className="bz-error-box" role="alert">
+                Check before you send it: {unknownAmounts.join(', ')} {unknownAmounts.length === 1 ? 'is' : 'are'} not in your price list.
+              </div>
+            )}
             <CopyButton text={msg} label="Copy message" className="bz-btn bz-btn--primary bz-btn--full" />
           </>
         )}

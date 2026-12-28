@@ -20,7 +20,8 @@
     "migrate:status": "node scripts/migrate.js --status",
     "whatsapp:link": "node scripts/linkWhatsApp.js",
     "seed": "node scripts/seed.js",
-    "test": "node --test \"tests/integration/*.test.js\"",
+    "evaluate": "node evaluation/run.js",
+    "test": "node --test \"tests/unit/*.test.js\" \"tests/integration/*.test.js\"",
     "test:e2e": "next build && node --test --test-concurrency=1 \"tests/e2e/*.test.js\""
   },
   "dependencies": {

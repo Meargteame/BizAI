@@ -56,6 +56,13 @@ test('The production server', async (t) => {
     assert.strictEqual(me.headers.get('cache-control'), 'no-store');
   });
 
+  await t.test('only the customer chat may be shown inside another website', async () => {
+    const policy = async (page) => (await request('GET', page)).headers.get('content-security-policy');
+    for (const page of ['/', '/login', '/dashboard', '/api/health']) assert.match(await policy(page), /frame-ancestors 'self'$/, page);
+    assert.match(await policy(`/c/${owner.business.slug}?widget=1`), /frame-ancestors \*$/);
+    assert.strictEqual((await request('GET', '/login')).headers.get('x-content-type-options'), 'nosniff');
+  });
+
   await t.test('the preview with sample data is not part of the build', async () => {
     assert.strictEqual((await request('GET', '/preview')).status, 404);
     const files = fs.readdirSync(path.join(ROOT, '.next', 'static'), { recursive: true })

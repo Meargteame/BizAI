@@ -1,6 +1,7 @@
 import db from '#server/db/connection.js';
 import { member, signedIn } from '#server/auth.js';
 import { fail, ok, route } from '#server/http.js';
+import { DRAFT_CHANNELS } from '#server/services/drafts.js';
 
 /**
  * Generate a URL-friendly slug from a business name.
@@ -65,8 +66,11 @@ export const PUT = route(member, async (req) => {
   const {
     name, business_type, description, location, phone, email, website,
     opening_hours, currency, onboarding_completed,
-    ai_tone, ai_language_preference, ai_can_capture_leads, ai_can_create_appointments,
+    ai_tone, ai_language_preference, ai_can_capture_leads, ai_can_create_appointments, ai_draft_channels,
   } = req.body;
+  if (ai_draft_channels !== undefined && !(Array.isArray(ai_draft_channels) && ai_draft_channels.every((c) => DRAFT_CHANNELS.includes(c)))) {
+    return fail(422, `Drafts are possible for: ${DRAFT_CHANNELS.join(', ')}`);
+  }
 
   const updates = {};
   if (name !== undefined) updates.name = name.trim();
@@ -83,6 +87,8 @@ export const PUT = route(member, async (req) => {
   if (ai_language_preference !== undefined) updates.ai_language_preference = ai_language_preference;
   if (ai_can_capture_leads !== undefined) updates.ai_can_capture_leads = ai_can_capture_leads;
   if (ai_can_create_appointments !== undefined) updates.ai_can_create_appointments = ai_can_create_appointments;
+
+  if (ai_draft_channels !== undefined) updates.ai_draft_channels = [...new Set(ai_draft_channels)];
 
   updates.updated_at = new Date();
 

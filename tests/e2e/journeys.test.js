@@ -1,14 +1,14 @@
 /** The three core journeys, in a real browser against the real server and a throwaway database. */
 import test from 'node:test';
 import assert from 'node:assert';
-import { startTestApp, aiReply } from '../helpers/testApp.js';
+import { startTestApp, aiReply, aiAsks } from '../helpers/testApp.js';
 import { launchBrowser } from '../helpers/browser.js';
 import { startMailbox } from '../helpers/mailbox.js';
 
 test('Core journeys in a browser', async (t) => {
   const mailbox = await startMailbox();
   t.after(() => mailbox.close());
-  const app = await startTestApp({ realServer: true, env: { SMTP_URL: mailbox.url, MAIL_FROM: 'BizAI <hello@bizai.example>', LLM_API_KEY: 'test-key', LLM_MODEL: 'test-model', PUBLIC_URL: 'https://bizai.example' } });
+  const app = await startTestApp({ realServer: true, env: { SMTP_URL: mailbox.url, MAIL_FROM: 'BizAI <hello@bizai.example>', LLM_API_KEY: 'test-key', LLM_MODEL: 'test-model', PUBLIC_URL: 'https://bizai.example', OWN_ACCOUNT_DELAY_MS: '150' } });
   let browser;
   t.after(async () => {
     await browser?.close(); // first, so no page is still loading when the database goes
@@ -100,6 +100,8 @@ test('Core journeys in a browser', async (t) => {
   await app.db('businesses').update({ ai_can_create_appointments: true });
 
   await t.test('customer chats and leaves contact details, and the owner sees both', async () => {
+    const { id: business_id } = await app.db('businesses').first('id');
+    await app.db('products').insert({ business_id, name: 'Haircut', price: 300 }); // what the AI says below
     const page = await browser.newPage();
     await page.goto(`${app.url}/c/${slug}`);
     for (const message of ['How much is a haircut?', 'Can I come today?']) {
@@ -203,6 +205,76 @@ test('Core journeys in a browser', async (t) => {
     await owner.waitForText('@abeba_salon_bot');
     await owner.screenshot('integrations');
     assert.ok(!(await owner.evaluate('document.querySelector("input[aria-label=\\"Bot token\\"]")')));
+  });
+
+  await t.test('a customer writes to the owner personally, and the owner sends the draft', async () => {
+    const { telegramSecretFor } = await import('#server/lib/webhookAuth.js');
+    const { id } = await app.db('businesses').first('id');
+    let updateId = 100;
+    const fromTelegram = async (body) => {
+      const res = await app.request('POST', `/api/integrations/telegram/webhook?business_id=${id}&bot_id=123456`, {
+        headers: { 'X-Telegram-Bot-Api-Secret-Token': telegramSecretFor(id, '123456') }, body: { update_id: updateId++, ...body },
+      });
+      assert.strictEqual(res.status, 200, res.text);
+    };
+    const write = (text) => fromTelegram({ business_message: {
+      message_id: updateId, business_connection_id: 'conn-1', date: 1, chat: { id: 70, type: 'private' }, from: { id: 70, first_name: 'Liya' }, text,
+    } });
+    const personal = () => app.telegram.calls.filter((c) => c.params.business_connection_id === 'conn-1' && c.method === 'sendMessage').map((c) => c.params.text);
+    app.telegram.handler = ({ method }) => ({ ok: true, result: method === 'getMe' ? { id: 123456, username: 'abeba_salon_bot' } : { message_id: 1 } });
+
+    await fromTelegram({ business_connection: { id: 'conn-1', user: { id: 500, first_name: 'Abeba', username: 'abeba_t' }, user_chat_id: 500, date: 1, rights: { can_reply: true }, is_enabled: true } });
+    const owner = await browser.newPage();
+    await owner.goto(`${app.url}/login`);
+    await signIn(owner);
+    await owner.waitForPath('/dashboard');
+    await owner.click('Integrations');
+    await owner.waitForText('waits for your permission');
+    await owner.clickSelector('.bz-account input[type=checkbox]');
+    await owner.click('Allow');
+    await owner.waitForText('is connected');
+
+    await write('Hello Abeba, how much is a haircut?');
+    await openInbox(owner);
+    await owner.waitForText('Draft ready');
+    await owner.click('Liya');
+    await owner.waitForText('Draft by the AI. Not sent yet.');
+    assert.deepStrictEqual(personal(), [], 'nothing goes out by itself');
+    await owner.screenshot('draft');
+    await owner.click('Send draft');
+    await owner.waitFor("!document.body.innerText.includes('Draft by the AI')", 'the draft to go away');
+    assert.deepStrictEqual(personal(), ['A haircut is 300 ETB.']);
+
+    await write('And can you come to my house?');
+    await owner.waitForText('Draft by the AI. Not sent yet.');
+    await owner.click('Edit');
+    await owner.waitFor("document.querySelector('.bz-thread textarea').value === 'A haircut is 300 ETB.'", 'the draft in the reply box');
+    await owner.type('.bz-thread textarea', ' At home it is 500.');
+    await owner.click('Send reply');
+    await owner.waitForText('At home it is 500.');
+    assert.match(personal().at(-1), /At home it is 500\./);
+  });
+
+  await t.test('the AI calls the owner when a customer wants a person', async () => {
+    app.ai.handler = ({ body }) => (body.contents.at(-1).parts[0].functionResponse
+      ? aiReply('I told the shop. They will answer you here.')
+      : aiAsks(['request_handoff', { reason: 'Wants to book six people' }]));
+    const customer = await browser.newPage();
+    await customer.goto(`${app.url}/c/${slug}`);
+    await customer.type('textarea', 'We are six people. Can I talk to someone?');
+    await customer.clickSelector('.ct-input button');
+    await customer.waitForText('I told the shop.');
+    app.ai.handler = () => aiReply('A haircut is 300 ETB.');
+
+    const owner = await browser.newPage();
+    await owner.goto(`${app.url}/login`);
+    await signIn(owner);
+    await owner.waitForPath('/dashboard');
+    await openInbox(owner);
+    await owner.click('Needs you');
+    await owner.waitForText('This customer needs you: Wants to book six people');
+    await owner.click('Done');
+    await owner.waitFor("!document.body.innerText.includes('This customer needs you')", 'the request to be marked as done');
   });
 
   await t.test('when the AI fails, the customer gets an honest notice and a way to leave details', async () => {

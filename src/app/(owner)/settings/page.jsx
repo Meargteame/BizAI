@@ -7,6 +7,12 @@ import api from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { PlusIcon, TrashIcon } from '@/components/icons/Icons';
 
+const DRAFT_CHANNELS = [
+  ['telegram_business', 'My own Telegram account'],
+  ['telegram', 'Telegram bot'],
+  ['web_widget', 'Chat page'],
+];
+
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 const DAY_LABEL = { monday: 'Monday', tuesday: 'Tuesday', wednesday: 'Wednesday', thursday: 'Thursday', friday: 'Friday', saturday: 'Saturday', sunday: 'Sunday' };
 
@@ -23,6 +29,7 @@ function BusinessTab({ business, refreshBusiness }) {
     ai_language_preference: business?.ai_language_preference || 'auto',
     ai_can_capture_leads: business?.ai_can_capture_leads !== false,
     ai_can_create_appointments: business?.ai_can_create_appointments !== false,
+    ai_draft_channels: business?.ai_draft_channels || ['telegram_business'],
   });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -120,6 +127,19 @@ function BusinessTab({ business, refreshBusiness }) {
               <div className="bz-text-sm bz-text-secondary">AI will offer appointment booking to customers automatically</div>
             </div>
           </label>
+          <fieldset className="bz-fieldset">
+            <legend>Ask me before sending</legend>
+            <p className="bz-text-sm bz-text-secondary">The AI writes a draft, and you send, change or skip it under Conversations. Everywhere else it answers by itself.</p>
+            {DRAFT_CHANNELS.map(([id, label]) => (
+              <label key={id} className="bz-checkbox-row">
+                <input
+                  type="checkbox" checked={form.ai_draft_channels.includes(id)}
+                  onChange={e => h('ai_draft_channels', e.target.checked ? [...form.ai_draft_channels, id] : form.ai_draft_channels.filter(c => c !== id))}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
         </div>
       </div>
 

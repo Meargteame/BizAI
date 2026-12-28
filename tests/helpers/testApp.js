@@ -144,9 +144,16 @@ async function startTestApp({ seed = false, env = {}, realServer = REAL_SERVER }
 }
 
 /** A successful Gemini-shaped reply. */
-function aiReply(text) {
+const aiReply = (text) => aiTurn([{ text }]);
+
+/** The AI asks for actions first: aiAsks(['save_contact', { phone: '0911…' }]) */
+const aiAsks = (...calls) => aiTurn(calls.map(([name, args], i) => (
+  { functionCall: { id: `call-${i}`, name, args }, ...(i === 0 && { thoughtSignature: 'signed' }) }
+)));
+
+function aiTurn(parts) {
   return new Response(JSON.stringify({
-    candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }],
+    candidates: [{ content: { role: 'model', parts }, finishReason: 'STOP' }],
     usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 30 },
   }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 }
@@ -170,4 +177,4 @@ async function allAtOnce(ai, count, send) {
   }
 }
 
-export { startTestApp, aiReply, allAtOnce, ROOT };
+export { startTestApp, aiReply, aiAsks, allAtOnce, ROOT };

@@ -1,4 +1,4 @@
-// Businesses have no timezone setting yet; this matches backend/src/lib/time.js.
+// Businesses have no timezone setting yet; this matches src/server/lib/time.js.
 const timeZone = 'Africa/Addis_Ababa';
 
 const format = (options) => {
@@ -51,6 +51,7 @@ export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many
 
 export const CHANNELS = {
   telegram: { label: 'Telegram', visitor: 'Telegram customer', color: '#4AA8E8' },
+  telegram_business: { label: 'My Telegram', visitor: 'Telegram customer', color: '#7FB6F5' },
   whatsapp: { label: 'WhatsApp', visitor: 'WhatsApp customer', color: '#5CC86B' },
   web_widget: { label: 'Chat page', visitor: 'Chat page visitor', color: '#2CCFDA' },
   ai_assistant: { label: 'AI Co-Pilot', visitor: 'You', color: '#A9ACAF' },
@@ -64,5 +65,5 @@ export const channelLabel = (channel) => CHANNELS[channel]?.label || channel || 
 /* ── Conversations ── */
 export const isOwnChat = (conv) => !conv.is_public;
 export const customerName = (conv) => conv.customer_name || CHANNELS[isOwnChat(conv) ? 'ai_assistant' : conv.channel]?.visitor || 'Customer';
-/** The customer wrote last, or only got an automatic notice. */
-export const needsReply = (conv) => conv.is_public && ['user', 'system'].includes(conv.last_message?.role);
+/** The customer wrote last, only got an automatic notice or needs a person. */
+export const needsReply = (conv) => conv.is_public && (!!conv.handoff_at || ['user', 'system'].includes(conv.last_message?.role));

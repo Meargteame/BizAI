@@ -4,6 +4,7 @@ import { member } from '#server/auth.js';
 import { ok, route } from '#server/http.js';
 import { isAIEnabled } from '#server/services/ai.js';
 import * as telegram from '#server/services/telegram.js';
+import { listAccounts } from '#server/services/telegramAccounts.js';
 import * as webhookAuth from '#server/lib/webhookAuth.js';
 import * as budget from '#server/services/aiBudget.js';
 
@@ -29,6 +30,8 @@ export const GET = route(member, async (req) => {
       bot_username: bot?.username || null,
       needs_reconnect: !!bot && !bot.token, // the server's secret has changed
       webhook_url: `${baseUrl}/api/integrations/telegram/webhook?business_id=${business.id}`,
+      alerts: !!business.owner_chat_id,
+      accounts: bot ? await listAccounts(business.id, bot.botId) : [],
     },
     whatsapp: {
       enabled: !!(config.whatsappAppSecret && config.whatsappVerifyToken) && whatsappLinked,

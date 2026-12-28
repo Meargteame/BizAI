@@ -33,7 +33,7 @@ test('Owners can connect their own Telegram bot', async (t) => {
       params: {
         url: `https://bizai.example/api/integrations/telegram/webhook?business_id=${first.business.id}&bot_id=11111`,
         secret_token: telegramSecretFor(first.business.id, '11111'),
-        allowed_updates: ['message'],
+        allowed_updates: ['message', 'callback_query', 'business_connection', 'business_message', 'edited_business_message', 'deleted_business_messages'],
       },
     });
     const s = await status(first);

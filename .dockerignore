@@ -1,0 +1,11 @@
+.git
+.github
+.next
+.env
+.env.*
+node_modules
+backups
+docs
+evaluation
+tests
+*.log

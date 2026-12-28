@@ -49,3 +49,9 @@ desktop.ini
 .vscode/*
 !.vscode/extensions.json
 *.swp
+
+# Answers from npm run evaluate
+evaluation/results/
+
+# Daily backups made by docker-compose.yml. They hold customers' data.
+/backups/

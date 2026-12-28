@@ -1,0 +1,95 @@
+# Put BizAI on the internet
+
+One server runs everything: the app, the database, https and a daily backup. Plan about an hour for the first time.
+
+## You need
+
+- A Linux server (Ubuntu 24.04) with at least 2 GB of memory and 25 GB of disk, and its IP address.
+- A domain or subdomain, such as `app.example.com`. Add an **A record** that points to the server's IP address.
+- A Gemini API key **with billing turned on**. Google may use what is sent with a free key to improve its products, so never use a free key for real customers' chats.
+- An email account that can send (SMTP), for password resets and problem alerts.
+
+## 1. Prepare the server
+
+Install Docker with the [official instructions](https://docs.docker.com/engine/install/ubuntu/). Then open only the ports for SSH and web traffic:
+
+```bash
+sudo ufw allow OpenSSH && sudo ufw allow 80 && sudo ufw allow 443 && sudo ufw enable
+```
+
+## 2. Get the code and write the settings
+
+```bash
+git clone https://github.com/Meargteame/BizAI.git && cd BizAI
+cp .env.example .env
+nano .env
+```
+
+Fill in at least these. Run `openssl rand -hex 32` once for each secret, and never reuse one from your own computer.
+
+| Setting | Value |
+| :--- | :--- |
+| `DOMAIN` | your domain, without `https://` |
+| `POSTGRES_PASSWORD` | a new secret |
+| `JWT_SECRET` | another new secret |
+| `CHANNEL_WEBHOOK_SECRET` | another new secret |
+| `LLM_API_KEY` | your Gemini key |
+| `SMTP_URL`, `MAIL_FROM` | your email account |
+| `ALERT_EMAIL` | where you want to hear about problems |
+
+`docker-compose.yml` sets `DATABASE_URL`, `PUBLIC_URL`, `PORT` and `TRUST_PROXY_HOPS` itself.
+
+Keep a copy of `.env` in a password manager. Without `CHANNEL_WEBHOOK_SECRET`, every shop has to connect its Telegram bot again.
+
+## 3. Start
+
+```bash
+docker compose up -d --build --wait
+```
+
+Open `https://your-domain`. The first visit can take a few seconds while the certificate is made. The database is set up on its own.
+
+## 4. Check that it works
+
+- `https://your-domain/api/health` says `"status":"healthy"`.
+- Register, add two products and ask about a price on your customer page.
+- Use "Forgot password?" and see that the email arrives.
+- Connect a test bot under Integrations and write to it from another Telegram account.
+- `docker compose ps` shows every service as `healthy` (Caddy only as `running`).
+
+## 5. Know when something breaks
+
+- **Problems in the app** are emailed to `ALERT_EMAIL`, without any customer's data.
+- **The whole server being down** can only be noticed from outside. Add `https://your-domain/api/health` to an uptime monitor.
+- **Backups that stop** go unnoticed otherwise. Create a check at a service such as healthchecks.io and put its address in `BACKUP_PING_URL`.
+
+## Backups
+
+A backup is made every day in `./backups` and kept for 14 days. **If the server is lost, those are lost too**, so copy the folder somewhere else every day, for example with `rclone` to a cloud storage account. The files hold customers' names, phone numbers and chats: keep them private.
+
+Practise a restore once before you have real customers. It replaces all data, and first makes a backup of what is there:
+
+```bash
+docker compose stop app
+docker compose exec backup sh /deploy/restore.sh                    # lists the files
+docker compose exec backup sh /deploy/restore.sh bizai-....dump
+docker compose start app
+```
+
+## Update to a new version
+
+```bash
+docker compose exec backup sh /deploy/backup.sh once
+git pull
+docker compose up -d --build --wait
+```
+
+Visitors see an error for a few seconds while the app restarts. To go back, check out the previous version and run the last command again. If the new version changed the database, restore the backup too.
+
+## Limits to know about
+
+- Run **one** app container. Rate limits are counted in its memory.
+- Behind Cloudflare's proxy, every visitor would look the same to the rate limits. Turn that proxy off (grey cloud), or set Caddy's `trusted_proxies` first.
+- Use a server whose disk is encrypted, or turn that on when you order it. The database holds customers' names, phone numbers and chats. Bot tokens are also encrypted by the app itself.
+- Telegram requires bots that handle personal chats to have a privacy policy. Write one that says what is saved, that Google's Gemini AI reads the chats, and how to have them deleted. Set its address for your bot in @BotFather.
+- Before real customers write to it: have the privacy text and the storage of personal data outside Ethiopia checked by an Ethiopian lawyer.

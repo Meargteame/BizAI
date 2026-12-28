@@ -112,7 +112,7 @@ export const POST = route(publicLimit, async (req) => {
   }).returning('id');
 
   const answer = await answerCustomer({
-    business, conversationId: convId, history: pastMessages, text: message.trim(),
+    business, conversationId: convId, channel, messageId: sentMsg.id, history: pastMessages, text: message.trim(),
     type: 'public_chat', visitor: webVisitor(req, business.id),
   });
   let savedMsg = null;
@@ -131,7 +131,8 @@ export const POST = route(publicLimit, async (req) => {
 
   return ok({
     reply: answer.content, // null while a person is handling the conversation
-    ai_status: answer.status, // ok | disabled | limited | error | paused
+    // A customer need not know that there is a draft, only that a person will answer.
+    ai_status: answer.content === null ? 'paused' : answer.status, // ok | disabled | limited | error | unverified | paused
     conversation_id: convId,
     sent_message_id: sentMsg.id,
     message_id: savedMsg?.id || null,
@@ -139,6 +140,6 @@ export const POST = route(publicLimit, async (req) => {
     // known, or at once when the AI could not help them.
     capture_lead: business.ai_can_capture_leads
       && !leadId && !conversation.lead_id
-      && (answer.role === 'system' || pastMessages.some((m) => m.role === 'user')),
+      && (answer.role !== 'assistant' || pastMessages.some((m) => m.role === 'user')),
   });
 }, 'Failed to process inquiry');

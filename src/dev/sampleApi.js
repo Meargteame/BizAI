@@ -16,7 +16,7 @@ let business = {
     monday: day('07:30', '20:30'), tuesday: day('07:30', '20:30'), wednesday: day('07:30', '20:30'), thursday: day('07:30', '20:30'),
     friday: day('07:30', '21:00'), saturday: day('08:30', '21:00'), sunday: day('09:00', '18:00', true),
   },
-  ai_tone: 'friendly', ai_language_preference: 'auto', ai_can_capture_leads: true, ai_can_create_appointments: true, onboarding_completed: true,
+  ai_tone: 'friendly', ai_language_preference: 'auto', ai_can_capture_leads: true, ai_can_create_appointments: true, ai_draft_channels: ['telegram_business'], onboarding_completed: true,
 };
 if (previewMode === 'new') business = null;
 
@@ -60,11 +60,24 @@ const data = {
   ],
 };
 
+const draftFor = (conv, text, warnings = []) => Object.assign(conv, { drafts_only: true, ai_draft: text, ai_draft_for: conv.messages.at(-1).id, ai_draft_warnings: warnings });
+data.conversations.unshift(draftFor(
+  chat('Liya Tesfaye', 'telegram_business', '+251 966 778 899', [['user', 'ሰላም! Yirgacheffe አለ?', 4], ['user', '2 ኪሎ ስንት ይሆናል?', 3]]),
+  'ሰላም ሊያ! አዎ፣ Yirgacheffe አለን። 2 x 850 = 1700 ብር ይሆናል።',
+));
+data.conversations.push(Object.assign(
+  chat('Samuel Haile', 'telegram', null, [['user', 'I want 20 kg for a wedding. Can I talk to someone?', 160], ['assistant', 'I told the shop. They will answer you here.', 159]]),
+  { handoff_at: ago(159), handoff_reason: 'Wants 20 kg of coffee for a wedding' },
+));
+
 const summary = ({ messages, ...conv }) => ({ ...conv, last_message: messages.at(-1), updated_at: messages.at(-1).created_at });
-const waiting = () => data.conversations.filter((c) => c.messages.at(-1).role === 'user').length;
+const waiting = () => data.conversations.filter((c) => c.handoff_at || c.messages.at(-1).role === 'user').length;
 const say = (conv, role, content) => conv.messages.push({ id: id(), role, content, created_at: ago(0) });
 
-const telegram = { connected: true, bot_username: 'lucy_coffee_bot', can_connect: true, needs_reconnect: false };
+const telegram = { connected: true, bot_username: 'lucy_coffee_bot', can_connect: true, needs_reconnect: false, alerts: false, accounts: [
+  { id: 'a1', name: 'Sara Kebede', username: 'sara_lucy', approved: true, enabled: true, can_reply: true },
+  { id: 'a2', name: 'Yonas', username: null, approved: false, enabled: true, can_reply: true },
+] };
 const CHATS = [5, 8, 6, 11, 9, 14, 12];
 const LEADS = [1, 3, 2, 4, 2, 5, 4];
 
@@ -91,6 +104,14 @@ function answer(method, path, query, body) {
     }
     return { cards: { conversations: 12, new_leads: 4, appointments: data.appointments.filter((a) => a.date >= localDate()).length, follow_ups: 2 } };
   }
+  if (area === 'integrations' && action === 'alerts') {
+    telegram.alerts = method === 'post';
+    return { url: 'https://t.me/' };
+  }
+  if (area === 'integrations' && action === 'accounts') {
+    telegram.accounts.find((a) => a.id === path.split('/').at(-1)).approved = body.approved;
+    return {};
+  }
   if (area === 'integrations') {
     if (method === 'delete') Object.assign(telegram, { connected: false, bot_username: null });
     if (method === 'post') Object.assign(telegram, { connected: true, bot_username: 'lucy_coffee_bot' });
@@ -103,7 +124,10 @@ function answer(method, path, query, body) {
     const conv = data.conversations.find((c) => c.id === key);
     if (!conv) return refuse(404, 'Conversation not found');
     const paused = new Date(Date.now() + 12 * 3600000).toISOString();
-    if (action === 'reply') { say(conv, 'owner', body.content); conv.ai_paused_until = paused; }
+    const done = { ai_draft: null, handoff_at: null };
+    if (action === 'reply') { say(conv, 'owner', body.content); Object.assign(conv, done, !conv.drafts_only && { ai_paused_until: paused }); }
+    if (action === 'draft') { if (method === 'post') say(conv, 'assistant', conv.ai_draft); Object.assign(conv, done); }
+    if (body?.handled) conv.handoff_at = null;
     if (action === 'ai') conv.ai_paused_until = body.paused ? paused : null;
     return { ...conv, messages: [...conv.messages] };
   }

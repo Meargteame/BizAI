@@ -72,7 +72,7 @@ async function driveBrowser(proc, profile) {
     const timer = setTimeout(() => {
       pending.delete(id);
       reject(new Error(`Browser did not answer ${method}`));
-    }, 5000);
+    }, 20000); // a computer short of memory can stall for seconds
     pending.set(id, { resolve, reject, timer });
     ws.send(JSON.stringify({ id, method, params, sessionId }));
   });
@@ -90,7 +90,7 @@ async function driveBrowser(proc, profile) {
       if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
       return result.value;
     };
-    const waitFor = async (expression, label, timeout = 10000) => {
+    const waitFor = async (expression, label, timeout = 25000) => {
       const end = Date.now() + timeout;
       for (;;) {
         // The page may be mid-navigation; treat errors as "not yet".

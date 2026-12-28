@@ -1,3 +1,14 @@
+import db from '#server/db/connection.js';
 import { route } from '#server/http.js';
 
-export const GET = route(() => Response.json({ status: 'healthy', timestamp: new Date().toISOString(), service: 'BizAI' }));
+/** For uptime monitors: 200 when the app can work, 503 when the database is gone. */
+export const GET = route(async () => {
+  let timer;
+  const tooLate = new Promise((_, reject) => { timer = setTimeout(reject, 3000, new Error('timeout')); });
+  const healthy = await Promise.race([db.raw('select 1'), tooLate]).then(() => true, () => false);
+  clearTimeout(timer);
+  return Response.json(
+    { status: healthy ? 'healthy' : 'unhealthy', database: healthy, timestamp: new Date().toISOString(), service: 'BizAI' },
+    { status: healthy ? 200 : 503 },
+  );
+});

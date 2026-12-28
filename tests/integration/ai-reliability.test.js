@@ -134,6 +134,16 @@ test('AI enabled: only real model output counts as an answer', async (t) => {
     assert.strictEqual((await db('ai_visitor_usage')).length, 1);
   });
 
+  await t.test('a slow database does not take the time away from the AI', async () => {
+    app.ai.handler = () => aiReply('Real model text');
+    const locked = db.transaction(async (trx) => {
+      await trx.raw('lock table products in access exclusive mode');
+      await trx.raw('select pg_sleep(1)'); // longer than an answer may take here
+    });
+    const [res] = await Promise.all([chat('Price?'), locked]);
+    assert.deepStrictEqual([res.status, res.body.data?.ai_status, res.body.data?.reply], [200, 'ok', 'Real model text']);
+  });
+
   await t.test('the fabricated grounding score endpoint is gone', async () => {
     assert.strictEqual((await O('POST', '/api/ai/grounding-test', { query: 'price' })).status, 404);
   });

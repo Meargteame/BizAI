@@ -1,5 +1,6 @@
 /** What every API route shares: reading the request, answering, and errors. */
 
+import { reportProblem } from './lib/alerts.js';
 import { clientAddress } from './lib/clientAddress.js';
 
 const MAX_BODY_BYTES = 10 * 1024 * 1024;
@@ -15,6 +16,11 @@ export class UserError extends Error {
     this.status = status;
   }
 }
+
+/** The address without IDs and shop names, so that equal problems look equal. */
+const nameOf = (pathname) => pathname
+  .replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, ':id')
+  .replace(/^(\/api\/public\/\w+\/)[^/]+/, '$1:shop');
 
 /** The raw bytes of the body, or null when there are too many. */
 async function readBytes(request) {
@@ -89,7 +95,7 @@ export function route(...args) {
       if (err instanceof UserError) {
         response = fail(err.status, err.message);
       } else {
-        console.error(`${request.method} ${url.pathname} error:`, err);
+        reportProblem(`${request.method} ${nameOf(url.pathname)}`, err);
         response = fail(500, errorMessage);
       }
     }

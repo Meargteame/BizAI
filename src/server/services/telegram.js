@@ -6,6 +6,8 @@ import { encrypt, decrypt } from '../lib/secrets.js';
 import { telegramSecretFor, telegramWebhooksEnabled } from '../lib/webhookAuth.js';
 
 const MAX_LENGTH = 4096;
+/** The last four are about sellers' own accounts, see telegramUpdates.js. */
+const UPDATES = ['message', 'callback_query', 'business_connection', 'business_message', 'edited_business_message', 'deleted_business_messages'];
 const TOKEN_FORMAT = /^\d{5,20}:[A-Za-z0-9_-]{30,100}$/;
 
 /** Telegram refuses longer messages, and the customer would get nothing. */
@@ -91,7 +93,7 @@ async function connectBot(businessId, token) {
       const hook = await call(bot, 'setWebhook', {
         url: `${config.publicUrl}/api/integrations/telegram/webhook?business_id=${businessId}&bot_id=${botId}`,
         secret_token: telegramSecretFor(businessId, botId),
-        allowed_updates: ['message'],
+        allowed_updates: UPDATES,
       });
       if (!hook.ok) throw new UserError(502, 'Telegram did not accept the connection. Please try again.');
     });
@@ -101,10 +103,19 @@ async function connectBot(businessId, token) {
     }
     throw err;
   }
-  // If this fails, the old bot's messages are still refused: it is not the
-  // connected bot any more.
-  if (previous?.token && previous.botId !== botId) await call(previous.token, 'deleteWebhook');
+  if (previous && previous.botId !== botId) {
+    await forgetBot(businessId, previous.botId);
+    // If this fails, the old bot's messages are still refused: it is not the
+    // connected bot any more.
+    if (previous.token) await call(previous.token, 'deleteWebhook');
+  }
   return { username: me.result.username };
+}
+
+/** Accounts and alerts belong to one bot; another one cannot write to them. */
+async function forgetBot(businessId, botId) {
+  await db('telegram_accounts').where({ business_id: businessId, bot_id: botId }).del();
+  await db('businesses').where({ id: businessId }).update({ owner_chat_id: null });
 }
 
 async function disconnect(businessId) {
@@ -116,19 +127,28 @@ async function disconnect(businessId) {
     if (!ok && !isTokenError(code)) throw new UserError(502, 'Telegram did not answer, so the bot is still connected. Please try again.');
   }
   await db('channel_connections').where({ business_id: businessId, channel: 'telegram', external_id: connection.botId }).del();
+  await forgetBot(businessId, connection.botId);
+}
+
+/** Any Bot API method, with the shop's own bot. Resolves like call(). */
+async function callBot(businessId, method, params) {
+  const connection = await getConnection(businessId);
+  return connection?.token ? call(connection.token, method, params) : { ok: false, code: null };
 }
 
 /**
  * Resolves to true when Telegram confirmed the message and false when it did
  * not answer, so the message may have arrived. Throws a UserError when it was
- * certainly not sent.
+ * certainly not sent. With `connectionId` it is written in the name of the
+ * person whose account that is, see telegramAccounts.js.
  */
-async function sendMessage(businessId, chatId, text) {
+async function sendMessage(businessId, chatId, text, connectionId = undefined) {
   const connection = await getConnection(businessId);
   if (!connection?.token) throw new UserError(409, 'Connect your Telegram bot under Integrations to reply here.');
-  const { ok, code } = await call(connection.token, 'sendMessage', { chat_id: chatId, text });
+  const { ok, code } = await call(connection.token, 'sendMessage', { chat_id: chatId, text, business_connection_id: connectionId });
   if (ok) return true;
   if (code === null) return false;
+  if (code === 400 && connectionId) throw new UserError(409, 'Not sent: Telegram lets bots answer here only within 24 hours of the customer\'s last message. Write to them in your Telegram app.');
   if (code === 401 || code === 404) throw new UserError(409, 'Telegram no longer accepts your bot token. Connect the bot again under Integrations.');
   if (code === 403) throw new UserError(409, 'Not sent: this customer has blocked the bot or never opened it.');
   if (code === 429) throw new UserError(429, 'Not sent: Telegram asks you to slow down. Try again in a minute.');
@@ -139,4 +159,4 @@ async function isConnectedBot(businessId, botId) {
   return !!(await db('channel_connections').where({ business_id: businessId, channel: 'telegram', external_id: botId }).first('id'));
 }
 
-export { fit, canConnect, getConnection, isConnectedBot, connect, disconnect, sendMessage };
+export { callBot, fit, canConnect, getConnection, isConnectedBot, connect, disconnect, sendMessage };

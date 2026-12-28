@@ -6,6 +6,8 @@ import { BudgetMeter, CopyButton, ListState } from '@/components/ui/parts';
 import { useAuth } from '@/contexts/AuthContext';
 import api from '@/lib/api';
 import useLoad from '@/lib/useLoad';
+import usePolling from '@/lib/usePolling';
+import { Alerts, OwnAccounts } from './OwnTelegram';
 
 function TelegramBot({ telegram, onChange }) {
   const [token, setToken] = useState('');
@@ -96,6 +98,8 @@ export default function IntegrationsPage() {
   const { business } = useAuth();
   const { data: status, loading, reload } = useLoad('/integrations/status');
   const publicUrl = business?.slug ? `${window.location.origin}/c/${business.slug}` : null;
+  // Alerts and accounts are switched on in Telegram, so their state changes while this page is open.
+  usePolling(async () => { if (status?.telegram.connected) await reload(); }, 8000);
   const connected = (yes) => (yes ? ['success', 'Connected'] : ['muted', 'Not connected']);
 
   return (
@@ -117,9 +121,21 @@ export default function IntegrationsPage() {
             <Section title="Telegram bot" subtitle="Answers customers who write to you on Telegram" badge={connected(status.telegram.connected)}>
               <TelegramBot telegram={status.telegram} onChange={reload} />
             </Section>
+
+            {status.telegram.connected && (
+              <Section title="Your own Telegram account" subtitle="Answers customers who write to you personally" badge={connected(status.telegram.accounts.some((a) => a.approved && a.enabled))}>
+                <OwnAccounts telegram={status.telegram} draftsOnly={business.ai_draft_channels?.includes('telegram_business')} onChange={reload} />
+              </Section>
+            )}
           </div>
 
           <div className="bz-stack">
+            {status.telegram.connected && (
+              <Section title="Alerts on your phone" subtitle="In Telegram, from your bot" badge={status.telegram.alerts ? ['success', 'On'] : ['muted', 'Off']}>
+                <Alerts on={status.telegram.alerts} onChange={reload} />
+              </Section>
+            )}
+
             <Section title="AI replies" subtitle="Powered by Google Gemini" badge={status.ai.enabled ? ['success', 'On'] : ['warning', 'Off']}>
               {status.ai.enabled ? (
                 <>
@@ -130,7 +146,7 @@ export default function IntegrationsPage() {
                 </>
               ) : (
                 <div className="bz-alert bz-alert--warning">
-                  No API key is set. Customers see a notice and can leave their contact details. To turn AI on, set LLM_API_KEY in backend/.env and restart the server.
+                  No API key is set. Customers see a notice and can leave their contact details. To turn AI on, set LLM_API_KEY in the server's .env file and restart it.
                 </div>
               )}
             </Section>

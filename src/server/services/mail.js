@@ -20,4 +20,4 @@ async function sendMail({ to, subject, text }) {
   await transport.sendMail({ from: config.mailFrom, to, subject, text });
 }
 
-export { canSendMail, sendMail };
+export { canSendMail, isMailConfigured, sendMail };

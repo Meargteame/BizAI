@@ -1,6 +1,12 @@
 /** How BizAI answers a customer, the same way on every channel. */
 import db from '../db/connection.js';
-import { buildBusinessContext, searchKnowledge, buildSystemPrompt, generate, unavailableNotice } from './ai.js';
+import config from '../config.js';
+import { loadShop, describeShop, factsOf, searchKnowledge, buildSystemPrompt, generate, unavailableNotice } from './ai.js';
+import { later } from '../lib/later.js';
+import { actionsFor, matchProducts, MAX_LISTED_PRODUCTS } from './actions.js';
+import { isDraftMode, saveDraft } from './drafts.js';
+import { alertDraft, alertWaiting } from './ownerAlerts.js';
+import { findWrongAmounts } from './priceCheck.js';
 
 /**
  * How long the AI stays quiet after a person steps in. It ends by itself, so
@@ -15,32 +21,91 @@ async function isPaused(conversationId) {
   return !!row;
 }
 
+/** The longest a customer waits, however many attempts an answer takes. */
+export const ANSWER_TIMEOUT_MS = config.llmTimeoutMs * 2;
+
+/**
+ * Has the AI write an answer and checks its amounts. Like generate(), plus
+ * status "unverified" when it twice named an amount the shop never wrote; then
+ * `content` is that text and `wrongAmounts` what is wrong with it.
+ */
+async function writeAnswer({ business, conversationId, channel, history, text, ...request }) {
+  const [shop, knowledge] = await Promise.all([loadShop(business.id), searchKnowledge(business.id, text)]);
+  const listed = shop.products.length > MAX_LISTED_PRODUCTS
+    ? matchProducts(shop.products, text).slice(0, MAX_LISTED_PRODUCTS / 2) : shop.products;
+  let context = describeShop(shop, listed);
+  if (knowledge.length > 0) context += `\n\nKnowledge Base:\n${knowledge.join('\n---\n')}`;
+
+  const messages = [...history, { role: 'user', from: 'user', content: text }];
+  const saidBy = (who) => messages.filter((m) => m.from === who).map((m) => m.content);
+  const asked = saidBy('user').join('\n');
+  const facts = { ...factsOf(shop, knowledge), ownerSaid: saidBy('owner'), asked };
+  const actions = actionsFor({ business, products: shop.products, conversationId, asked, question: text, draftsOnly: isDraftMode(business, channel) });
+  const systemPrompt = buildSystemPrompt(context, true, business);
+
+  // Only now, so that a slow database does not use up the time for the answer.
+  const deadline = Date.now() + ANSWER_TIMEOUT_MS;
+  let refused = null;
+  for (let attempt = 1; attempt === 1 || (attempt === 2 && Date.now() < deadline); attempt++) {
+    const correction = refused ? `\n\nCORRECTION: your last answer was not sent, because the shop never wrote these amounts: ${refused.wrongAmounts.join(', ')}. Answer again. Use only amounts from the business context, or say that you do not know the price.` : '';
+    const result = await generate({
+      ...request, businessId: business.id, messages, systemPrompt: systemPrompt + correction, actions, deadline,
+    });
+    if (result.status !== 'ok') return refused || result;
+    const wrongAmounts = findWrongAmounts(result.content, facts);
+    if (!wrongAmounts.length) return result;
+    console.warn(`AI answer held back for business ${business.id}: ${wrongAmounts.length} unknown amount(s), attempt ${attempt}`);
+    refused = { status: 'unverified', content: result.content, wrongAmounts };
+  }
+  return refused;
+}
+
+/** Completes "The AI ..." in an alert to the owner. */
+const WAITING_REASONS = {
+  disabled: 'is switched off',
+  error: 'could not answer: the AI service did not respond',
+  limited: 'has reached its limit for today',
+  unverified: 'was not sure of a price and did not guess',
+};
+
 /**
  * Resolves to { status, role, content }. `content` is what to store and send.
- * It is null when status is "paused": a person is handling the conversation,
- * so nothing may be sent.
+ * It is null when nothing may be sent: with status "paused", because a person
+ * is handling the conversation, and with "draft", because the owner decides.
+ *
+ * `messageId` is the customer's stored message; drafts and alerts need it.
  */
-async function answerCustomer({ business, conversationId, history = [], text, type, visitor = null, userId = null }) {
+async function answerCustomer({ business, conversationId, channel, messageId = null, history = [], text, type, visitor = null, userId = null }) {
   const paused = { status: 'paused', role: null, content: null };
   if (await isPaused(conversationId)) return paused;
 
-  let context = await buildBusinessContext(business.id);
-  const knowledge = await searchKnowledge(business.id, text);
-  if (knowledge.length > 0) context += `\n\nKnowledge Base:\n${knowledge.join('\n---\n')}`;
-
-  const result = await generate({
-    businessId: business.id, userId, visitor, type,
-    messages: [...history, { role: 'user', content: text }],
-    systemPrompt: buildSystemPrompt(context, true, business),
-  });
+  const result = await writeAnswer({ business, conversationId, channel, history, text, type, visitor, userId });
 
   // The owner may have replied while the AI was writing. Theirs counts.
   if (await isPaused(conversationId)) return paused;
 
+  if (messageId && isDraftMode(business, channel) && result.content !== null) {
+    const draft = { messageId, text: result.content, warnings: result.wrongAmounts || [] };
+    if (await saveDraft(conversationId, draft)) {
+      later(() => alertDraft(business, conversationId, { ...draft, question: text }).catch(logAlertError));
+    }
+    return { status: 'draft', role: null, content: null };
+  }
+  if (messageId && result.status !== 'ok') {
+    later(() => alertWaiting(business, conversationId, { question: text, reason: WAITING_REASONS[result.status] }).catch(logAlertError));
+  }
+  // In a person's own account, an automatic notice would look like their own
+  // words. With drafts, nothing goes out that the owner has not seen.
+  if (result.status !== 'ok' && (channel === 'telegram_business' || isDraftMode(business, channel))) {
+    return { status: result.status, role: null, content: null };
+  }
+
   // A notice is stored as "system", never as an AI answer.
   return result.status === 'ok'
     ? { status: 'ok', role: 'assistant', content: result.content }
-    : { status: result.status, role: 'system', content: unavailableNotice(business, text) };
+    : { status: result.status, role: 'system', content: unavailableNotice(business, text, { unsureOfPrice: result.status === 'unverified' }) };
 }
+
+const logAlertError = (err) => console.error('Owner alert error:', err.message);
 
 export { answerCustomer, isPaused, pauseEnd };
