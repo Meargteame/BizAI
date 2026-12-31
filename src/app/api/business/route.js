@@ -2,21 +2,7 @@ import db from '#server/db/connection.js';
 import { member, signedIn } from '#server/auth.js';
 import { fail, ok, route } from '#server/http.js';
 import { DRAFT_CHANNELS } from '#server/services/drafts.js';
-
-/**
- * Generate a URL-friendly slug from a business name.
- */
-function generateSlug(name) {
-  let slug = name
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-')
-    .trim();
-  // Append random suffix for uniqueness
-  const suffix = Math.random().toString(36).substring(2, 8);
-  return `${slug}-${suffix}`;
-}
+import { chooseUsername } from '#server/services/usernames.js';
 
 // Create a business (onboarding step 1)
 export const POST = route(signedIn, async (req) => {
@@ -31,28 +17,23 @@ export const POST = route(signedIn, async (req) => {
     return fail(422, 'Business name is required');
   }
 
-  const slug = generateSlug(name);
-
-  const [business] = await db('businesses')
-    .insert({
-      name: name.trim(),
-      slug,
-      business_type: business_type || null,
-      description: description || null,
-      location: location || null,
-      phone: phone || null,
-      email: email || null,
-      website: website || null,
-      opening_hours: opening_hours || null,
-      currency: currency || 'ETB',
-    })
-    .returning('*');
-
-  // Create membership
-  await db('business_members').insert({
-    business_id: business.id,
-    user_id: req.userId,
-    role: 'owner',
+  const business = await db.transaction(async (trx) => {
+    const [created] = await trx('businesses')
+      .insert({
+        name: name.trim(),
+        slug: await chooseUsername(trx, name),
+        business_type: business_type || null,
+        description: description || null,
+        location: location || null,
+        phone: phone || null,
+        email: email || null,
+        website: website || null,
+        opening_hours: opening_hours || null,
+        currency: currency || 'ETB',
+      })
+      .returning('*');
+    await trx('business_members').insert({ business_id: created.id, user_id: req.userId, role: 'owner' });
+    return created;
   });
 
   return ok(business, 201);

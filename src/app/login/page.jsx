@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { startPreview } from '@/lib/preview';
+import SignInWith, { SignInProblemNote } from '@/components/SignInWith';
 import AuthLayout, { AuthField, AuthNotice, AuthSubmit } from '@/components/AuthLayout';
 
 /** Shown after someone has chosen a new password. */
@@ -47,7 +48,7 @@ export default function LoginPage() {
       title="Welcome back"
       subtitle="Sign in to see your chats, leads and appointments."
       error={error}
-      notice={!error && <Suspense><PasswordChanged /></Suspense>}
+      notice={!error && <Suspense><PasswordChanged /><SignInProblemNote /></Suspense>}
       footer={<>New to BizAI? <Link href="/register">Create an account</Link></>}
       panelTitle={<>Always There for<br />Your Customers</>}
       panelText="BizAI answers while you are busy. Sign in to see who needs you."
@@ -70,6 +71,7 @@ export default function LoginPage() {
           <p className="au-or">No account needed, sample data only. Or use your account:</p>
         </>
       )}
+      <SignInWith onError={setError} />
       <form onSubmit={submit}>
         <AuthField label="Email address" type="email" name="email" value={form.email} onChange={handle} placeholder="you@business.com" autoComplete="email" autoFocus={!process.env.NODE_ENV === 'development'} />
         <AuthField label="Password" type="password" name="password" value={form.password} onChange={handle} placeholder="Your password" autoComplete="current-password" />

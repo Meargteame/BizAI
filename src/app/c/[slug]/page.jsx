@@ -5,11 +5,11 @@ import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
 import usePolling from '@/lib/usePolling';
-import { SendIcon, CalendarIcon, ClockIcon, MapPinIcon, PhoneIcon, UsersIcon, XIcon } from '@/components/icons/Icons';
+import { ArrowRightIcon, CalendarIcon, CheckIcon, ClockIcon, MapPinIcon, MessagesIcon, PackageIcon, PayoutsIcon, PhoneIcon, SendIcon, ShareIcon, UsersIcon, XIcon } from '@/components/icons/Icons';
 
 const WELCOME = "Hello! I'm the AI assistant here. Ask me anything, in Amharic or English.";
 const WELCOME_NO_AI = 'Hello! Leave us a message and we will get back to you.';
-const QUESTIONS = ['What are your prices?', 'What are your hours?', 'Where are you located?', 'How do I pay?'];
+const QUESTIONS = [['What are your prices?', PackageIcon], ['What are your hours?', ClockIcon], ['Where are you located?', MapPinIcon], ['How do I pay?', PayoutsIcon]];
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 /** Date, weekday and time in Ethiopia, wherever the customer is. */
@@ -133,13 +133,58 @@ function Product({ product, onAsk }) {
   );
 }
 
+/** Opens the phone's own share menu, or copies the link where there is none. */
+function ShareButton({ business }) {
+  const [copied, setCopied] = useState(false);
+  const share = async () => {
+    const url = `${window.location.origin}/c/${business.slug}`;
+    try {
+      if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {
+        await navigator.share({ title: business.name, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch { /* closed the menu, or copying is not allowed */ }
+  };
+  return (
+    <button type="button" className="ct-share" onClick={share} aria-label="Share this page">
+      {copied ? <CheckIcon size={16} /> : <ShareIcon size={16} />}<span role="status">{copied ? 'Link copied' : 'Share'}</span>
+    </button>
+  );
+}
+
+/** What a customer sees before the first message. */
+function Welcome({ business, initial, text, questions, products, onAsk }) {
+  return (
+    <div className="ct-start">
+      <span className="ct-start-mark" aria-hidden="true">{initial}</span>
+      <h2>Welcome to {business.name}</h2>
+      <p>{text}</p>
+      {products.length > 0 && (
+        <div className="ct-strip" aria-label="Products and services">
+          {products.slice(0, 8).map(p => <Product key={p.id} product={p} onAsk={onAsk} />)}
+        </div>
+      )}
+      <div className="ct-questions">
+        {questions.map(([q, Icon]) => (
+          <button type="button" key={q} onClick={() => onAsk(q)}><Icon size={18} /><span>{q}</span><ArrowRightIcon size={16} /></button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function ShopInfo({ business, products, onAsk, onClose }) {
   const today = shopClock().day;
   const days = DAYS.filter(d => hoursOn(business, d));
+  const hoursText = (h) => (h.closed ? 'Closed' : `${h.open} – ${h.close}`);
+  const now = hoursOn(business, today);
   return (
     <aside className="ct-info" aria-label="About this business">
       <button type="button" className="ct-info-close" onClick={onClose}><XIcon size={17} />Back to chat</button>
-      {business.description && <p>{business.description}</p>}
+      {business.description && <section><h2>About</h2><p>{business.description}</p></section>}
       {(business.location || business.phone) && (
         <ul className="ct-contact">
           {business.location && <li><MapPinIcon size={17} />{business.location}</li>}
@@ -148,11 +193,11 @@ function ShopInfo({ business, products, onAsk, onClose }) {
       )}
       {days.length > 0 && (
         <details className="ct-hours">
-          <summary><ClockIcon size={17} />Opening hours</summary>
+          <summary><ClockIcon size={17} /><span>Opening hours{now && <small>Today: {hoursText(now)}</small>}</span></summary>
           <dl>
             {days.map(d => {
               const h = hoursOn(business, d);
-              return <div key={d} className={d === today ? 'today' : ''}><dt>{d}</dt><dd>{h.closed ? 'Closed' : `${h.open} – ${h.close}`}</dd></div>;
+              return <div key={d} className={d === today ? 'today' : ''}><dt>{d}</dt><dd>{hoursText(h)}</dd></div>;
             })}
           </dl>
         </details>
@@ -169,7 +214,7 @@ function ShopInfo({ business, products, onAsk, onClose }) {
 
 export default function PublicWidgetPage() {
   const { slug } = useParams();
-    const embedded = useSearchParams().get('widget') === '1'; // inside widget.js on another website
+  const embedded = useSearchParams().get('widget') === '1'; // inside widget.js on another website
   const [business, setBusiness] = useState(null);
   const [aiEnabled, setAiEnabled] = useState(false);
   const [bizLoading, setBizLoading] = useState(true);
@@ -250,6 +295,7 @@ export default function PublicWidgetPage() {
   }, [slug]);
 
   useEffect(() => {
+    if (messages.length <= 1 && !sending && !showLeadForm && !showApptForm) return; // the welcome is read from the top
     // Scrolls only the chat, never the website the chat is embedded in.
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages, sending, showLeadForm, showApptForm]);
@@ -318,7 +364,8 @@ export default function PublicWidgetPage() {
   const status = openStatus(business);
   const fresh = messages.length <= 1 && !sending;
   // The shop's own questions first, if they are short enough for a button.
-  const questions = [...faqs.map(f => f.question).filter(q => q.length <= 45).slice(0, 4), ...QUESTIONS].slice(0, 4);
+  const questions = [...faqs.filter(f => f.question.length <= 45).slice(0, 4).map(f => [f.question, MessagesIcon]), ...QUESTIONS].slice(0, 4);
+  const start = fresh && !showLeadForm && !showApptForm;
   const canCall = !!business.ai_can_capture_leads && !leadCaptured;
   const canBook = !!business.ai_can_create_appointments && !apptBooked;
 
@@ -327,21 +374,22 @@ export default function PublicWidgetPage() {
       <header className="ct-head">
         <span className="ct-mark">{initial}</span>
         <div className="ct-name">
-          <h1>{business.name}</h1>
+          <h1>{business.name} <small>@{business.slug}</small></h1>
           <p>
             {status && <span className={status.open ? 'open' : ''}>{status.text}</span>}
             <span>{aiEnabled ? 'AI assistant replies any time' : 'Leave us a message'}</span>
           </p>
         </div>
+        {!embedded && <ShareButton business={business} />}
         <button type="button" className="ct-info-btn" aria-expanded={showInfo} onClick={() => setShowInfo(s => !s)}>Shop info</button>
       </header>
 
       <ShopInfo business={business} products={products} onAsk={send} onClose={() => setShowInfo(false)} />
 
       <main className="ct-chat">
-        <div className="ct-list" ref={listRef}>
+        <div className={`ct-list${start ? ' ct-list--start' : ''}`} ref={listRef}>
           <div className="ct-messages" role="log" aria-live="polite">
-            {messages.map((m, i) => (
+            {!start && messages.map((m, i) => (
               <div key={i} className={`ct-msg ct-msg--${m.role === 'user' ? 'user' : 'shop'}`}>
                 {m.role !== 'user' && <span className="ct-avatar" aria-hidden="true">{initial}</span>}
                 <div className="ct-bubble">
@@ -358,18 +406,7 @@ export default function PublicWidgetPage() {
             )}
           </div>
 
-          {fresh && (
-            <div className="ct-start">
-              {products.length > 0 && (
-                <div className="ct-strip" aria-label="Products and services">
-                  {products.slice(0, 8).map(p => <Product key={p.id} product={p} onAsk={send} />)}
-                </div>
-              )}
-              <div className="ct-questions">
-                {questions.map(q => <button type="button" key={q} onClick={() => send(q)}>{q}</button>)}
-              </div>
-            </div>
-          )}
+          {start && <Welcome business={business} initial={initial} text={messages[0]?.content} questions={questions} products={products} onAsk={send} />}
 
           {showLeadForm && !leadCaptured && <LeadForm onCapture={captureLead} onClose={() => setShowLeadForm(false)} />}
           {showApptForm && !apptBooked && (

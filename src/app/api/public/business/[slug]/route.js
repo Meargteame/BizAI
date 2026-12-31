@@ -2,13 +2,13 @@ import db from '#server/db/connection.js';
 import { fail, ok, route } from '#server/http.js';
 import { isAIEnabled } from '#server/services/ai.js';
 import { publicLimit } from '#server/lib/publicApi.js';
+import { findBusinessByUsername } from '#server/services/usernames.js';
+
+const PUBLIC = ['name', 'slug', 'business_type', 'description', 'location', 'phone', 'email', 'website', 'opening_hours', 'currency', 'ai_tone', 'ai_can_capture_leads', 'ai_can_create_appointments'];
 
 // Get public business profile, catalog, FAQs, policies
 export const GET = route(publicLimit, async (req) => {
-  const business = await db('businesses')
-    .where({ slug: req.params.slug })
-    .select('id', 'name', 'slug', 'business_type', 'description', 'location', 'phone', 'email', 'website', 'opening_hours', 'currency', 'ai_tone', 'ai_can_capture_leads', 'ai_can_create_appointments')
-    .first();
+  const business = await findBusinessByUsername(req.params.slug);
 
   if (!business) {
     return fail(404, 'Business not found');
@@ -28,9 +28,8 @@ export const GET = route(publicLimit, async (req) => {
     .where({ business_id: business.id })
     .select('id', 'title', 'content', 'policy_type');
 
-  const { id, ...publicBusiness } = business; // the internal ID is not public
   return ok({
-    business: publicBusiness,
+    business: Object.fromEntries(PUBLIC.map((key) => [key, business[key]])),
     ai_enabled: isAIEnabled(),
     products,
     faqs,

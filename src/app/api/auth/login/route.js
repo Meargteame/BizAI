@@ -19,7 +19,7 @@ export const POST = route(check.fields({ email: check.email, password: check.pas
   const { email, password } = req.body;
 
   const user = await db('users').where({ email: email.toLowerCase().trim() }).first();
-  if (!user) {
+  if (!user?.password_hash) { // or an account that only signs in with Google or Telegram
     return fail(401, 'Invalid email or password');
   }
 

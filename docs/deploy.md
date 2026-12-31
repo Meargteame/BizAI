@@ -35,6 +35,8 @@ Fill in at least these. Run `openssl rand -hex 32` once for each secret, and nev
 | `CHANNEL_WEBHOOK_SECRET` | another new secret |
 | `LLM_API_KEY` | your Gemini key |
 | `SMTP_URL`, `MAIL_FROM` | your email account |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional, for "Continue with Google"; `.env.example` says how |
+| `TELEGRAM_LOGIN_CLIENT_ID`, `TELEGRAM_LOGIN_CLIENT_SECRET` | optional, for "Continue with Telegram" |
 | `ALERT_EMAIL` | where you want to hear about problems |
 | `CONTACT_EMAIL` | shown on your privacy page, for people who want their data deleted |
 
@@ -94,3 +96,14 @@ Visitors see an error for a few seconds while the app restarts. To go back, chec
 - Use a server whose disk is encrypted, or turn that on when you order it. The database holds customers' names, phone numbers and chats. Bot tokens are also encrypted by the app itself.
 - Telegram requires bots that handle personal chats to have a privacy policy. BizAI has one at `https://your-domain/privacy`: set that address for your bot in @BotFather. It describes what the code does; have the text checked by a lawyer.
 - Before real customers write to it: have the privacy text and the storage of personal data outside Ethiopia checked by an Ethiopian lawyer.
+
+## WhatsApp (optional)
+
+BizAI has one app at Meta, and every shop has its own number in it. Meta can charge for messages; see its current prices first. Its rules allow an assistant for a shop's own customers, but not a general AI chatbot.
+
+1. At [developers.facebook.com](https://developers.facebook.com/apps) make an app of the type Business and add WhatsApp. Verify the business when Meta asks for it.
+2. Put these in `.env` and restart: `WHATSAPP_APP_SECRET` (App settings, Basic), `WHATSAPP_VERIFY_TOKEN` (any long random text you make up) and `WHATSAPP_ACCESS_TOKEN` (Business settings, System users: a permanent token with `whatsapp_business_messaging`). The token on the "API Setup" page stops working after a day.
+3. In the app under WhatsApp, Configuration, set the webhook to `https://your-domain/api/integrations/whatsapp/webhook` with the same verify token, and subscribe to `messages`.
+4. Add the shop's number under WhatsApp, API Setup, and copy its phone number ID. The number may not be in use in a WhatsApp app.
+5. Link it: `docker compose exec app npm run whatsapp:link -- <business-slug> <phone_number_id> +251911000000`
+6. Write to the number from another phone and see that the answer arrives.

@@ -5,7 +5,7 @@
  */
 import db from '../db/connection.js';
 
-export const DRAFT_CHANNELS = ['web_widget', 'telegram', 'telegram_business'];
+export const DRAFT_CHANNELS = ['web_widget', 'telegram', 'telegram_business', 'whatsapp'];
 
 const NO_DRAFT = { ai_draft: null, ai_draft_for: null, ai_draft_warnings: null };
 

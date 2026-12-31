@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
+import SignInWith from '@/components/SignInWith';
 import AuthLayout, { AuthField, AuthSubmit } from '@/components/AuthLayout';
 import { BriefcaseIcon, PackageIcon, SendIcon } from '@/components/icons/Icons';
 
@@ -56,6 +57,7 @@ export default function RegisterPage() {
         </ol>
       }
     >
+      <SignInWith onError={setError} />
       <form onSubmit={submit}>
         <AuthField label="Full name" name="name" value={form.name} onChange={handle} placeholder="Abebe Bikila" autoComplete="name" autoFocus />
         <AuthField label="Email address" type="email" name="email" value={form.email} onChange={handle} placeholder="you@business.com" autoComplete="email" />

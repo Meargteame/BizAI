@@ -1,16 +1,15 @@
 /** What Telegram reports besides messages to the bot: connected accounts, their chats, and pressed buttons. */
-import config from '../config.js';
 import db from '../db/connection.js';
 import { UserError } from '../http.js';
 import { findOrCreateContact, findOrCreateConversation } from '../lib/channels.js';
-import { reportProblem } from '../lib/alerts.js';
 import { later } from '../lib/later.js';
 import { telegramText } from '../lib/telegramText.js';
 import { telegramVisitor } from '../lib/visitor.js';
 import * as webhookAuth from '../lib/webhookAuth.js';
+import { answerSoon } from './answerSoon.js';
 import { pauseEnd } from './assistant.js';
 import { clearDraft, isDraftMode } from './drafts.js';
-import { answerWaitingCustomer, lastMessage, sendDraft } from './inbox.js';
+import { sendDraft } from './inbox.js';
 import * as telegram from './telegram.js';
 import { findByConnection, isActive, saveConnection } from './telegramAccounts.js';
 
@@ -21,23 +20,6 @@ const senderName = (from) => [from.first_name, from.last_name].filter(Boolean).j
 const findConversation = (business, chatId) => db('conversations')
   .where({ business_id: business.id, channel: CHANNEL, external_chat_id: String(chatId) })
   .whereNot({ status: 'closed' }).orderBy('created_at', 'desc').first();
-
-/**
- * People often send a question in several short messages. Waiting a moment
- * gives them one answer, to all of it: only the last message goes on.
- */
-async function answerSoon(conversationId, messageId, visitor) {
-  try {
-    await new Promise((resolve) => { setTimeout(resolve, config.ownAccountDelayMs); });
-    if ((await lastMessage(conversationId))?.id !== messageId) return;
-    const conv = await db('conversations').where({ id: conversationId }).first();
-    await answerWaitingCustomer(conv, { type: CHANNEL, visitor });
-  } catch (err) {
-    // The conversation stays marked as needing a reply.
-    if (err instanceof UserError) console.warn(`Not answered in conversation ${conversationId}: ${err.message}`);
-    else reportProblem('Answer in own Telegram account', err);
-  }
-}
 
 /** The owner wrote from their Telegram app. */
 async function storeOwnersMessage(business, message, text) {
@@ -100,7 +82,7 @@ export async function handleBusinessMessage(business, botId, updateId, message) 
   try {
     const { conversationId, messageId } = await storeCustomersMessage(business, account, message, text);
     await webhookAuth.completeEvent(event);
-    later(() => answerSoon(conversationId, messageId, telegramVisitor(message.from.id, business.id)));
+    later(() => answerSoon(conversationId, messageId, { type: CHANNEL, visitor: telegramVisitor(message.from.id, business.id) }));
   } catch (err) {
     await webhookAuth.releaseEvent(event).catch(() => {});
     throw err;
@@ -117,7 +99,7 @@ export async function handleEditedMessage(business, botId, message) {
   if (edited?.role !== 'user') return;
   // The draft may answer what no longer stands there.
   await clearDraft(conv.id, edited.id);
-  later(() => answerSoon(conv.id, edited.id, telegramVisitor(message.from.id, business.id)));
+  later(() => answerSoon(conv.id, edited.id, { type: CHANNEL, visitor: telegramVisitor(message.from.id, business.id) }));
 }
 
 /** What people delete in Telegram is deleted here too. */

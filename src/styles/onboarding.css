@@ -31,11 +31,6 @@
 .ob-area textarea { width: 100%; padding: 13px 16px; border-radius: 12px; resize: vertical; font: 16px/1.5 var(--lp-font); color: var(--lp-text); background: var(--lp-card); border: 1px solid rgba(130,160,255,.28); outline: none; }
 .ob-area textarea::placeholder { color: #7f8aa8; }
 .ob-area textarea:focus { border-color: var(--lp-cyan); box-shadow: 0 0 0 4px rgba(111,233,245,.14); }
-.ob-more summary { min-height: 40px; display: flex; align-items: center; font-size: 14.5px; color: #a9bbf5; cursor: pointer; list-style: none; }
-.ob-more summary::-webkit-details-marker { display: none; }
-.ob-more summary::before { content: '+'; margin-right: 10px; font-size: 19px; }
-.ob-more[open] summary::before { content: '−'; }
-.ob-more .ob-two { padding-top: 10px; }
 
 /* Hours */
 .ob-hours { border: 1px solid var(--lp-line); border-radius: 16px; background: var(--lp-card); padding: 4px 18px; }
@@ -63,6 +58,13 @@
 .ob-link code { flex: 1; min-width: 0; font: 500 15.5px/1.4 var(--lp-font); overflow-wrap: anywhere; }
 .ob-link button, .ob-share a { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 18px; border-radius: 11px; border: 1px solid rgba(130,160,255,.3); background: rgba(28,46,120,.4); color: #fff; font: 500 15px var(--lp-font); cursor: pointer; }
 .ob-link button:hover, .ob-share a:hover { background: rgba(50,82,210,.5); }
+.ob-username { display: grid; gap: 8px; }
+.ob-username label { font-size: 14.5px; font-weight: 500; color: #dbe4ff; }
+.ob-username small { font-size: 13.5px; color: var(--lp-dim); }
+.ob-username .ob-link { gap: 8px; }
+.ob-username .ob-link span { color: var(--lp-dim); }
+.ob-username .ob-link:focus-within { border-color: var(--lp-cyan); box-shadow: 0 0 0 4px rgba(111,233,245,.14); }
+.ob-username input { flex: 1; min-width: 0; height: 46px; padding: 0; margin-left: -6px; border: 0; background: none; outline: none; font: 500 16px var(--lp-font); color: #fff; }
 .ob-share { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 
 /* Preview */
@@ -86,6 +88,10 @@
   .ob-progress li { font-size: 13px; }
   .ob-two { grid-template-columns: minmax(0, 1fr); }
   .ob-hours { padding: 4px 14px; }
+  .ob-link { flex-wrap: wrap; padding: 14px; }
+  .ob-link code { flex: 0 0 100%; }
+  .ob-link button { flex: 1; }
+  .ob-username input { flex: 1 0 70%; }
   .ob-day { flex-wrap: wrap; padding: 8px 0; gap: 4px 12px; }
   .ob-times { width: 100%; padding-bottom: 6px; }
   .ob-times input { flex: 1; width: 0; }

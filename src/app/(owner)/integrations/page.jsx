@@ -79,6 +79,23 @@ function TelegramBot({ telegram, onChange }) {
   );
 }
 
+function WhatsApp({ whatsapp }) {
+  if (whatsapp.linked) {
+    return (
+      <p className="bz-text-secondary">
+        {whatsapp.number ? <>Customers can write to <a className="bz-link" href={`https://wa.me/${whatsapp.number.slice(1)}`} target="_blank" rel="noopener noreferrer">{whatsapp.number}</a>.</> : 'Customers can write to your WhatsApp number.'} Their chats appear under Conversations.
+        {whatsapp.can_reply ? ' WhatsApp allows replies only within 24 hours of the customer\'s last message.' : ' BizAI cannot reply there yet. The server administrator needs to set WHATSAPP_ACCESS_TOKEN.'}
+      </p>
+    );
+  }
+  return (
+    <p className="bz-text-secondary">
+      You need a phone number for your shop that is not used in a WhatsApp app. We register it with WhatsApp for you.
+      {whatsapp.contact ? <> To start, write to <a className="bz-link" href={`mailto:${whatsapp.contact}`}>{whatsapp.contact}</a>.</> : ' To start, ask the person who runs BizAI for you.'}
+    </p>
+  );
+}
+
 function Section({ title, subtitle, badge, glow, children }) {
   return (
     <section className={`bz-card${glow ? ' bz-card--glow' : ''}`}>
@@ -151,7 +168,9 @@ export default function IntegrationsPage() {
               )}
             </Section>
 
-            <Section title="WhatsApp" subtitle="Not available yet. BizAI cannot reply on WhatsApp." />
+            <Section title="WhatsApp" subtitle="Optional. Answers customers who write to your shop's number" badge={connected(status.whatsapp.linked && status.whatsapp.can_reply)}>
+              <WhatsApp whatsapp={status.whatsapp} />
+            </Section>
           </div>
         </div>
       )}

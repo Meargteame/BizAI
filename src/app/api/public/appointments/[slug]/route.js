@@ -1,5 +1,6 @@
 import db from '#server/db/connection.js';
 import { fail, ok, route } from '#server/http.js';
+import { findBusinessByUsername } from '#server/services/usernames.js';
 import { isValidDate, isValidTime, isPast } from '#server/lib/booking.js';
 import { findContactError, publicLimit } from '#server/lib/publicApi.js';
 
@@ -19,7 +20,7 @@ export const POST = route(publicLimit, async (req) => {
     return fail(422, 'Please choose a time in the future');
   }
 
-  const business = await db('businesses').where({ slug: req.params.slug }).first();
+  const business = await findBusinessByUsername(req.params.slug);
   if (!business) {
     return fail(404, 'Business not found');
   }

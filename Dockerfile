@@ -19,6 +19,6 @@ COPY --from=build --chown=node:node /app/src ./src
 COPY --from=build --chown=node:node /app/package.json /app/next.config.js /app/server.js ./
 USER node
 EXPOSE 5180
-HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=4 \
+HEALTHCHECK --interval=15s --timeout=10s --start-period=60s --retries=4 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:5180/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 CMD ["sh", "-c", "node scripts/migrate.js && exec node server.js"]

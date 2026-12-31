@@ -46,9 +46,12 @@ async function startTestApp({ seed = false, env = {}, realServer = REAL_SERVER }
     PUBLIC_URL: '',
     SMTP_URL: '', // tests never send real email
     MAIL_FROM: '',
+    GOOGLE_CLIENT_ID: '',
+    TELEGRAM_LOGIN_CLIENT_ID: '',
     CHANNEL_WEBHOOK_SECRET: crypto.randomBytes(32).toString('hex'),
     WHATSAPP_APP_SECRET: 'test-app-secret',
     WHATSAPP_VERIFY_TOKEN: 'test-verify-token',
+    WHATSAPP_ACCESS_TOKEN: '',
     PUBLIC_RATE_LIMIT_PER_MINUTE: '1000',
     AI_RATE_LIMIT_PER_MINUTE: '1000',
     ...env,

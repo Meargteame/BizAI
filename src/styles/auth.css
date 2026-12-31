@@ -29,6 +29,21 @@
   background: none; color: #a9bbf5; font-size: 14px; font-weight: 500; cursor: pointer;
 }
 .au-input button:hover { color: #fff; }
+/* A field with a list to pick from */
+.au-combo .au-input input { padding-right: 50px; appearance: textfield; }
+.au-combo .au-input input::-webkit-inner-spin-button { display: none; }
+.au-combo .au-input button { min-width: 44px; display: grid; place-items: center; }
+.au-combo .au-input button svg { transition: transform .15s; }
+.au-combo [aria-expanded="true"] + button svg { transform: rotate(180deg); }
+.au-combo ul {
+  position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; right: 0; max-height: 264px; overflow-y: auto; margin: 0; padding: 6px;
+  list-style: none; border-radius: 14px; background: #0c1226; border: 1px solid rgba(130, 160, 255, 0.4); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.6);
+  scrollbar-width: thin; scrollbar-color: #33457f transparent;
+}
+.au-combo li { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 42px; padding: 8px 12px; border-radius: 9px; font-size: 15px; color: #dbe4ff; cursor: pointer; }
+.au-combo li.active { background: rgba(61, 104, 255, 0.28); color: #fff; }
+.au-combo li[aria-selected="true"] { color: #fff; font-weight: 500; }
+.au-combo li svg { flex: none; color: var(--lp-cyan); }
 .au button:focus-visible { outline: 2px solid var(--lp-cyan); outline-offset: 2px; }
 
 .au-submit { width: 100%; min-height: 50px; margin-top: 6px; border: 0; gap: 10px; font-size: 16px; cursor: pointer; }
@@ -91,3 +106,10 @@
 
 .au-legal { margin-top: 14px; font-size: 13px; text-align: center; }
 .au-legal a { color: inherit; text-decoration: underline; }
+
+/* Continue with Google or Telegram */
+.au-with { display: grid; gap: 10px; margin-bottom: 18px; }
+.au-with button { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; border-radius: 12px; border: 1px solid rgba(130,160,255,.32); background: #0c1226; color: var(--lp-text); font: 500 15px var(--lp-font); cursor: pointer; }
+.au-with button:hover { border-color: var(--lp-cyan); }
+.au-with button:disabled { opacity: .6; cursor: default; }
+.au-with p { margin-top: 6px; text-align: center; font-size: 14px; }

@@ -6,10 +6,11 @@ import { answerCustomer, pauseEnd } from './assistant.js';
 import { isDraftMode, clearDraft, restoreDraft } from './drafts.js';
 import * as telegram from './telegram.js';
 import { findAccountProblem } from './telegramAccounts.js';
+import * as whatsapp from './whatsapp.js';
 
 export const MAX_REPLY_LENGTH = 4000; // Telegram accepts 4096
 
-const NOT_CONFIRMED = 'Telegram did not confirm this message, so it may or may not have arrived. Check Telegram before sending it again.';
+const notConfirmed = (app) => `${app} did not confirm this message, so it may or may not have arrived. Check with the customer before sending it again.`;
 
 export const lastMessage = (conversationId) => db('messages')
   .where({ conversation_id: conversationId }).orderBy('created_at', 'desc').first('id', 'role');
@@ -24,24 +25,29 @@ export async function findReplyProblem(conv) {
     if (!bot?.token) return 'Connect your Telegram bot under Integrations to reply here.';
     return conv.channel === 'telegram' ? null : (await findAccountProblem(conv)).problem;
   }
+  if (conv.channel === 'whatsapp') return whatsapp.findProblem(conv);
   return 'BizAI cannot send messages on this channel yet.';
 }
 
 /** Sends a text and stores it. Throws a UserError when it was certainly not sent. */
 export async function sendToCustomer(conv, role, text) {
   let confirmed = true; // the chat page fetches new messages itself
+  let externalId = null;
   if (conv.channel === 'telegram') {
     confirmed = await telegram.sendMessage(conv.business_id, conv.external_chat_id, text);
   } else if (conv.channel === 'telegram_business') {
     const { problem, account } = await findAccountProblem(conv);
     if (problem) throw new UserError(409, problem);
     confirmed = await telegram.sendMessage(conv.business_id, conv.external_chat_id, text, account.connection_id);
+  } else if (conv.channel === 'whatsapp') {
+    externalId = await whatsapp.sendMessage(conv.external_chat_id, text);
+    confirmed = !!externalId;
   }
   const [message] = await db('messages')
-    .insert({ conversation_id: conv.id, role, content: text, delivery: confirmed ? null : 'unconfirmed' })
+    .insert({ conversation_id: conv.id, role, content: text, external_id: externalId, delivery: confirmed ? null : 'unconfirmed' })
     .returning('*');
   await db('conversations').where({ id: conv.id }).update({ updated_at: new Date() });
-  return { message, warning: confirmed ? null : NOT_CONFIRMED };
+  return { message, warning: confirmed ? null : notConfirmed(conv.channel === 'whatsapp' ? 'WhatsApp' : 'Telegram') };
 }
 
 function checkLength(text) {
@@ -105,8 +111,12 @@ export async function sendDraft(conv, messageId, content = conv.ai_draft) {
   }
 }
 
-/** Lets the AI answer the customer's last message, if nobody has yet. */
-export async function answerWaitingCustomer(conv, { type = 'resumed_chat', visitor = null } = {}) {
+/**
+ * Lets the AI answer the customer's last message, if nobody has yet. With
+ * `notices`, they are told when it cannot. Someone who has been waiting is not:
+ * they get a real answer or stay marked as needing a reply.
+ */
+export async function answerWaitingCustomer(conv, { type = 'resumed_chat', visitor = null, notices = false } = {}) {
   const waiting = await lastMessage(conv.id);
   if (waiting?.role !== 'user' || await findReplyProblem(conv)) return;
 
@@ -116,8 +126,6 @@ export async function answerWaitingCustomer(conv, { type = 'resumed_chat', visit
   const answer = await answerCustomer({
     business, conversationId: conv.id, channel: conv.channel, messageId: waiting.id, history, text, type, visitor,
   });
-  // A customer who has been waiting gets a real answer or stays marked as
-  // needing a reply. An automatic notice now would only confuse them.
-  if (answer.status !== 'ok' || (await lastMessage(conv.id))?.id !== waiting.id) return;
-  await sendToCustomer(conv, 'assistant', telegram.fit(answer.content));
+  if (answer.content === null || (answer.status !== 'ok' && !notices) || (await lastMessage(conv.id))?.id !== waiting.id) return;
+  await sendToCustomer(conv, answer.role, telegram.fit(answer.content));
 }

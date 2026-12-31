@@ -10,7 +10,7 @@ const SARA = { id: 7, first_name: 'Sara' };
 
 test("Answering in the seller's own Telegram account", async (t) => {
   const app = await startTestApp({ env: {
-    LLM_API_KEY: 'k', LLM_MODEL: 'gemini-3.5-flash-lite', PUBLIC_URL: 'https://bizai.example', OWN_ACCOUNT_DELAY_MS: '150', LLM_TIMEOUT_MS: '2000',
+    LLM_API_KEY: 'k', LLM_MODEL: 'gemini-3.5-flash-lite', PUBLIC_URL: 'https://bizai.example', ANSWER_DELAY_MS: '150', LLM_TIMEOUT_MS: '2000',
   } });
   t.after(() => app.close());
   const { request, db } = app;

@@ -37,6 +37,8 @@ async function resetPassword(token, password) {
     await trx('users').where({ id: reset.user_id }).update({
       password_hash: await bcrypt.hash(password, 12), sessions_valid_from: now, updated_at: now,
     });
+    // Whoever got in earlier may have added their own Google or Telegram account
+    await trx('user_identities').where({ user_id: reset.user_id }).del();
     await trx('password_resets').where({ user_id: reset.user_id }).del();
     return true;
   });

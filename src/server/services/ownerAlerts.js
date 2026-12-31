@@ -7,7 +7,7 @@ import * as telegram from './telegram.js';
 
 const LINK_MINUTES = 15;
 const QUIET_MINUTES = 10; // for one conversation, except for drafts
-const CHANNEL_NAMES = { web_widget: 'chat page', telegram: 'Telegram bot', telegram_business: 'your Telegram' };
+const CHANNEL_NAMES = { web_widget: 'chat page', telegram: 'Telegram bot', telegram_business: 'your Telegram', whatsapp: 'WhatsApp' };
 
 const cut = (text, max) => (text.length > max ? `${text.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '')}…` : text);
 

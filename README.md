@@ -16,7 +16,7 @@
 | Chat page (`/c/your-shop`) | The AI answers by itself |
 | Telegram bot | The AI answers by itself. The owner connects a bot under Integrations |
 | The seller's own Telegram account | The AI writes drafts for people who write to the seller personally. The seller sends, changes or skips them on the Conversations page or in Telegram |
-| WhatsApp | Messages are saved as leads only. BizAI does not reply there |
+| WhatsApp (optional) | The AI answers by itself, within 24 hours of the customer's last message. An administrator links the shop's number. Tested only against a stand-in for WhatsApp so far |
 
 Telegram needs `CHANNEL_WEBHOOK_SECRET` and an https `PUBLIC_URL` on the server. Under Settings, owners choose for each channel whether the AI answers by itself or asks first. When an owner replies, the AI pauses in that chat for 12 hours. Follow-ups are always drafts; nothing is sent automatically.
 
@@ -91,9 +91,13 @@ npm install
 npm run migrate
 ```
 
+**Hosted database (Neon):** install the tool with `npm i -g neon`, then run `neon login`, `neon link` and `neon deploy`. That writes `DATABASE_URL` to `.env`. Run `npm run migrate` and start the app. [neon.ts](neon.ts) lists what the project uses at Neon, which is only the database. `npm run seed` refuses to run there, because it deletes everything. The tests still need a local PostgreSQL: set `TEST_DATABASE_ADMIN_URL=postgresql://postgres:root@localhost:5432/postgres` in `.env`.
+
 `npm run migrate:status` lists applied and pending migrations. To change the schema, add a new file to `src/server/db/migrations/`; never edit or rename one that has already shipped.
 
 **Password reset emails:** set `SMTP_URL` and `MAIL_FROM` in `.env` (examples are in `.env.example`). Without them, development prints the email in the terminal, and production turns password reset off.
+
+**Sign in with Google or Telegram:** set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, or `TELEGRAM_LOGIN_CLIENT_ID` and `TELEGRAM_LOGIN_CLIENT_SECRET`. `.env.example` says where to get them. A button appears only when its settings are filled in.
 
 **See the design without a database:** run `npm run dev` and open `http://localhost:5180/preview` (dashboard), `/preview/setup` (onboarding) or `/c/preview-coffee` (customer chat). These show sample data and exist only in development.
 
@@ -131,10 +135,10 @@ Rate limits are counted in memory, so run one server. Several would each count o
 - **Health Check Endpoint:** [http://localhost:5180/api/health](http://localhost:5180/api/health) (answers 503 when the database cannot be reached)
 
 ### 4. Link a WhatsApp Number (server administrator)
-Messages are matched to a business by the number they were sent to, using the `phone_number_id` shown in Meta's WhatsApp settings. Messages to a number that is not linked are ignored.
+Messages are matched to a business by the number they were sent to, using the `phone_number_id` shown in Meta's WhatsApp settings. Messages to a number that is not linked are ignored. [docs/deploy.md](docs/deploy.md#whatsapp-optional) explains the setup at Meta.
 
 ```bash
-npm run whatsapp:link -- <business-slug> <phone_number_id>
+npm run whatsapp:link -- <business-slug> <phone_number_id> [+251911000000]
 ```
 
 ### 5. Run Test Suite
@@ -164,7 +168,11 @@ It needs `LLM_API_KEY` in `.env` and costs a few cents. It checks amounts, facts
 | `/api/health` | `GET` | Whether the app and its database work |
 | `/api/auth/register` | `POST` | Create owner account |
 | `/api/auth/login` | `POST` | Authenticate & get JWT |
+| `/api/auth/providers` | `GET` | Which of Google and Telegram can be used to sign in |
+| `/api/auth/:provider/start` | `POST` | Begin signing in with Google or Telegram, or connect it to your account |
+| `/api/auth/:provider` | `DELETE` | Disconnect Google or Telegram from your account |
 | `/api/business` | `GET`, `PUT` | Manage business profile & hours |
+| `/api/business/username` | `PUT` | Change the shop's username, the last part of its chat page's address. Earlier ones keep working |
 | `/api/products` | `GET`, `POST`, `PUT`, `DELETE` | Product & service catalog management |
 | `/api/products/read` | `POST` | Find products in pasted Telegram posts or a price list |
 | `/api/products/import` | `POST` | Save many products at once; a product with the same name gets the new price |
@@ -172,7 +180,7 @@ It needs `LLM_API_KEY` in `.env` and costs a few cents. It checks amounts, facts
 | `/api/policies` | `GET`, `POST` | Payment, delivery, & return policies |
 | `/api/leads` | `GET`, `POST`, `PUT`, `DELETE` | Leads pipeline management |
 | `/api/appointments` | `GET`, `POST`, `PUT`, `DELETE` | Booking & appointment scheduling |
-| `/api/conversations` | `GET`, `POST`, `PUT` | Chats with customers |
+| `/api/conversations` | `GET`, `POST`, `PUT`, `DELETE` | Chats with customers. Deleting one deletes everything about that customer |
 | `/api/conversations/:id/reply` | `POST` | Write to the customer yourself |
 | `/api/conversations/:id/draft` | `POST`, `DELETE` | Send or skip the AI's draft |
 | `/api/conversations/:id/ai` | `PUT` | Pause or resume the AI in one chat |

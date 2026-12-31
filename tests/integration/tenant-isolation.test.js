@@ -41,7 +41,7 @@ test('One business cannot reach another business\'s data', async (t) => {
     for (const [resource, id] of Object.entries(owned)) {
       const attempts = [['PUT', { name: 'x', title: 'x', question: 'x', status: 'x' }]];
       if (!['faqs', 'policies'].includes(resource)) attempts.push(['GET']);
-      if (resource !== 'conversations') attempts.push(['DELETE']);
+      attempts.push(['DELETE']);
       for (const [method, body] of attempts) {
         const res = await M(method, `/api/${resource}/${id}`, body);
         assert.strictEqual(res.status, 404, `${method} ${resource}`);

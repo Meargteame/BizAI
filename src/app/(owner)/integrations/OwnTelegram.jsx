@@ -55,7 +55,7 @@ function Account({ account, onChange }) {
         : 'is connected';
 
   return (
-    <div className="bz-stack bz-account" style={{ gap: 10 }}>
+    <div className="bz-stack bz-linked" style={{ gap: 10 }}>
       {error && <div className="bz-error-box" role="alert">{error}</div>}
       <div className="bz-row--between">
         <span><strong>{account.name}</strong>{account.username && ` @${account.username}`} <span className="bz-text-secondary">{state}</span></span>

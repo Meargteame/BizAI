@@ -5,6 +5,7 @@ import { ok, route } from '#server/http.js';
 import { isAIEnabled } from '#server/services/ai.js';
 import * as telegram from '#server/services/telegram.js';
 import { listAccounts } from '#server/services/telegramAccounts.js';
+import * as whatsapp from '#server/services/whatsapp.js';
 import * as webhookAuth from '#server/lib/webhookAuth.js';
 import * as budget from '#server/services/aiBudget.js';
 
@@ -13,7 +14,8 @@ export const GET = route(member, async (req) => {
   const baseUrl = config.publicUrl || `${req.headers.get('x-forwarded-proto')?.split(',')[0] || 'http'}://${req.headers.get('host')}`;
   const bot = await telegram.getConnection(business.id);
   // For WhatsApp, "connected" means that a verified message has arrived.
-  const whatsappLinked = !!(await db('channel_connections').where({ business_id: business.id, channel: 'whatsapp' }).first('id'));
+  const number = await db('channel_connections').where({ business_id: business.id, channel: 'whatsapp' }).first('display_name');
+  const whatsappLinked = !!number;
   const seen = await db('webhook_events').where({ business_id: business.id }).distinct('channel').pluck('channel');
 
   return ok({
@@ -35,7 +37,11 @@ export const GET = route(member, async (req) => {
     },
     whatsapp: {
       enabled: !!(config.whatsappAppSecret && config.whatsappVerifyToken) && whatsappLinked,
+      linked: whatsappLinked,
       connected: whatsappLinked && seen.includes('whatsapp'),
+      can_reply: whatsapp.canReply(),
+      number: number?.display_name || null,
+      contact: config.contactEmail || null, // who connects a number
       webhook_url: `${baseUrl}/api/integrations/whatsapp/webhook`, // one address for every business
     },
   });

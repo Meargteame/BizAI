@@ -4,6 +4,7 @@ import { fail, ok, route } from '#server/http.js';
 import { findForeignReference } from '#server/lib/tenant.js';
 import { isAIEnabled } from '#server/services/ai.js';
 import { isDraftMode } from '#server/services/drafts.js';
+import { eraseChat } from '#server/services/eraseChat.js';
 import { findReplyProblem } from '#server/services/inbox.js';
 
 export const GET = route(member, async (req) => {
@@ -52,4 +53,9 @@ export const PUT = route(member, async (req) => {
   await db('conversations').where({ id: req.params.id, business_id: req.businessId }).update(updates);
   const updated = await db('conversations').where({ id: req.params.id, business_id: req.businessId }).first();
   return ok(updated);
+});
+
+export const DELETE = route(member, async (req) => {
+  if (!await eraseChat(req.businessId, req.params.id)) return fail(404, 'Conversation not found');
+  return ok({ deleted: true });
 });

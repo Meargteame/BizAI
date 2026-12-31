@@ -103,15 +103,20 @@ const config = {
   // Inbound channel webhooks. Each stays disabled until its secret is set.
   channelWebhookSecret: process.env.CHANNEL_WEBHOOK_SECRET || '',
   whatsappAppSecret: process.env.WHATSAPP_APP_SECRET || '',
+  whatsappAccessToken: process.env.WHATSAPP_ACCESS_TOKEN || '', // without it, WhatsApp messages are only stored
   whatsappVerifyToken: process.env.WHATSAPP_VERIFY_TOKEN || '',
 
-  // How long to wait for the rest of a question in a seller's own Telegram account
-  ownAccountDelayMs: parseInt(process.env.OWN_ACCOUNT_DELAY_MS || '7000', 10),
+  // How long to wait for the rest of a question on WhatsApp and in a seller's own Telegram account
+  answerDelayMs: parseInt(process.env.ANSWER_DELAY_MS || '7000', 10),
 
   trustProxyHops: resolveProxyHops(),
   publicUrl,
   // Where links in emails lead
   appUrl: publicUrl || `http://localhost:${port}`,
+
+  // Signing in with other accounts. Each is offered once both values are set.
+  googleLogin: { clientId: process.env.GOOGLE_CLIENT_ID || '', clientSecret: process.env.GOOGLE_CLIENT_SECRET || '' },
+  telegramLogin: { clientId: process.env.TELEGRAM_LOGIN_CLIENT_ID || '', clientSecret: process.env.TELEGRAM_LOGIN_CLIENT_SECRET || '' },
 
   // Email. Without both, password reset is off outside development.
   smtpUrl: process.env.SMTP_URL || '',

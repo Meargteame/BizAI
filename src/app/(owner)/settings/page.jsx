@@ -4,17 +4,43 @@ import { useState, useEffect } from 'react';
 import Layout from '@/components/layout/Layout';
 import { Field } from '@/components/ui/parts';
 import api from '@/lib/api';
+import useQuery from '@/lib/useQuery';
+import useUsername from '@/lib/useUsername';
+import AccountTab from './AccountTab';
 import { useAuth } from '@/contexts/AuthContext';
 import { PlusIcon, TrashIcon } from '@/components/icons/Icons';
 
 const DRAFT_CHANNELS = [
   ['telegram_business', 'My own Telegram account'],
   ['telegram', 'Telegram bot'],
+  ['whatsapp', 'WhatsApp'],
   ['web_widget', 'Chat page'],
 ];
 
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 const DAY_LABEL = { monday: 'Monday', tuesday: 'Tuesday', wednesday: 'Wednesday', thursday: 'Thursday', friday: 'Friday', saturday: 'Saturday', sunday: 'Sunday' };
+
+/** Saved by its own button, since it changes the address customers use. */
+function Username() {
+  const { current, value, change, save, busy, error } = useUsername();
+  const changed = value !== current;
+  return (
+    <div className="bz-stack" style={{ gap: 8 }}>
+      <div className="bz-row" style={{ gap: 10, alignItems: 'flex-end' }}>
+        <div style={{ flex: 1, minWidth: 0 }}><Field label="Username">
+          <input
+            className="bz-input" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={30}
+            value={value} onChange={e => change(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (changed && !busy) save(); } }}
+          />
+        </Field></div>
+        {changed && <button type="button" className="bz-btn bz-btn--secondary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Change'}</button>}
+      </div>
+      <div className="bz-text-sm bz-text-secondary" style={{ overflowWrap: 'anywhere' }}>Your chat page: {window.location.origin}/c/{value || current}. Links you already shared keep working.</div>
+      {error && <div className="bz-error-box" role="alert">{error}</div>}
+    </div>
+  );
+}
 
 function BusinessTab({ business, refreshBusiness }) {
   const [form, setForm] = useState({
@@ -66,6 +92,7 @@ function BusinessTab({ business, refreshBusiness }) {
           <Field label="Business name">
             <input className="bz-input" value={form.name} onChange={e => h('name', e.target.value)} />
           </Field>
+          <Username />
           <div className="bz-grid-2">
             <Field label="Business type">
               <input className="bz-input" value={form.business_type} onChange={e => h('business_type', e.target.value)} />
@@ -306,12 +333,15 @@ function FAQsTab() {
 
 export default function SettingsPage() {
   const { business, refreshBusiness } = useAuth();
-  const [tab, setTab] = useState('business');
+  const [params, change] = useQuery();
+  const tab = params.get('tab') || 'business';
+  const setTab = (id) => change({ tab: id === 'business' ? null : id, problem: null }, { replace: true });
 
   const TABS = [
     { id: 'business', label: 'Business profile' },
     { id: 'hours', label: 'Opening hours' },
     { id: 'faqs', label: 'FAQs' },
+    { id: 'account', label: 'Account' },
   ];
 
   return (
@@ -328,6 +358,7 @@ export default function SettingsPage() {
       {tab === 'business' && <BusinessTab business={business} refreshBusiness={refreshBusiness} />}
       {tab === 'hours' && <HoursTab business={business} refreshBusiness={refreshBusiness} />}
       {tab === 'faqs' && <FAQsTab />}
+      {tab === 'account' && <AccountTab problem={params.get('problem')} />}
       </div>
     </Layout>
   );

@@ -1,5 +1,6 @@
 import db from '#server/db/connection.js';
 import { fail, ok, route } from '#server/http.js';
+import { findBusinessByUsername } from '#server/services/usernames.js';
 import { isUuid } from '#server/lib/tenant.js';
 import { webVisitor } from '#server/lib/visitor.js';
 import { findContactError, MAX_MESSAGE_LENGTH, publicLimit } from '#server/lib/publicApi.js';
@@ -19,7 +20,7 @@ export const POST = route(publicLimit, async (req) => {
   const contactError = findContactError(req.body);
   if (contactError) return fail(422, contactError);
 
-  const business = await db('businesses').where({ slug: req.params.slug }).first();
+  const business = await findBusinessByUsername(req.params.slug);
   if (!business) {
     return fail(404, 'Business not found');
   }

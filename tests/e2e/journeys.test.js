@@ -8,7 +8,7 @@ import { startMailbox } from '../helpers/mailbox.js';
 test('Core journeys in a browser', async (t) => {
   const mailbox = await startMailbox();
   t.after(() => mailbox.close());
-  const app = await startTestApp({ realServer: true, env: { SMTP_URL: mailbox.url, MAIL_FROM: 'BizAI <hello@bizai.example>', LLM_API_KEY: 'test-key', LLM_MODEL: 'test-model', PUBLIC_URL: 'https://bizai.example', OWN_ACCOUNT_DELAY_MS: '150' } });
+  const app = await startTestApp({ realServer: true, env: { SMTP_URL: mailbox.url, MAIL_FROM: 'BizAI <hello@bizai.example>', LLM_API_KEY: 'test-key', LLM_MODEL: 'test-model', PUBLIC_URL: 'https://bizai.example', ANSWER_DELAY_MS: '150' } });
   let browser;
   t.after(async () => {
     await browser?.close(); // first, so no page is still loading when the database goes
@@ -51,10 +51,15 @@ test('Core journeys in a browser', async (t) => {
     // Leaving half-way and coming back must resume, not fail with "already have a business".
     await page.goto(`${app.url}/onboarding`);
     await page.click('Skip');
-    await page.type('input[placeholder="e.g. Latte Coffee"]', 'Haircut');
+    await page.type('.au-combo input', 'Haircut');
     await page.clickSelector('button[type=submit]');
     await page.waitForText('Your chat page is ready');
     assert.strictEqual((await app.db('products').where({ name: 'Haircut' }).first()).price, null, 'no price is not a price of 0');
+    await page.click('Edit');
+    await page.type('#username', 'Abeba');
+    await page.click('Save');
+    await page.waitForText('/c/abeba');
+    assert.ok(await app.db('businesses').where({ slug: 'abeba' }).first());
     await page.click('Go to dashboard');
     await page.waitForPath('/dashboard');
     await page.waitForText('Abeba Salon');
@@ -248,7 +253,7 @@ test('Core journeys in a browser', async (t) => {
     await owner.waitForPath('/dashboard');
     await owner.click('Integrations');
     await owner.waitForText('waits for your permission');
-    await owner.clickSelector('.bz-account input[type=checkbox]');
+    await owner.clickSelector('.bz-linked input[type=checkbox]');
     await owner.click('Allow');
     await owner.waitForText('is connected');
 

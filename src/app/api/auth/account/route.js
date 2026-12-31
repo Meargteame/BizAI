@@ -21,7 +21,9 @@ export const PUT = route(signedIn, check.fields({
     updates.email = email.toLowerCase().trim();
   }
 
-  if (newPassword) {
+  if (newPassword && !req.user.password_hash) {
+    updates.password_hash = await bcrypt.hash(newPassword, 12); // signed up with Google or Telegram
+  } else if (newPassword) {
     if (!currentPassword) {
       return fail(422, 'Current password is required to change password');
     }

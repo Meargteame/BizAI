@@ -89,10 +89,12 @@ function answer(method, path, query, body) {
   const route = `${method} /${area}${key ? `/${key}` : ''}`;
 
   if (area === 'auth') {
-    if (key === 'me') return { user: { id: '1', name: 'Sara Kebede', email: 'sara@example.com' }, business, hasBusiness: !!business };
+    if (key === 'me') return { user: { id: '1', name: 'Sara Kebede', email: 'sara@example.com', has_password: true, identities: [{ provider: 'google', label: 'sara@example.com' }] }, business, hasBusiness: !!business };
+    if (key === 'providers') return ['google', 'telegram'];
     return refuse(503, 'This is a preview. Leave it to use a real account.');
   }
   if (area === 'business') {
+    if (key === 'username') { business = { ...business, slug: body.username }; return { slug: body.username }; }
     if (method !== 'get') business = { id: '1', slug: PREVIEW_SHOP, ...business, ...body };
     return business;
   }
@@ -115,7 +117,7 @@ function answer(method, path, query, body) {
   if (area === 'integrations') {
     if (method === 'delete') Object.assign(telegram, { connected: false, bot_username: null });
     if (method === 'post') Object.assign(telegram, { connected: true, bot_username: 'lucy_coffee_bot' });
-    return { telegram, whatsapp: { connected: false }, ai: { enabled: true, model: 'preview', daily_budget: { used_usd: 0.42, limit_usd: 1, visitor_percent: 20 } } };
+    return { telegram, whatsapp: { linked: false, connected: false, can_reply: true }, ai: { enabled: true, model: 'preview', daily_budget: { used_usd: 0.42, limit_usd: 1, visitor_percent: 20 } } };
   }
   if (area === 'ai') return { message: key === 'follow-up' ? 'Hello! Thank you for your interest. Would you like to visit us this week?' : NOTE, conversation_id: 'preview' };
 
@@ -123,6 +125,7 @@ function answer(method, path, query, body) {
     if (!key) return data.conversations.map(summary);
     const conv = data.conversations.find((c) => c.id === key);
     if (!conv) return refuse(404, 'Conversation not found');
+    if (method === 'delete' && !action) { data.conversations.splice(data.conversations.indexOf(conv), 1); return { deleted: true }; }
     const paused = new Date(Date.now() + 12 * 3600000).toISOString();
     const done = { ai_draft: null, handoff_at: null };
     if (action === 'reply') { say(conv, 'owner', body.content); Object.assign(conv, done, !conv.drafts_only && { ai_paused_until: paused }); }

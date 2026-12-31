@@ -8,7 +8,7 @@ import api from '@/lib/api';
 import { channelLabel, customerName, fullTime, isOwnChat, needsReply, shortTime } from '@/lib/format';
 import usePolling from '@/lib/usePolling';
 import { setWaiting } from '@/lib/useWaiting';
-import { ArrowLeftIcon, MessagesIcon, PhoneIcon, SendIcon, SparklesIcon } from '@/components/icons/Icons';
+import { ArrowLeftIcon, MessagesIcon, PhoneIcon, SendIcon, SparklesIcon, TrashIcon } from '@/components/icons/Icons';
 
 const isPaused = (conv) => !!conv?.ai_paused_until && new Date(conv.ai_paused_until) > new Date();
 
@@ -94,6 +94,21 @@ function Thread({ conv, draft, setDraft, onBack, onChanged }) {
     setEditing(detail.ai_draft_for);
     setDraft(() => detail.ai_draft);
   };
+  const remove = async () => {
+    if (!window.confirm(own
+      ? 'Delete this chat? This cannot be undone.'
+      : `Delete everything about ${customerName(conv)}? This deletes all their chats, contact details, leads and appointments. It cannot be undone.`)) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api.delete(`/conversations/${conv.id}`);
+      await onChanged();
+      onBack();
+    } catch (err) {
+      setError(err.response?.data?.error || 'The chat was not deleted. Please try again.');
+      setBusy(false);
+    }
+  };
   const setPaused = (value) => run(() => api.put(`/conversations/${conv.id}/ai`, { paused: value }));
 
   return (
@@ -106,6 +121,7 @@ function Thread({ conv, draft, setDraft, onBack, onChanged }) {
           <div className="bz-text-xs bz-text-muted">{channelLabel(conv.channel)} · Started {fullTime(conv.created_at)}</div>
         </div>
         {phone && <a className="bz-btn bz-btn--secondary bz-btn--sm" href={`tel:${phone.replace(/\s/g, '')}`} aria-label={`Call ${phone}`}><PhoneIcon size={14} /> <span className="bz-hide-phone">{phone}</span></a>}
+        <button type="button" className="bz-btn bz-btn--ghost bz-btn--icon-sm" aria-label={own ? 'Delete chat' : 'Delete chat and customer'} title={own ? 'Delete chat' : 'Delete chat and customer'} disabled={busy} onClick={remove}><TrashIcon size={16} /></button>
       </div>
 
       <div
@@ -120,11 +136,12 @@ function Thread({ conv, draft, setDraft, onBack, onChanged }) {
             : messages.map((m) => (
               <div key={m.id} className={`bz-msg bz-msg--${m.role}${(m.role === 'user') === own ? ' bz-msg--ours' : ''}`}>
                 <div className="bz-msg-text">{m.content}</div>
-                <div className="bz-msg-meta">{senderLabel(m.role, own)} · {fullTime(m.created_at)}{m.delivery === 'unconfirmed' && ' · not confirmed'}</div>
+                <div className="bz-msg-meta">{senderLabel(m.role, own)} · {fullTime(m.created_at)}{m.delivery === 'unconfirmed' && ' · not confirmed'}{m.delivery === 'failed' && ' · not delivered'}</div>
               </div>
             ))}
       </div>
 
+      {error && <div className="bz-error-box" role="alert">{error}</div>}
       {detail?.is_public && (
         <div className="bz-thread-foot">
           {detail.handoff_at && (
@@ -151,7 +168,6 @@ function Thread({ conv, draft, setDraft, onBack, onChanged }) {
               </button>
             </div>
           )}
-          {error && <div className="bz-error-box" role="alert">{error}</div>}
           {showDraft && <AiDraft text={detail.ai_draft} warnings={detail.ai_draft_warnings} busy={busy} onSend={sendDraft} onEdit={editDraft} onSkip={skipDraft} />}
           {detail.reply_problem ? (
             <div className="bz-alert bz-alert--info">{detail.reply_problem}</div>

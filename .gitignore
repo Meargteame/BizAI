@@ -55,3 +55,4 @@ evaluation/results/
 
 # Daily backups made by docker-compose.yml. They hold customers' data.
 /backups/
+.neon

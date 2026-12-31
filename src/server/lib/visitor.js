@@ -32,5 +32,6 @@ function visitorKey(businessId, source, id) {
 
 const webVisitor = (req, businessId) => visitorKey(businessId, 'web', networkOf(req.ip));
 const telegramVisitor = (userId, businessId) => visitorKey(businessId, 'telegram', userId);
+const whatsappVisitor = (phone, businessId) => visitorKey(businessId, 'whatsapp', phone);
 
-export { networkOf, webVisitor, telegramVisitor };
+export { networkOf, webVisitor, telegramVisitor, whatsappVisitor };

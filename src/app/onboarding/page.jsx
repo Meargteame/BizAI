@@ -5,9 +5,12 @@ import { useRouter } from 'next/navigation';
 import Redirect from '@/components/Redirect';
 import { useAuth } from '@/contexts/AuthContext';
 import api from '@/lib/api';
+import useUsername from '@/lib/useUsername';
 import LightFountain from '@/components/LightFountain';
 import { AuthField, AuthSubmit } from '@/components/AuthLayout';
-import { ArrowLeftIcon, CheckIcon, ClockIcon, CopyIcon, MapPinIcon, SendIcon } from '@/components/icons/Icons';
+import ComboField from '@/components/ComboField';
+import { ArrowLeftIcon, CheckIcon, ClockIcon, CopyIcon, EditIcon, MapPinIcon, SendIcon } from '@/components/icons/Icons';
+import { PRICES, suggestionsFor } from './suggestions';
 
 const BUSINESS_TYPES = [
   'Café / Coffee Shop', 'Restaurant', 'Retail Shop', 'Beauty Salon / Spa',
@@ -29,7 +32,7 @@ const dayName = (day) => day[0].toUpperCase() + day.slice(1);
 
 const STEPS = ['Your business', 'Opening hours', 'First product'];
 const DONE = 4;
-const BUSINESS_FIELDS = ['name', 'business_type', 'description', 'location', 'phone', 'email', 'website'];
+const BUSINESS_FIELDS = ['name', 'business_type', 'description', 'location', 'phone'];
 
 function TextArea({ label, hint, ...props }) {
   return (
@@ -91,13 +94,6 @@ function BusinessStep({ biz, setBiz, loading, onSubmit }) {
         <AuthField label="Location" {...field('location')} placeholder="e.g. Bole, Addis Ababa" required={false} />
       </div>
       <TextArea label="What do you do?" hint="Your assistant uses this to answer customers." rows={3} {...field('description')} placeholder="e.g. We roast Ethiopian coffee and deliver in Addis Ababa." />
-      <details className="ob-more">
-        <summary>Add email and website (optional)</summary>
-        <div className="ob-two">
-          <AuthField label="Business email" type="email" {...field('email')} placeholder="info@yourbusiness.com" required={false} />
-          <AuthField label="Website" {...field('website')} placeholder="yourbusiness.com" required={false} />
-        </div>
-      </details>
       <AuthSubmit loading={loading} loadingText="Saving…">Continue</AuthSubmit>
     </form>
   );
@@ -138,24 +134,33 @@ function HoursStep({ hours, setHours, loading, onSubmit, onSkip }) {
   );
 }
 
-function ProductStep({ product, setProduct, loading, onSubmit, onSkip }) {
-  const field = (key) => ({ value: product[key], onChange: (e) => setProduct(p => ({ ...p, [key]: e.target.value })) });
+function ProductStep({ businessType, product, setProduct, loading, onSubmit, onSkip }) {
+  const { names, categories } = suggestionsFor(businessType);
+  const field = (key) => ({ value: product[key], onChange: (value) => setProduct(p => ({ ...p, [key]: value })) });
   return (
     <form onSubmit={onSubmit}>
-      <AuthField label="Product or service" {...field('name')} placeholder="e.g. Latte Coffee" />
+      <ComboField label="Product or service" options={names} {...field('name')} placeholder="Choose or type" required />
       <div className="ob-two">
-        <AuthField label="Price in Birr" type="number" min="0" step="0.01" inputMode="decimal" {...field('price')} placeholder="e.g. 120" hint="Leave empty if it varies." required={false} />
-        <AuthField label="Category" {...field('category')} placeholder="e.g. Drinks" required={false} />
+        <ComboField label="Price in Birr" options={PRICES} type="number" min="0" step="0.01" inputMode="decimal" {...field('price')} placeholder="Choose or type" hint="Leave empty if it varies." />
+        <ComboField label="Category" options={categories} {...field('category')} placeholder="Choose or type" />
       </div>
-      <TextArea label="Description (optional)" rows={2} {...field('description')} placeholder="What is it? Who is it for?" />
+      <TextArea label="Description (optional)" rows={2} value={product.description} onChange={(e) => setProduct(p => ({ ...p, description: e.target.value }))} placeholder="What is it? Who is it for?" />
       <AuthSubmit loading={loading} loadingText="Finishing…">Finish setup</AuthSubmit>
       <button type="button" className="ob-skip" disabled={loading} onClick={onSkip}>Skip for now</button>
     </form>
   );
 }
 
-function DoneStep({ url, onDashboard }) {
+function DoneStep({ onDashboard }) {
+  const username = useUsername();
+  const start = `${window.location.origin}/c/`;
+  const url = start + username.current;
+  const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState(false);
+  const save = async (e) => {
+    e.preventDefault();
+    if (await username.save()) { setEditing(false); setCopied(false); }
+  };
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(url);
@@ -164,10 +169,23 @@ function DoneStep({ url, onDashboard }) {
   };
   return (
     <div className="ob-done">
-      <div className="ob-link">
+      {editing ? (
+        <form className="ob-username" onSubmit={save}>
+          <label htmlFor="username">Username</label>
+          <div className="ob-link">
+            <span>/c/</span>
+            <input id="username" autoFocus autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={30} value={username.value} onChange={e => username.change(e.target.value)} aria-describedby="username-hint" />
+            <button type="submit" disabled={username.busy}>{username.busy ? 'Saving…' : 'Save'}</button>
+            <button type="button" disabled={username.busy} onClick={() => { username.reset(); setEditing(false); }}>Cancel</button>
+          </div>
+          <small id="username-hint">3 to 30 English letters, numbers or hyphens. Links you already shared keep working.</small>
+          <div role="alert">{username.error && <div className="au-error">{username.error}</div>}</div>
+        </form>
+      ) : <div className="ob-link">
         <code>{url}</code>
+        <button type="button" onClick={() => { username.reset(); setEditing(true); }}><EditIcon size={16} />Edit</button>
         <button type="button" onClick={copy}>{copied ? <CheckIcon size={16} /> : <CopyIcon size={16} />}<span role="status">{copied ? 'Copied' : 'Copy'}</span></button>
-      </div>
+      </div>}
       <div className="ob-share">
         <a href={`https://t.me/share/url?url=${encodeURIComponent(url)}`} target="_blank" rel="noopener noreferrer"><SendIcon size={16} />Share on Telegram</a>
         <a href={url} target="_blank" rel="noopener noreferrer">Open chat page</a>
@@ -284,8 +302,8 @@ export default function OnboardingPage() {
           <div role="alert">{error && <div className="au-error">{error}</div>}</div>
           {step === 1 && <BusinessStep biz={biz} setBiz={setBiz} loading={loading} onSubmit={saveBusiness} />}
           {step === 2 && <HoursStep hours={hours} setHours={setHours} loading={loading} onSubmit={saveHours} onSkip={() => goTo(3)} />}
-          {step === 3 && <ProductStep product={product} setProduct={setProduct} loading={loading} onSubmit={saveProduct} onSkip={() => finish(false)} />}
-          {step === DONE && <DoneStep url={`${window.location.origin}/c/${business?.slug}`} onDashboard={() => router.push('/dashboard')} />}
+          {step === 3 && <ProductStep businessType={biz.business_type} product={product} setProduct={setProduct} loading={loading} onSubmit={saveProduct} onSkip={() => finish(false)} />}
+          {step === DONE && <DoneStep onDashboard={() => router.push('/dashboard')} />}
         </div>
       </main>
       <aside className="au-side">
