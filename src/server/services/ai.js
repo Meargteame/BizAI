@@ -11,16 +11,22 @@ import { ethiopianTime } from '../../lib/ethiopianTime.js';
 
 /** Everything a shop has written about itself. Notes on products are internal and left out. */
 async function loadShop(businessId) {
-  const [business, products, faqs, policies] = await Promise.all([
+  const [business, products, faqs, policies, options] = await Promise.all([
     db('businesses').where({ id: businessId }).first(),
     db('products').where({ business_id: businessId }).orderBy('created_at'),
     db('faqs').where({ business_id: businessId }).orderBy('sort_order'),
     db('business_policies').where({ business_id: businessId }).orderBy('created_at'),
+    db('product_options').where({ business_id: businessId }).orderBy('sort_order'),
   ]);
+  for (const product of products) product.options = options.filter((o) => o.product_id === product.id);
   return { business, products, faqs, policies };
 }
 
-const priceOf = (product, business) => `${Number(product.price)} ${product.currency || business.currency || 'ETB'}`;
+const priceOf = ({ price, currency }, business) => `${Number(price)} ${currency || business.currency || 'ETB'}`;
+
+/** "38, 39 (sold out), 40 for 1600 ETB", or an empty text. */
+export const describeOptions = (product, business) => (product.options || [])
+  .map((o) => `${o.name}${o.price === null ? '' : ` for ${priceOf({ price: o.price, currency: product.currency }, business)}`}${o.is_available ? '' : ' (sold out)'}`).join(', ');
 
 /**
  * The same as text for the AI. `listed` limits the products to these; the AI
@@ -62,6 +68,7 @@ function describeShop({ business, products, faqs, policies }, listed = products)
       if (p.price) context += ` — ${priceOf(p, business)}`;
       if (p.description) context += ` (${p.description})`;
       if (p.category) context += ` [${p.category}]`;
+      if (p.options?.length) context += ` Options: ${describeOptions(p, business)}`;
       context += '\n';
     }
   }
@@ -98,6 +105,7 @@ function factsOf({ business, products, faqs, policies }, moreTexts = []) {
     currency: business.currency || 'ETB',
     texts: [
       business.description, business.location,
+      ...products.flatMap((p) => (p.options || []).filter((o) => o.price !== null).map((o) => `${p.name} ${o.name}: ${priceOf({ price: o.price, currency: p.currency }, business)}`)),
       business.delivery_info && `Delivery: ${business.delivery_info}`, business.payment_info && `How to pay: ${business.payment_info}`,
       ...faqs.map((f) => `${f.question.replace(/[?.።፧\s]+$/, '')}: ${f.answer}`), // one sentence, so both stay together
       ...policies.map((p) => `${p.title}: ${p.content}`),
@@ -188,6 +196,10 @@ function failure(status, reason) {
 
 /** A message as the AI and the owner read it: with what it is about, see telegramAbout.js. */
 const withAbout = ({ about, content }) => (about ? `[${about}]\n${content}` : content);
+
+export const ORDER_RULES = `
+
+ORDERS: You can pass orders on to the shop with create_order. For an order you need what the customer wants and how many, a phone number, and the address if they want it delivered. Take what they have already written, and ask for everything that is missing in one short question. If they give no address, do not insist. Only the shop confirms orders: never say that an order is confirmed, sent or paid unless it says so below.`;
 
 /** How often the AI may ask for actions before it has to answer. */
 const MAX_ACTION_ROUNDS = 3;

@@ -100,3 +100,10 @@ test('The limit a customer asks for may be repeated, but never becomes a price',
   assert.deepStrictEqual(wrong('OK, the Habesha Kemis for under 3000 birr, and a T-shirt is 650 birr.', bargain), ['3000 birr']);
   assert.deepStrictEqual(wrong('The T-shirt is 650 birr, but for you 1000 birr buys two.', { asked }), ['1000 birr']);
 });
+
+test('A product name inside another word is not that product', () => {
+  const products = [{ name: 'Hat', price: '200', currency: 'ETB' }, { name: 'Shoes', price: '1500', currency: 'ETB' }, { name: 'ቦርሳ', price: '900', currency: 'ETB' }];
+  assert.deepStrictEqual(findWrongAmounts('That is 2 x 1500 = 3000 ETB for the shoes.', { products, asked: 'two shoes' }), []);
+  assert.deepStrictEqual(findWrongAmounts('That hat is 1500 ETB.', { products }), ['1500 etb']);
+  assert.deepStrictEqual(findWrongAmounts('የቦርሳ ዋጋ 1500 ብር ነው።', { products }), ['1500 ብር'], 'with an Amharic prefix it is');
+});

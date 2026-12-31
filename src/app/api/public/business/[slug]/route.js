@@ -4,7 +4,7 @@ import { isAIEnabled } from '#server/services/ai.js';
 import { pageLimit } from '#server/lib/publicApi.js';
 import { findBusinessByUsername } from '#server/services/usernames.js';
 
-const PUBLIC = ['name', 'slug', 'business_type', 'description', 'location', 'phone', 'email', 'website', 'opening_hours', 'delivery_info', 'payment_info', 'currency', 'ai_tone', 'ai_can_capture_leads', 'ai_can_create_appointments'];
+const PUBLIC = ['name', 'slug', 'business_type', 'description', 'location', 'phone', 'email', 'website', 'opening_hours', 'delivery_info', 'payment_info', 'currency', 'ai_tone', 'ai_can_capture_leads', 'ai_can_create_appointments', 'takes_orders'];
 
 // Get public business profile, catalog, FAQs, policies
 export const GET = route(pageLimit, async (req) => {
@@ -18,6 +18,10 @@ export const GET = route(pageLimit, async (req) => {
     .where({ business_id: business.id, is_available: true })
     .select('id', 'name', 'description', 'category', 'price', 'currency', 'image_url')
     .orderBy('name', 'asc');
+
+  const options = await db('product_options').where({ business_id: business.id }).orderBy('sort_order')
+    .select('id', 'product_id', 'name', 'price', 'is_available');
+  for (const product of products) product.options = options.filter((o) => o.product_id === product.id).map((o) => ({ id: o.id, name: o.name, price: o.price, is_available: o.is_available }));
 
   const faqs = await db('faqs')
     .where({ business_id: business.id })

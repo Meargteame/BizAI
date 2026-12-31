@@ -86,7 +86,7 @@ test('A shop inside Telegram', async (t) => {
     const { params } = calls('sendPhoto').at(-1);
     assert.strictEqual(params.photo, `https://bizai.example${picture}`);
     assert.strictEqual(params.caption, 'Yes, the Leather shoes cost 1500 ETB.');
-    assert.strictEqual(params.reply_markup.inline_keyboard[0][0].callback_data, `order:${shoes.id}`);
+    assert.strictEqual(params.reply_markup.inline_keyboard[0][0].web_app.url, `https://bizai.example/shop/${shop.business.slug}?product=${shoes.id}`);
     assert.match(lastPrompt(), /PICTURES: .*Leather shoes/);
     assert.strictEqual((await db('messages').where({ role: 'assistant' }).first()).image_url, picture);
 
@@ -368,7 +368,7 @@ test('A shop inside Telegram', async (t) => {
     assert.strictEqual(found.reply_markup.inline_keyboard[0][0].url, `https://t.me/shop_bot?start=p_${shoes.id}`);
     const opened = (await say(`/start p_${shoes.id}`)).body;
     assert.match(opened.text, /about Leather shoes\?/);
-    assert.strictEqual(opened.reply_markup.inline_keyboard[0][0].callback_data, `order:${shoes.id}`);
+    assert.match(opened.reply_markup.inline_keyboard[0][0].web_app.url, new RegExp(shoes.id));
     assert.match((await say(`/start p_${theirs.id}`)).body.text, /Write your question/);
     await send(inline(''));
     assert.ok(answer().results.length > 1);

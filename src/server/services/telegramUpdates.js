@@ -12,6 +12,8 @@ import { acceptMessage, answerSoon, markDue } from './answerSoon.js';
 import { pauseEnd } from './assistant.js';
 import { clearDraft, isDraftMode } from './drafts.js';
 import { answerWaitingCustomer, sendDraft } from './inbox.js';
+import { changeOrder, findOrder, ORDER_ACTIONS, orderButtons, orderText } from './orders.js';
+import { cutText } from './ownerAlerts.js';
 import * as telegram from './telegram.js';
 import { aboutOf } from './telegramAbout.js';
 import { findByConnection, isActive, saveConnection } from './telegramAccounts.js';
@@ -121,8 +123,35 @@ export const handleConnection = (business, botId, connection) => (
   Number.isSafeInteger(connection?.user?.id) && typeof connection.id === 'string' ? saveConnection(business.id, botId, connection) : null
 );
 
+export const ORDER_BUTTON = /^o:(\w+):([0-9a-f-]{36})$/;
+
+/** The owner pressed "Confirm", "Paid" or the like under an order. */
+async function handleOrderButton(business, botId, query) {
+  const answer = (text, isProblem = false) => telegram.callBot(business.id, botId, 'answerCallbackQuery', { callback_query_id: query.id, text: text.slice(0, 200), show_alert: isProblem });
+  const [, action, orderId] = query.data.match(ORDER_BUTTON);
+  if (!isUuid(orderId) || !ORDER_ACTIONS.includes(action) || !business.owner_chat_id || String(query.from?.id) !== business.owner_chat_id) {
+    await answer('This button does not work any more.', true);
+    return;
+  }
+  try {
+    const { warning } = await changeOrder(business, orderId, action);
+    await answer(warning || 'Done', !!warning);
+  } catch (err) {
+    if (!(err instanceof UserError)) throw err;
+    await answer(err.message, true);
+  }
+  // The message always shows how the order is now, also when it was changed on the site.
+  const order = await findOrder(business.id, orderId);
+  if (!order || !query.message) return;
+  const place = { chat_id: query.message.chat.id, message_id: query.message.message_id, reply_markup: { inline_keyboard: orderButtons(order) } };
+  const text = orderText(order);
+  if (!query.message.caption) await telegram.callBot(business.id, botId, 'editMessageText', { ...place, text });
+  else await telegram.callBot(business.id, botId, 'editMessageCaption', { ...place, caption: cutText(text, 1024) });
+}
+
 /** A customer pressed a button of the shop, or the owner "Send" or "Skip" under a draft. */
 export async function handleButton(business, botId, query) {
+  if (ORDER_BUTTON.test(query.data)) return handleOrderButton(business, botId, query);
   if (business.id && botId !== telegram.PLATFORM_BOT_ID && isShopButton(query)) return handleShopButton(business, botId, query);
   return handleDraftButton(business, botId, query);
 }

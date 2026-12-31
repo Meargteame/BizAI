@@ -51,7 +51,7 @@ export const PUT = route(member, async (req) => {
   const {
     name, business_type, description, location, phone, email, website,
     opening_hours, currency, onboarding_completed,
-    ai_tone, ai_language_preference, ai_can_capture_leads, ai_can_create_appointments, ai_draft_channels, delivery_info, payment_info,
+    ai_tone, ai_language_preference, ai_can_capture_leads, ai_can_create_appointments, ai_draft_channels, delivery_info, payment_info, takes_orders,
   } = req.body;
   if ([delivery_info, payment_info].some((t) => t !== undefined && t !== null && (typeof t !== 'string' || t.length > MAX_INFO))) {
     return fail(422, `Write at most ${MAX_INFO} characters about delivery and about payment`);
@@ -78,6 +78,7 @@ export const PUT = route(member, async (req) => {
   if (ai_can_capture_leads !== undefined) updates.ai_can_capture_leads = ai_can_capture_leads;
   if (ai_can_create_appointments !== undefined) updates.ai_can_create_appointments = ai_can_create_appointments;
 
+  if (takes_orders !== undefined) updates.takes_orders = takes_orders === true;
   if (delivery_info !== undefined) updates.delivery_info = delivery_info?.trim() || null;
   if (payment_info !== undefined) updates.payment_info = payment_info?.trim() || null;
   if (ai_draft_channels !== undefined) updates.ai_draft_channels = [...new Set(ai_draft_channels)];

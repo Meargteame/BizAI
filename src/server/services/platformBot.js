@@ -227,9 +227,11 @@ async function handleButton(query) {
     return;
   }
   // "Send" or "Skip" under a draft, or "Let the AI answer" with the ID of the chat. One person can get the alerts of several shops.
+  const [, orderId] = String(query.data).match(/^o:\w+:([0-9a-f-]{36})$/) || [];
   const [, messageId] = String(query.data).match(/^\w+:([0-9a-f-]{36})$/) || [];
   const mine = () => db('businesses').where({ owner_bot_id: BOT, owner_chat_id: String(query.from.id) });
-  const business = (isUuid(messageId) && await mine().whereIn('id', db('conversations').where({ ai_draft_for: messageId }).orWhere({ id: messageId }).select('business_id')).first()) || await mine().first();
+  const business = (isUuid(orderId) && await mine().whereIn('id', db('orders').where({ id: orderId }).select('business_id')).first())
+    || (isUuid(messageId) && await mine().whereIn('id', db('conversations').where({ ai_draft_for: messageId }).orWhere({ id: messageId }).select('business_id')).first()) || await mine().first();
   await updates.handleButton(business || {}, BOT, query);
 }
 

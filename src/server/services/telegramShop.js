@@ -3,7 +3,8 @@
  * in the shop's own bot, buttons. Also what happens when a button is pressed,
  * here or in the shop that opens inside Telegram (a Mini App).
  *
- * "Order" only starts a chat with the shop. Nothing is ordered or paid here.
+ * "Order" opens the shop at that product, or starts a chat about it. See
+ * orders.js for what happens then. Nothing is paid here.
  */
 import crypto from 'node:crypto';
 import config from '../config.js';
@@ -13,7 +14,9 @@ import { findOrCreateContact, findOrCreateConversation } from '../lib/channels.j
 import { later } from '../lib/later.js';
 import { safeEqual } from '../lib/webhookAuth.js';
 import { BUTTON_REPLY, withAbout } from './ai.js';
+import { storePhone } from './contacts.js';
 import { clearDraft } from './drafts.js';
+import { alertOrder, customerText, itemLine, placeOrder, readItems } from './orders.js';
 import { alertWaiting } from './ownerAlerts.js';
 import { publicPicture } from './productImages.js';
 import { keyOf } from './productImport.js';
@@ -45,9 +48,10 @@ export function productIn(products, answer, question) {
 /** The buttons under what the shop's bot says. */
 export function shopButtons(business, product = null) {
   const canOpen = config.publicUrl.startsWith('https://'); // Telegram opens nothing else
+  const order = product && canOpen ? { web_app: { url: `${telegram.shopUrl(business.slug)}?product=${product.id}` } } : { callback_data: product ? `order:${product.id}` : 'order' };
   return { inline_keyboard: [
     [
-      { text: '🛒 Order', callback_data: product ? `order:${product.id}` : 'order' },
+      ...(business.takes_orders ? [{ text: '🛒 Order', ...order }] : []),
       ...(canOpen ? [{ text: '🛍 See prices', web_app: { url: telegram.shopUrl(business.slug) } }] : []),
     ],
     [{ text: '💬 Talk to the shop', callback_data: 'talk' }],
@@ -61,7 +65,7 @@ export function shopButtons(business, product = null) {
 export async function extrasFor(conv, answer) {
   if (!['telegram', 'telegram_business'].includes(conv.channel)) return {};
   const [business, products, asked] = await Promise.all([
-    db('businesses').where({ id: conv.business_id }).first('id', 'slug'),
+    db('businesses').where({ id: conv.business_id }).first('id', 'slug', 'takes_orders'),
     db('products').where({ business_id: conv.business_id, }).select('id', 'name', 'image_url', 'is_available'),
     db('messages').where({ conversation_id: conv.id, role: 'user' }).orderBy('created_at', 'desc').first('content', 'about'),
   ]);
@@ -91,6 +95,57 @@ export function describePictures(products, listed) {
   return `\n\nPICTURES: A picture is sent together with your answer by itself when the answer is about only one product and has its name exactly as in the list. ${names.length ? `There are pictures of: ${names.join('; ')}. ` : ''}When a customer asks for a picture of such a product, answer in one sentence with that name, and do not say that you cannot send pictures. ${others}`;
 }
 
+/** The private chat of a person with the shop's bot. `about` is the first thing they want. */
+async function openChat(business, person, about) {
+  const { customerId, leadId } = await findOrCreateContact({
+    businessId: business.id, channel: 'telegram', externalId: String(person.id),
+    name: [person.first_name, person.last_name].filter(Boolean).join(' ').slice(0, 255) || person.username || 'Telegram Contact',
+    notes: person.username ? `Telegram handle: @${person.username}` : null,
+    interest: about.slice(0, 160), captureLead: business.ai_can_capture_leads,
+  });
+  return findOrCreateConversation({
+    businessId: business.id, channel: 'telegram', chatId: String(person.id), customerId, leadId, title: about.slice(0, 80),
+  });
+}
+
+/**
+ * An order from the shop's form. `person` is null on the chat page, where the
+ * customer is only known by what they write. `details` has a normalized phone.
+ * Resolves to { sent, number, conversation_id }; `sent` is false when the bot
+ * cannot write to them yet.
+ */
+export async function orderFromForm(business, person, wanted, details) {
+  const lines = await readItems(business, wanted);
+  const summary = lines.map((l) => itemLine({ ...l, price: null })).join('\n');
+  const conversationId = person ? await openChat(business, person, `Order: ${summary}`)
+    : (await db('conversations').insert({ business_id: business.id, channel: 'web_widget', title: `Order: ${summary}`.slice(0, 80), status: 'open', is_public: true }).returning('id'))[0].id;
+  await storePhone(business.id, conversationId, { phone: details.phone, name: details.name, interest: `Order: ${summary}`.slice(0, 500) });
+  const conv = await db('conversations').where({ id: conversationId }).first();
+  const { order, isNew } = await placeOrder(business, conv, lines, details);
+  if (!isNew) return { sent: true, number: order.number, conversation_id: person ? null : conversationId }; // pressed twice
+
+  const reply = await customerText(business, order, 'placed', person?.language_code);
+  const asks = ['I want to order:', summary, `Phone: ${details.phone}`, details.address && `Address: ${details.address}`, details.note].filter(Boolean).join('\n');
+  const stored = await db.transaction(async (trx) => {
+    const add = async (role, content, external_id = null) => (await trx('messages')
+      .insert({ conversation_id: conversationId, role, content, external_id, created_at: trx.raw('clock_timestamp()') }).returning('id'))[0].id;
+    await add('user', asks);
+    return add('system', reply, BUTTON_REPLY);
+  });
+  await clearDraft(conversationId); // it answers what came before
+  later(() => alertOrder(business, order).catch((err) => console.error('Owner alert error:', err.message)));
+  if (!person) return { sent: true, number: order.number, conversation_id: conversationId };
+  try {
+    const { confirmed } = await telegram.sendMessage(business.id, String(person.id), reply);
+    if (!confirmed) await db('messages').where({ id: stored }).update({ delivery: 'unconfirmed' });
+    return { sent: true, number: order.number, conversation_id: null };
+  } catch (err) {
+    if (!(err instanceof UserError)) throw err;
+    await db('messages').where({ id: stored }).del(); // they never got it
+    return { sent: false, number: order.number, conversation_id: null };
+  }
+}
+
 /**
  * A customer wants to order or to talk to the shop. The shop is told, and the
  * bot says what to write next. `person` is Telegram's data about the customer,
@@ -104,18 +159,10 @@ async function startRequest(business, person, kind, product = null) {
     'wants to talk to the shop',
   ] : [
     product ? `I want to order: ${product.name}` : 'I want to order something',
-    `${product ? `You would like ${product.name}.` : 'What would you like to order?'} Please write how many, and your phone number. ${business.name} will answer in this chat. Nothing is ordered until they confirm it.`,
+    `${product ? `You would like ${product.name}.` : 'What would you like to order?'} Please write how many, your phone number, and the address if you want it delivered. ${business.name} will answer in this chat. Nothing is ordered until they confirm it.`,
     `wants to order${product ? `: ${product.name}` : ''}`,
   ];
-  const { customerId, leadId } = await findOrCreateContact({
-    businessId: business.id, channel: 'telegram', externalId: String(person.id),
-    name: [person.first_name, person.last_name].filter(Boolean).join(' ').slice(0, 255) || person.username || 'Telegram Contact',
-    notes: person.username ? `Telegram handle: @${person.username}` : null,
-    interest: asks.slice(0, 160), captureLead: business.ai_can_capture_leads,
-  });
-  const conversationId = await findOrCreateConversation({
-    businessId: business.id, channel: 'telegram', chatId: String(person.id), customerId, leadId, title: asks.slice(0, 80),
-  });
+  const conversationId = await openChat(business, person, asks);
 
   const stored = await db.transaction(async (trx) => {
     const { handoff_at } = await trx('conversations').where({ id: conversationId }).forUpdate().first('handoff_at');

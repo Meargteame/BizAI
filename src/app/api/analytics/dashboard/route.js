@@ -3,6 +3,7 @@ import { member } from '#server/auth.js';
 import { ok, route } from '#server/http.js';
 import { localDate, startOfDay } from '#server/lib/time.js';
 import { activeConversations } from '#server/lib/activity.js';
+import { SOLD } from '#server/services/orders.js';
 
 // Quick stats for the dashboard home cards
 export const GET = route(member, async (req) => {
@@ -25,6 +26,12 @@ export const GET = route(member, async (req) => {
   const [{ count: followUps }] = await db('leads')
     .where({ business_id: bid, status: 'new' })
     .count('id as count');
+
+  // Sales of the last 7 days: confirmed orders, in the shop's own currency
+  const sales = await db('orders').where({ business_id: bid, currency: req.business.currency || 'ETB' }).whereIn('status', SOLD)
+    .where('confirmed_at', '>=', new Date(today.getTime() - 6 * 24 * 60 * 60 * 1000))
+    .first(db.raw('cast(count(*) as int) as count'), db.raw('cast(coalesce(sum(total), 0) as float) as total'));
+  const { count: newOrders } = await db('orders').where({ business_id: bid, status: 'new' }).first(db.raw('cast(count(*) as int) as count'));
 
   // Recent activity
   const recentLeads = await db('leads')
@@ -63,6 +70,8 @@ export const GET = route(member, async (req) => {
       conversations: parseInt(totalConversations),
       appointments: parseInt(appointments),
       follow_ups: parseInt(followUps),
+      sales: { ...sales, currency: req.business.currency || 'ETB' },
+      new_orders: newOrders,
     },
     recent_activity: activity.slice(0, 10),
   });

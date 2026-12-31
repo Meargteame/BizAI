@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
-import { matchProducts, normalizePhone } from '#server/services/actions.js';
+import { matchProducts } from '#server/services/actions.js';
+import { normalizePhone } from '#server/services/contacts.js';
 
 test('Phone numbers are written one way, and only complete ones count', () => {
   for (const [written, expected] of [

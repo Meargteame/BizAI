@@ -6,6 +6,9 @@
 import db from '../db/connection.js';
 import { later } from '../lib/later.js';
 import { reportProblem } from '../lib/alerts.js';
+import { UserError } from '../http.js';
+import { normalizePhone, storePhone } from './contacts.js';
+import { alertOrder, changeOrder, describeOrder, ordersIn, placeOrder, readItems } from './orders.js';
 import { alertWaiting } from './ownerAlerts.js';
 import { publicPicture } from './productImages.js';
 
@@ -49,46 +52,20 @@ function findProduct({ products, business }, { query }) {
   };
 }
 
-/** One way of writing it, or null when it is not a full number: 0911 22 33 44 → +251911223344 */
-export function normalizePhone(value) {
-  const digits = text(value, 40).replace(/\D/g, '');
-  if (/^0[79]\d{8}$/.test(digits)) return `+251${digits.slice(1)}`;
-  if (/^[79]\d{8}$/.test(digits)) return `+251${digits}`;
-  return digits.length >= 10 && digits.length <= 15 && !digits.startsWith('0') ? `+${digits}` : null;
+/** { phone }, or { reason } when it cannot be used. The AI must not fill in a number that the customer never wrote. */
+function readPhone(value, asked) {
+  const phone = normalizePhone(value);
+  if (!phone) return { reason: 'That is not a complete phone number. Ask the customer to check it.' };
+  return asked.replace(/[\s().+-]/g, '').includes(phone.slice(-9)) ? { phone } : { reason: 'The customer has not written this number.' };
 }
 
 async function saveContact({ business, conversationId, asked }, args) {
-  const phone = normalizePhone(args.phone);
-  if (!phone) return { saved: false, reason: 'That is not a complete phone number. Ask the customer to check it.' };
-  // The AI must not fill in a number that the customer never wrote.
-  if (!asked.replace(/[\s().+-]/g, '').includes(phone.slice(-9))) return { saved: false, reason: 'The customer has not written this number.' };
+  const { phone, reason } = readPhone(args.phone, asked);
+  if (reason) return { saved: false, reason };
   const name = text(args.name, 255);
   const interest = text(args.interest, 500);
 
-  const isNewPhone = await db.transaction(async (trx) => {
-    const conv = await trx('conversations').where({ id: conversationId, business_id: business.id }).forUpdate().first();
-    let customer = conv.customer_id && await trx('customers').where({ id: conv.customer_id, business_id: business.id }).first();
-    if (!customer) {
-      // Never an existing customer with the same number: anybody can type one.
-      [customer] = await trx('customers').insert({ business_id: business.id, name: name || 'Chat visitor', phone, notes: 'Left a phone number in a chat' }).returning('*');
-    } else if (!customer.phone) {
-      await trx('customers').where({ id: customer.id }).update({ phone, updated_at: new Date() });
-    }
-    let lead = await trx('leads').where({ business_id: business.id, customer_id: customer.id }).orderBy('created_at', 'desc').first('id', 'phone');
-    const isNew = lead?.phone !== phone;
-    if (lead) {
-      await trx('leads').where({ id: lead.id }).update({ phone, updated_at: new Date(), ...(interest && { interest }) });
-    } else {
-      [lead] = await trx('leads').insert({
-        business_id: business.id, customer_id: customer.id, name: name || customer.name, phone, status: 'new', source: conv.channel, interest: interest || null,
-      }).returning('id');
-      await trx('analytics_events').insert({
-        business_id: business.id, event_type: 'lead_captured', event_data: JSON.stringify({ channel: conv.channel, lead_id: lead.id, customer_id: customer.id }),
-      });
-    }
-    await trx('conversations').where({ id: conv.id }).update({ customer_id: customer.id, lead_id: lead.id });
-    return isNew;
-  });
+  const isNewPhone = await storePhone(business.id, conversationId, { phone, name, interest });
   return { saved: true, phone, always: isNewPhone, alert: `saved their phone number: ${phone}` };
 }
 
@@ -97,6 +74,40 @@ async function requestHandoff({ business, conversationId }, args) {
   await db('conversations').where({ id: conversationId, business_id: business.id })
     .update({ handoff_at: db.fn.now(), handoff_reason: reason });
   return { told_the_shop: true, note: 'The shop sees the request. Now answer everything the customer asked that you can, such as the price or the total, and say that the shop will answer the rest in this chat. Do not promise when.', alert: `passed this on to you: ${reason}` };
+}
+
+async function createOrder({ business, conversationId, asked, channel, onOrder }, args) {
+  const given = args.phone ? readPhone(args.phone, asked) : {};
+  if (given.reason) return { ordered: false, reason: given.reason };
+  const name = text(args.name, 255);
+  const conv = await db('conversations').where({ id: conversationId, business_id: business.id }).first();
+  const known = conv.customer_id && await db('customers').where({ id: conv.customer_id }).first('phone');
+  // On Telegram the shop can always write back. The chat page may be closed by then.
+  if (!given.phone && !known?.phone && channel === 'web_widget') return { ordered: false, reason: 'Ask for a phone number first: without it the shop cannot reach them.' };
+  try {
+    const lines = await readItems(business, args.items);
+    if (given.phone) await storePhone(business.id, conversationId, { phone: given.phone, name, interest: lines.map((l) => `${l.quantity} × ${l.name}`).join(', ').slice(0, 500) });
+    const { order, isNew, isChanged } = await placeOrder(business, conv, lines, {
+      name, phone: given.phone, address: text(args.address, 500), note: text(args.note, 1000),
+    }, { replace: true });
+    if (isNew || isChanged) {
+      later(() => alertOrder(business, order, { intro: isChanged ? 'The customer has changed this order:' : null }).catch((err) => console.error('Owner alert error:', err.message)));
+    }
+    onOrder(order);
+    return { ordered: true, order: describeOrder(order), note: 'The shop has been told and will confirm it in this chat. Repeat the products, the total and the address in one or two sentences, and say that the shop still has to confirm it. Do not call request_handoff for it.' };
+  } catch (err) {
+    if (err instanceof UserError) return { ordered: false, reason: err.message };
+    throw err;
+  }
+}
+
+async function cancelOrder({ business, conversationId }, args) {
+  const order = (await ordersIn(conversationId)).find((o) => o.number === Number(args.number));
+  if (!order) return { cancelled: false, reason: 'This customer has no order with this number.' };
+  if (order.status !== 'new') return { cancelled: false, reason: `${describeOrder(order)} Only the shop can cancel it now: use request_handoff.` };
+  const { order: cancelled } = await changeOrder(business, order.id, 'cancel', { silent: true });
+  later(() => alertOrder(business, cancelled, { intro: 'The customer does not want this order any more:' }).catch((err) => console.error('Owner alert error:', err.message)));
+  return { cancelled: true };
 }
 
 const string = (description) => ({ type: 'string', description });
@@ -115,21 +126,51 @@ const ACTIONS = {
       required: ['phone'],
     },
   },
+  create_order: {
+    run: createOrder,
+    description: 'Passes an order on to the shop, which then confirms it. Use it as soon as the customer clearly wants to buy and you know what, how many and (if they have one to give) their phone number. Always send the whole order: if there is already one that the shop has not confirmed, this takes its place. A question about a price or about stock is not an order.',
+    parameters: {
+      type: 'object',
+      properties: {
+        items: {
+          type: 'array', description: 'Everything they want',
+          items: {
+            type: 'object',
+            properties: {
+              product: string('The exact name from the product list'), option: string('The exact option from the list, such as a size, if the product has options'),
+              quantity: { type: 'integer', description: 'How many. 1 if they want one.' },
+            },
+            required: ['product', 'quantity'],
+          },
+        },
+        phone: string('Their phone number as they wrote it'), name: string('Their name, if they gave it'),
+        address: string('Where to deliver it, in their words'), note: string('Anything else the shop has to know, in a few words'),
+      },
+      required: ['items'],
+    },
+  },
+  cancel_order: {
+    run: cancelOrder,
+    description: 'Cancels an order that the shop has not confirmed yet, when the customer clearly says that they do not want it any more.',
+    parameters: { type: 'object', properties: { number: { type: 'integer', description: 'The number of the order' } }, required: ['number'] },
+  },
   request_handoff: {
     run: requestHandoff,
-    description: 'Tells the shop that this customer needs a person. Use it when the customer asks for a person, wants to order or pay, complains, or needs something that only the shop can decide. Call it at once, before you answer: do not ask the customer whether you should, and do not say that the shop will help without calling it. A question about a price, total, size, delivery or opening hours is not a reason, and neither is a product that the shop does not have.',
+    description: 'Tells the shop that this customer needs a person. Use it when the customer asks for a person, complains, has a problem with a payment, or needs something that only the shop can decide. Call it at once, before you answer: do not ask the customer whether you should, and do not say that the shop will help without calling it. A question about a price, total, size, delivery or opening hours is not a reason, and neither is a product that the shop does not have.',
     parameters: { type: 'object', properties: { reason: string('What the customer needs, in one short sentence in English') }, required: ['reason'] },
   },
 };
 
 /**
  * The actions possible in this conversation, or null when there are none.
- * `asked` is everything the customer has written.
+ * `asked` is everything the customer has written. With
+ * `canOrder` it can order; `onOrder` then gets the order.
  */
-export function actionsFor({ business, products, conversationId, asked, question, draftsOnly }) {
+export function actionsFor({ business, products, conversationId, channel, asked, question, draftsOnly, canOrder, onOrder }) {
   const names = [];
   if (products.length > MAX_LISTED_PRODUCTS) names.push('find_product');
   if (business.ai_can_capture_leads) names.push('save_contact');
+  if (canOrder) names.push('create_order', 'cancel_order');
   if (!draftsOnly) names.push('request_handoff'); // with drafts, a person reads every message anyway
   if (!names.length) return null;
 
@@ -139,7 +180,7 @@ export function actionsFor({ business, products, conversationId, asked, question
     async run(name, args) {
       if (!names.includes(name)) return { error: 'There is no such function.' };
       try {
-        const { alert, always = false, ...result } = await ACTIONS[name].run({ business, products, conversationId, asked }, args || {});
+        const { alert, always = false, ...result } = await ACTIONS[name].run({ business, products, conversationId, channel, asked, onOrder }, args || {});
         if (alert) {
           later(() => alertWaiting(business, conversationId, { question, reason: alert, always }).catch((err) => console.error('Owner alert error:', err.message)));
         }

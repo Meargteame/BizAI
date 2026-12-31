@@ -17,7 +17,9 @@ const SEND_FILE = {
 };
 const CHANNEL_NAMES = { web_widget: 'chat page', telegram: 'Telegram bot', telegram_business: 'your Telegram', whatsapp: 'WhatsApp' };
 
-const cut = (text, max) => (text.length > max ? `${text.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '')}…` : text);
+export const cutText = (text, max) => (text.length > max ? `${text.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '')}…` : text);
+
+const cut = cutText;
 
 const signature = (businessId, botId, expires) => crypto.createHmac('sha256', config.channelWebhookSecret)
   .update(`owner-alerts:${businessId}:${botId}:${expires}`).digest('hex').slice(0, 32);
@@ -111,6 +113,12 @@ export async function alertDraft(business, conversationId, { messageId, question
 const messageLimit = rateLimit({
   name: 'message-alerts', windowMs: 60 * 60 * 1000, max: MESSAGES_AN_HOUR, key: (req) => req.conversationId, message: 'Too many alerts',
 });
+
+const ordersLimit = rateLimit({
+  name: 'order-alerts', windowMs: 60 * 60 * 1000, max: 30, key: (req) => req.source, message: 'Too many alerts',
+});
+/** Whether there were too many orders lately. Anybody can order on the chat page, so there all count together. */
+export const orderAlertLimit = (businessId, { channel, conversation_id: chat }) => ordersLimit({ source: channel === 'web_widget' ? businessId : String(chat), finished: [] });
 
 /** A message in a chat that the owner is answering, while the AI is quiet. */
 export async function alertMessage(business, conversationId, { question, file = null }) {

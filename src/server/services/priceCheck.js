@@ -103,6 +103,9 @@ function namesOf(product) {
   return [...new Set([full, full.replace(/\s*\([^)]*\)\s*$/, '')])].filter((name) => name.length > 1);
 }
 
+/** A name inside a longer word is not that product: "Hat" in "that". Amharic puts prefixes before a name, so only Latin letters count. */
+const wholeName = (name) => new RegExp(`(?<![a-z\\d])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'gu');
+
 /**
  * The amounts in a sentence, and which products each could be the price of.
  * Longer names are matched first, so "Coffee beans" is not also taken for
@@ -113,8 +116,8 @@ function clausesOf(sentence, products) {
   const named = [];
   const FIRST_MARK = 0xe000; // characters without a meaning, so they survive the split below
   for (const name of [...new Set(products.flatMap(namesOf))].sort((a, b) => b.length - a.length)) {
-    if (!text.includes(name)) continue;
-    text = text.replaceAll(name, String.fromCharCode(FIRST_MARK + named.length));
+    if (!wholeName(name).test(text)) continue;
+    text = text.replace(wholeName(name), String.fromCharCode(FIRST_MARK + named.length));
     named.push(products.filter((p) => namesOf(p).includes(name)));
   }
   // A comma inside a number does not end a clause.

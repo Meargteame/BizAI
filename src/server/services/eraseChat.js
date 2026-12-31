@@ -22,6 +22,10 @@ async function erase(trx, businessId, customerId, conv = null) {
       .orWhereRaw("event_data->>'appointment_id' = any(?)", [appointments])
       .orWhereRaw("event_data->>'customer_id' = ?", [customer?.id || '']))
     .update({ event_data: trx.raw("event_data - 'chat_id' - 'conversation_id' - 'customer_id' - 'lead_id' - 'appointment_id'") });
+  // What was sold stays in the shop's numbers, without anything about the person.
+  const orders = () => mine('orders').where((q) => { q.whereIn('conversation_id', chats); if (customer) q.orWhere({ customer_id: customer.id }); });
+  await orders().whereIn('status', ['new', 'cancelled']).del();
+  await orders().update({ customer_name: null, phone: null, address: null, note: null, customer_id: null, conversation_id: null });
   await mine('conversations').whereIn('id', chats).del(); // with their messages
   await mine('appointments').whereIn('id', appointments).del();
   await mine('leads').whereIn('id', leads).del();
@@ -31,7 +35,7 @@ async function erase(trx, businessId, customerId, conv = null) {
 
 /**
  * Deletes a chat and everything saved about the customer in it: their other
- * chats, contact details, leads and appointments. The counts in the statistics
+ * chats, contact details, leads, appointments and open orders. The counts in the statistics
  * stay, without anything that points to the person.
  * Returns false when this business has no such chat.
  */

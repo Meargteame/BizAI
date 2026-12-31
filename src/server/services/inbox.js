@@ -108,7 +108,7 @@ export async function sendDraft(conv, messageId, content = conv.ai_draft) {
   const unchanged = text === conv.ai_draft.trim();
   if (unchanged) {
     // The owner may have changed a price since. They were shown the warnings.
-    const wrong = (await findOutdatedAmounts(conv.business_id, await loadHistory(conv.id, HISTORY), text))
+    const wrong = (await findOutdatedAmounts(conv.business_id, conv.id, await loadHistory(conv.id, HISTORY), text))
       .filter((amount) => !conv.ai_draft_warnings?.includes(amount));
     if (wrong.length) throw new UserError(409, `The prices in this draft have changed: ${wrong.join(', ')}. Change the text in Sellumi.ai before sending it.`);
   }
