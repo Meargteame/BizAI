@@ -57,8 +57,8 @@ export default function LoginPage() {
           <div className="au-chat">
             <div className="them">Hi, do you deliver to Bole?</div>
             <div className="us">Yes, we deliver to Bole the same day.</div>
-            <div className="them" lang="am">ዋጋው ስንት ነው?</div>
-            <div className="us" lang="am">1 ኪሎ ቡና 850 ብር ነው።</div>
+            <div className="them">How much is it?</div>
+            <div className="us">1 kg of coffee is 850 Birr.</div>
           </div>
         </>
       }

@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { startTestApp, aiReply, ROOT } from '../helpers/testApp.js';
 
 test('The production server', async (t) => {
-  const app = await startTestApp({ realServer: true, env: { LLM_API_KEY: 'k', LLM_MODEL: 'gemini-3.5-flash-lite', PUBLIC_RATE_LIMIT_PER_MINUTE: '5' } });
+  const app = await startTestApp({ realServer: true, env: { CONTACT_EMAIL: 'privacy@bizai.example', LLM_API_KEY: 'k', LLM_MODEL: 'gemini-3.5-flash-lite', PUBLIC_RATE_LIMIT_PER_MINUTE: '5' } });
   t.after(() => app.close());
   app.ai.handler = () => aiReply('ok');
   const { request } = app;
@@ -31,6 +31,13 @@ test('The production server', async (t) => {
     assert.strictEqual(status, 200);
     assert.match(text, /Turn Conversations/);
     assert.match(text, /Frequently Asked/);
+  });
+
+  await t.test('the privacy page shows the address from the settings', async () => {
+    const { status, text } = await request('GET', '/privacy');
+    assert.strictEqual(status, 200);
+    assert.match(text, /mailto:privacy@bizai\.example/);
+    assert.match(text, /Gemini/);
   });
 
   await t.test('unknown pages and API routes are a 404', async () => {

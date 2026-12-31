@@ -288,22 +288,22 @@ async function seed() {
     {
       conversation_id: conv1.id,
       role: 'user',
-      content: 'ሰላም! የይርጋጨፌ ቡና አለችሁ? ዋጋውስ ስንት ነው?',
+      content: 'Hello! Do you have Yirgacheffe coffee? How much is it?',
     },
     {
       conversation_id: conv1.id,
       role: 'assistant',
-      content: 'ጤና ይስጥልኝ! አዎ፣ አዲስ የተቆላ Yirgacheffe Grade 1 Natural (250g) አለን። ዋጋው 650 የኢትዮጵያ ብር ነው። ቦሌ አካባቢ ከሆኑ በዛሬው ቀን ማድረስ እንችላለን።',
+      content: 'Hello! Yes, we have freshly roasted Yirgacheffe Grade 1 Natural (250g) for 650 ETB. In the Bole area we can deliver today.',
     },
     {
       conversation_id: conv1.id,
       role: 'user',
-      content: 'እሺ 2 ቦርሳ እፈልጋለሁ። በቴሌብር መክፈል እችላለሁ?',
+      content: 'OK, I want 2 bags. Can I pay with Telebirr?',
     },
     {
       conversation_id: conv1.id,
       role: 'assistant',
-      content: 'በጣም ጥሩ! አዎ፣ በቴሌብር በቀላሉ መክፈል ይችላሉ። ስምዎትንና አድራሻዎትን ቢነግሩን ትዕዛዝዎን ወዲያውኑ እናዘጋጃለን።',
+      content: 'Great! Yes, you can pay with Telebirr. Send us your name and address and we will prepare your order.',
     },
   ]);
 

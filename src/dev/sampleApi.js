@@ -54,7 +54,7 @@ const data = {
   ],
   conversations: [
     chat('Abebe Girma', 'telegram', '+251 922 334 455', [['user', 'Hello, are you open today?', 14], ['assistant', 'Yes, we are open until 20:30.', 13], ['user', 'Can I speak to the owner about a monthly order?', 6]]),
-    chat('Hana Bekele', 'web_widget', '+251 911 223 344', [['user', 'ሰላም! ዋጋው ስንት ነው?', 40], ['assistant', 'ሰላም! Yirgacheffe 1 ኪሎ 850 ብር ነው።', 39]]),
+    chat('Hana Bekele', 'web_widget', '+251 911 223 344', [['user', 'Hello! How much is it?', 40], ['assistant', 'Hello! 1 kg of Yirgacheffe is 850 birr.', 39]]),
     chat('Dawit Alemu', 'web_widget', '+251 944 556 677', [['user', 'Do you deliver to offices?', 95], ['assistant', 'Yes, we deliver in Addis Ababa on the same day.', 94], ['owner', 'Hello Dawit, I can visit tomorrow at 10:00.', 80]]),
     chat('Sara Kebede', 'telegram', '+251 955 667 788', [['user', 'Is the tasting good for beginners?', 1500], ['assistant', 'Yes. It takes one hour and is for two people.', 1499]]),
   ],
@@ -62,8 +62,8 @@ const data = {
 
 const draftFor = (conv, text, warnings = []) => Object.assign(conv, { drafts_only: true, ai_draft: text, ai_draft_for: conv.messages.at(-1).id, ai_draft_warnings: warnings });
 data.conversations.unshift(draftFor(
-  chat('Liya Tesfaye', 'telegram_business', '+251 966 778 899', [['user', 'ሰላም! Yirgacheffe አለ?', 4], ['user', '2 ኪሎ ስንት ይሆናል?', 3]]),
-  'ሰላም ሊያ! አዎ፣ Yirgacheffe አለን። 2 x 850 = 1700 ብር ይሆናል።',
+  chat('Liya Tesfaye', 'telegram_business', '+251 966 778 899', [['user', 'Hello! Do you have Yirgacheffe?', 4], ['user', 'How much would 2 kg be?', 3]]),
+  'Hello Liya! Yes, we have Yirgacheffe. 2 x 850 = 1700 birr.',
 ));
 data.conversations.push(Object.assign(
   chat('Samuel Haile', 'telegram', null, [['user', 'I want 20 kg for a wedding. Can I talk to someone?', 160], ['assistant', 'I told the shop. They will answer you here.', 159]]),
@@ -136,6 +136,21 @@ function answer(method, path, query, body) {
     if (key === 'business') return { business, ai_enabled: true, products: data.products.filter((p) => p.is_available), faqs: data.faqs, policies: [] };
     if (key === 'chat') return method === 'post' ? { conversation_id: 'preview', sent_message_id: id(), message_id: id(), reply: NOTE } : refuse(404, 'Conversation not found');
     return {};
+  }
+
+  if (area === 'products' && key === 'read') {
+    return [
+      { name: 'Guji, 1 kg', description: 'Fruity, washed', price: 900, currency: 'ETB', is_available: true, note: null, existing: null },
+      { name: 'Ceramic cup', description: null, price: null, currency: 'ETB', is_available: true, note: 'More than one price: 150, 120', existing: null },
+      { name: 'Sidamo, 500 g', description: null, price: 480, currency: 'ETB', is_available: true, note: null, existing: { price: '450.00', currency: 'ETB' } },
+    ];
+  }
+  if (area === 'products' && key === 'import') {
+    const same = (p) => data.products.find((q) => q.name === p.name);
+    const added = body.products.filter((p) => !same(p));
+    body.products.filter(same).forEach((p) => Object.assign(same(p), { price: p.price ?? same(p).price }));
+    data.products.unshift(...added.map((p) => ({ id: id(), created_at: ago(0), ...p })));
+    return { added: added.length, updated: body.products.length - added.length };
   }
 
   // Products, leads, appointments and FAQs all work the same way

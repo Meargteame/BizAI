@@ -43,7 +43,7 @@ async function welcome(business, botId, payload, message) {
   }
   // "Manage bot" above a chat in the owner's own account
   if (payload?.startsWith('bizChat')) return `Your chats are at ${config.publicUrl}/conversations`;
-  return `Welcome to ${business.name}! Write your question here.\n\nእንኳን ወደ ${business.name} በደህና መጡ! ጥያቄዎን እዚህ ይጻፉ።`;
+  return `Welcome to ${business.name}! Write your question here.`;
 }
 
 // Real incoming Telegram Bot Webhook

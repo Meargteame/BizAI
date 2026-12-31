@@ -190,6 +190,24 @@ test('Core journeys in a browser', async (t) => {
     app.ai.handler = () => aiReply('A haircut is 300 ETB.');
   });
 
+  await t.test('the owner pastes a price list, corrects it and saves it', async () => {
+    const owner = await browser.newPage();
+    await owner.goto(`${app.url}/login`);
+    await signIn(owner);
+    await owner.waitForPath('/dashboard');
+    await owner.click('Products');
+    await owner.click('Paste a list');
+    await owner.type('.bz-modal textarea', 'Beard trim - 150\nማኒኪዩር 250 ብር\nBraids 800-1200 birr');
+    await owner.click('Find products');
+    await owner.waitForText('Found 3 products');
+    await owner.waitForText('More than one price: 800, 1,200');
+    await owner.type('input[aria-label="Price of Braids in ETB"]', '900');
+    await owner.click('Save 3 products');
+    await owner.waitForText('3 products added.');
+    const saved = await app.db('products').whereIn('name', ['Beard trim', 'ማኒኪዩር', 'Braids']).orderBy('price');
+    assert.deepStrictEqual(saved.map((p) => Number(p.price)), [150, 250, 900]);
+  });
+
   await t.test('the owner connects a Telegram bot', async () => {
     app.telegram.handler = ({ method }) => ({ ok: true, result: method === 'getMe' ? { id: 123456, username: 'abeba_salon_bot' } : true });
     const owner = await browser.newPage();

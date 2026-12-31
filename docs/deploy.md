@@ -36,6 +36,7 @@ Fill in at least these. Run `openssl rand -hex 32` once for each secret, and nev
 | `LLM_API_KEY` | your Gemini key |
 | `SMTP_URL`, `MAIL_FROM` | your email account |
 | `ALERT_EMAIL` | where you want to hear about problems |
+| `CONTACT_EMAIL` | shown on your privacy page, for people who want their data deleted |
 
 `docker-compose.yml` sets `DATABASE_URL`, `PUBLIC_URL`, `PORT` and `TRUST_PROXY_HOPS` itself.
 
@@ -91,5 +92,5 @@ Visitors see an error for a few seconds while the app restarts. To go back, chec
 - Run **one** app container. Rate limits are counted in its memory.
 - Behind Cloudflare's proxy, every visitor would look the same to the rate limits. Turn that proxy off (grey cloud), or set Caddy's `trusted_proxies` first.
 - Use a server whose disk is encrypted, or turn that on when you order it. The database holds customers' names, phone numbers and chats. Bot tokens are also encrypted by the app itself.
-- Telegram requires bots that handle personal chats to have a privacy policy. Write one that says what is saved, that Google's Gemini AI reads the chats, and how to have them deleted. Set its address for your bot in @BotFather.
+- Telegram requires bots that handle personal chats to have a privacy policy. BizAI has one at `https://your-domain/privacy`: set that address for your bot in @BotFather. It describes what the code does; have the text checked by a lawyer.
 - Before real customers write to it: have the privacy text and the storage of personal data outside Ethiopia checked by an Ethiopian lawyer.

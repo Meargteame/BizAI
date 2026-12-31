@@ -119,6 +119,7 @@ const config = {
 
   // Where problems on the server are reported, if email is set up
   alertEmail: process.env.ALERT_EMAIL || '',
+  contactEmail: process.env.CONTACT_EMAIL || '', // shown on the privacy page
 
   // Rate limiting
   publicRateLimitPerMinute: parseInt(process.env.PUBLIC_RATE_LIMIT_PER_MINUTE || '30', 10),

@@ -489,6 +489,14 @@ h1, h2, h3, h4, h5 { font-family: var(--font-heading); font-weight: 600; line-he
 .bz-modal-body { display: flex; flex-direction: column; gap: 16px; }
 .bz-modal-footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
 
+/* ── Checking pasted products ────────────────── */
+.bz-import { list-style: none; margin: 14px 0 0; padding: 0; }
+.bz-import-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) 104px auto; align-items: center; gap: 8px 10px; padding: 12px 0; border-top: 1px solid var(--border); }
+.bz-import input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
+.bz-import-more { grid-column: 2 / -1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.bz-import-warn { color: var(--warning); }
+.bz-import-foot { position: sticky; bottom: -22px; margin: 0 -22px -22px; padding: 14px 22px; background: var(--bg-card, #161718); border-top: 1px solid var(--border); }
+
 /* ── Empty State ─────────────────────────────── */
 .bz-empty {
   display: flex; flex-direction: column;

@@ -57,7 +57,7 @@ The reports in `docs/` were written before the move to Next.js. Where they say `
 
 2. **AI Business Assistant Co-Pilot**:
    - Owner interactive chat grounded in live business data
-   - Automatic Amharic (አማርኛ) and English language detection and responses
+   - Automatic Amharic and English language detection and responses
    - 1-Click follow-up message composer with customized tone (Friendly, Professional, Special Offer)
    - Social media & Telegram promo post generator
    - Conversation summarizer
@@ -166,6 +166,8 @@ It needs `LLM_API_KEY` in `.env` and costs a few cents. It checks amounts, facts
 | `/api/auth/login` | `POST` | Authenticate & get JWT |
 | `/api/business` | `GET`, `PUT` | Manage business profile & hours |
 | `/api/products` | `GET`, `POST`, `PUT`, `DELETE` | Product & service catalog management |
+| `/api/products/read` | `POST` | Find products in pasted Telegram posts or a price list |
+| `/api/products/import` | `POST` | Save many products at once; a product with the same name gets the new price |
 | `/api/faqs` | `GET`, `POST`, `PUT`, `DELETE` | FAQ knowledge management |
 | `/api/policies` | `GET`, `POST` | Payment, delivery, & return policies |
 | `/api/leads` | `GET`, `POST`, `PUT`, `DELETE` | Leads pipeline management |

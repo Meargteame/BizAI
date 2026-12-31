@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import ImportModal from './ImportModal';
 import Layout from '@/components/layout/Layout';
 import { Chips, Empty, Field, ListState, Modal, SearchBox } from '@/components/ui/parts';
 import api from '@/lib/api';
@@ -96,6 +97,8 @@ export default function ProductsPage() {
   const [category, setCategory] = useState('all');
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [message, setMessage] = useState('');
   const products = data || [];
 
   const handleDelete = async (product) => {
@@ -121,9 +124,12 @@ export default function ProductsPage() {
       title="Products"
       subtitle="The AI uses these to answer price questions"
       actions={
-        <button type="button" className="bz-btn bz-btn--primary" onClick={() => setModal('new')} aria-label="Add product">
-          <PlusIcon size={15} /> <span className="bz-hide-phone">Add product</span>
-        </button>
+        <>
+          <button type="button" className="bz-btn bz-btn--secondary" onClick={() => setImporting(true)}>Paste a list</button>
+          <button type="button" className="bz-btn bz-btn--primary" onClick={() => setModal('new')} aria-label="Add product">
+            <PlusIcon size={15} /> <span className="bz-hide-phone">Add product</span>
+          </button>
+        </>
       }
     >
       {products.length > 0 && (
@@ -134,10 +140,12 @@ export default function ProductsPage() {
       )}
       {error && <div className="bz-error-box" role="alert" style={{ marginBottom: 14 }}>{error}</div>}
 
+      {message && <div className="bz-success-box" role="status" style={{ marginBottom: 14 }}>{message}</div>}
+
       {!data ? <ListState loading={loading} onRetry={reload} /> : visible.length === 0 ? (
         <div className="bz-card">
           <Empty icon={PackageIcon} title={products.length === 0 ? 'No products yet' : 'No products match'}>
-            {products.length === 0 ? 'Add what you sell. The AI uses it to answer customers who ask about prices.' : 'Try another category or search.'}
+            {products.length === 0 ? 'Paste your Telegram posts or price list to add everything at once. The AI uses it to answer customers who ask about prices.' : 'Try another category or search.'}
           </Empty>
         </div>
       ) : (
@@ -167,6 +175,13 @@ export default function ProductsPage() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {importing && (
+        <ImportModal
+          onClose={() => setImporting(false)}
+          onSaved={(text) => { setImporting(false); setMessage(text); reload(); }}
+        />
       )}
 
       {modal && (

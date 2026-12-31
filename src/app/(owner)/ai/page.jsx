@@ -77,7 +77,7 @@ export default function AIChatPage() {
         {messages.length === 0 ? (
           <div className="bz-copilot-start">
             <div className="bz-orb"><SparklesIcon size={26} /></div>
-            <h2>Selam! What do you need?</h2>
+            <h2>Hello! What do you need?</h2>
             <p>I know your products, leads and appointments. Write in English or Amharic.</p>
             <div className="bz-suggestions">
               {SUGGESTIONS.map(s => <button key={s} type="button" className="bz-suggestion" onClick={() => send(s)}>{s}</button>)}

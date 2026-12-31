@@ -70,7 +70,7 @@ export function moneyIn(text) {
 }
 
 /** Numbers without a currency that are not a time, date, phone number or size. */
-function bareNumbersIn(text) {
+export function bareNumbersIn(text) {
   const rest = [MONEY, PERCENT, ...NOT_AMOUNTS].reduce((left, pattern) => left.replace(pattern, ' ; '), text);
   return [...rest.matchAll(new RegExp(`(?<![a-z\\d.])(${NUMBER})(${THOUSAND})?`, 'giu'))]
     .map((m) => ({ value: toNumber(m[1], m[2]), text: m[0].trim() }));

@@ -60,7 +60,7 @@ function ChatPreview({ biz, hours, product }) {
         <span><ClockIcon size={14} />{hoursText}</span>
       </div>
       <div className="au-chat">
-        <div className="us">{product.name.trim() ? `How much is ${product.name.trim()}?` : 'ሰላም! What do you sell?'}</div>
+        <div className="us">{product.name.trim() ? `How much is ${product.name.trim()}?` : 'Hello! What do you sell?'}</div>
         <div className="them">
           {!product.name.trim() ? (biz.description.trim() || 'Your assistant answers here, using what you enter.')
             : product.price ? `${product.name.trim()} is ${Number(product.price).toLocaleString('en-US')} Birr.`
@@ -180,7 +180,7 @@ function DoneStep({ url, onDashboard }) {
 const TEXT = {
   1: ['Tell us about your business', 'Only the name is required. You can change everything later.'],
   2: ['When are you open?', 'Customers often ask this first.'],
-  3: ['Add something you sell', 'One is enough to start. Add the rest from your dashboard.'],
+  3: ['Add something you sell', 'One is enough to start. Later you can paste your whole price list under Products.'],
   [DONE]: ['Your chat page is ready', 'Send this link to customers, or put it on your social media pages.'],
 };
 

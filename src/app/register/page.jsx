@@ -61,6 +61,7 @@ export default function RegisterPage() {
         <AuthField label="Email address" type="email" name="email" value={form.email} onChange={handle} placeholder="you@business.com" autoComplete="email" />
         <AuthField label="Password" hint="Use at least 8 characters." type="password" name="password" value={form.password} onChange={handle} placeholder="Choose a password" autoComplete="new-password" />
         <AuthSubmit loading={loading} loadingText="Creating account…">Create account</AuthSubmit>
+        <p className="au-legal"><Link href="/privacy">How BizAI handles your data</Link></p>
       </form>
     </AuthLayout>
   );

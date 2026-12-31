@@ -7,8 +7,8 @@ import api from '@/lib/api';
 import usePolling from '@/lib/usePolling';
 import { SendIcon, CalendarIcon, ClockIcon, MapPinIcon, PhoneIcon, UsersIcon, XIcon } from '@/components/icons/Icons';
 
-const WELCOME = "ሰላም! እንዴት ልርዳዎት?\n\nHello! I'm the AI assistant here. Ask me anything, in Amharic or English.";
-const WELCOME_NO_AI = 'ሰላም! Hello! Leave us a message and we will get back to you.';
+const WELCOME = "Hello! I'm the AI assistant here. Ask me anything, in Amharic or English.";
+const WELCOME_NO_AI = 'Hello! Leave us a message and we will get back to you.';
 const QUESTIONS = ['What are your prices?', 'What are your hours?', 'Where are you located?', 'How do I pay?'];
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -411,7 +411,7 @@ export default function PublicWidgetPage() {
             />
             <button type="button" aria-label="Send" onClick={() => send()} disabled={!input.trim() || sending}><SendIcon size={18} /></button>
           </div>
-          <p className="ct-powered">Powered by <Link href="/" target="_blank">BizAI</Link></p>
+          <p className="ct-powered">An AI answers here. Powered by <Link href="/" target="_blank">BizAI</Link> · <Link href="/privacy" target="_blank">Privacy</Link></p>
         </div>
       </main>
     </div>

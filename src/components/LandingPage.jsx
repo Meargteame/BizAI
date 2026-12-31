@@ -2,46 +2,46 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import LightFountain from '@/components/LightFountain';
 import {
   SparklesIcon, MessagesIcon, UsersIcon, CalendarIcon, PackageIcon, HomeIcon,
-  GlobeIcon, SendIcon, PlusIcon, ZapIcon, BriefcaseIcon, ClockIcon, CoffeeIcon,
+  GlobeIcon, SendIcon, PlusIcon, ZapIcon, ClockIcon, HeartIcon, PhoneIcon,
 } from '@/components/icons/Icons';
 
 const STEPS = [
-  { icon: UsersIcon, title: 'Sign Up & Add Your Business', text: 'Create an account and enter your products, prices in Birr, opening hours and common questions.' },
-  { icon: ZapIcon, title: 'Share or Connect', text: 'Share your chat page link, add the chat to your website, or connect your own Telegram bot.' },
-  { icon: SparklesIcon, title: 'Let It Answer', text: 'BizAI replies to customers from your information. Step in yourself whenever you want.' },
+  { icon: UsersIcon, title: 'Paste Your Products', text: 'Copy posts from your Telegram channel or your price list. BizAI finds the products and prices, and you check them.' },
+  { icon: ZapIcon, title: 'Connect Telegram', text: 'Use your own Telegram account or a bot. You also get a chat page link for Instagram and TikTok.' },
+  { icon: SparklesIcon, title: 'Let It Answer', text: 'In your own account, BizAI writes drafts and you send them. Your bot and chat page can answer by themselves.' },
 ];
 
 const BUSINESSES = [
   {
-    icon: CoffeeIcon, name: 'Cafés & Coffee Sellers', short: 'Share menus, prices and tastings.',
-    points: ['Share your menu and prices in Birr', 'Explain delivery areas and payment', 'Take requests for tastings and visits'],
+    icon: PackageIcon, name: 'Fashion & Shoes', short: 'Prices, sizes and colours, answered at once.',
+    points: ['Give the right price for every item', 'Answer about the sizes and colours you listed', 'Collect a phone number for the order'],
+    ask: 'Do you have the black shoes in size 42?', answer: 'Yes, we do. They are 3,200 Birr.',
+  },
+  {
+    icon: HeartIcon, name: 'Cosmetics & Perfume', short: 'The same questions, without typing them again.',
+    points: ['Share prices and what is available', 'Explain delivery and payment', 'Call you when someone needs advice'],
     ask: 'Do you deliver to Bole?', answer: 'Yes, we deliver to Bole the same day.',
   },
   {
-    icon: PackageIcon, name: 'Shops', short: 'Answer price, stock and delivery questions.',
-    points: ['Give the right price for every product', 'Say what is available today', 'Collect a phone number for the order'],
-    ask: 'ጥቁር ጫማ 42 ቁጥር አለ?', answer: 'አዎ፣ አለ። ዋጋው 3,200 ብር ነው።',
+    icon: PhoneIcon, name: 'Phones & Accessories', short: 'Changing prices, always from your latest list.',
+    points: ['Paste a new price list when prices change', 'Say what is sold out', 'Pass serious buyers on to you'],
+    ask: 'How much is the Samsung A15?', answer: 'The Samsung A15 128GB is 18,500 Birr.',
   },
   {
-    icon: CalendarIcon, name: 'Salons & Clinics', short: 'Take appointment requests at any hour.',
+    icon: CalendarIcon, name: 'Salons, Cafés & Services', short: 'Take booking requests at any hour.',
     points: ['Explain your services and prices', 'Take requests for a day and time', 'You confirm each one yourself'],
     ask: 'Can I come on Friday at 4?', answer: 'Yes, we are open then. Send your request and the owner will confirm it.',
-  },
-  {
-    icon: BriefcaseIcon, name: 'Service Providers', short: 'Collect contact details from people who ask.',
-    points: ['Answer the first questions for you', 'Collect names and phone numbers', 'Write a follow-up message to send'],
-    ask: 'How much is a website?', answer: 'Prices start at 25,000 Birr. Leave your number and we will call you.',
   },
 ];
 
 const FAQS = [
   ['Does it speak Amharic?', 'Yes. Customers can write in Amharic or English, and BizAI answers in the language they used.'],
-  ['Do I need coding skills?', 'No. You fill in forms about your business and share a link. Connecting Telegram means pasting in the token of your bot.'],
+  ['Do I need coding skills?', 'No. You paste your products and share a link. To connect Telegram you create a bot in Telegram and paste in its token.'],
   ['Can I reply to customers myself?', 'Yes. Open a web or Telegram chat and send your reply. The AI then pauses in that chat for 12 hours.'],
   ['Can I check answers before they are sent?', 'Yes. BizAI can write a draft and wait for your OK, on your chat page, your Telegram bot or your own Telegram account.'],
+  ['Can it give a wrong price?', 'Every amount in an answer is compared with the prices and texts you entered before it is sent. If one does not match, you get the question instead.'],
   ['Does it work with WhatsApp?', 'Not for replies yet. BizAI answers on your chat page, your website and Telegram.'],
   ['How does it know about my business?', 'It uses the products, prices, hours, policies and questions you enter. Update them whenever something changes.'],
 ];
@@ -69,8 +69,8 @@ function Features() {
           <span><SendIcon size={19} /></span>
           <span className="far"><UsersIcon size={17} /></span>
         </div>
-        <h3>Web and Telegram</h3>
-        <p>Share a chat link, add it to your website or connect your own Telegram bot.</p>
+        <h3>In Your Own Telegram</h3>
+        <p>Customers keep writing to you. BizAI drafts the answer, and nothing is sent until you say so.</p>
       </article>
 
       <article className="lp-tile">
@@ -79,15 +79,15 @@ function Features() {
           <div className="lp-stack"><span>Yirgacheffe. 1 kg is 850 Birr.</span><i /><i /><i /></div>
         </div>
         <h3>Answers From Your Own Information</h3>
-        <p>Replies use the products, prices, hours and policies you enter.</p>
+        <p>Replies use your products, hours and policies. Every price is checked before it is sent.</p>
       </article>
 
       <article className="lp-tile lp-tile--lit">
         <div className="lp-art lp-art--lang" aria-hidden="true">
           <div className="lp-glass">
-            <p lang="am">ሰላም! 1 ኪሎ ቡና ስንት ነው?</p>
+            <p>Hello! How much is 1 kg of coffee?</p>
             <i /><i /><i /><i />
-            <div><Iris /><span lang="am">ሰላም! 1 ኪሎ ቡና 850 ብር ነው።</span></div>
+            <div><Iris /><span>Hello! 1 kg of coffee is 850 Birr.</span></div>
           </div>
         </div>
         <h3>Amharic and English</h3>
@@ -134,7 +134,7 @@ function UseCases() {
 function ProductPreview() {
   const nav = [[HomeIcon, 'Dashboard'], [SparklesIcon, 'AI Co-Pilot'], [UsersIcon, 'Leads'], [CalendarIcon, 'Appointments'], [PackageIcon, 'Products'], [MessagesIcon, 'Conversations']];
   const cards = [['Conversations today', 12], ['New leads today', 4], ['Upcoming appointments', 3], ['Need follow-up', 2]];
-  const chats = [['Abebe', 'Telegram', 'Do you deliver to Bole?'], ['Hana', 'Web', 'ዋጋው ስንት ነው?'], ['Dawit', 'Web', 'Can I book a tasting?']];
+  const chats = [['Abebe', 'Telegram', 'Do you deliver to Bole?'], ['Hana', 'Web', 'How much is it?'], ['Dawit', 'Web', 'Can I book a tasting?']];
   return (
     <div className="lp-frame" role="img" aria-label="Example of the BizAI dashboard showing chats, leads and appointments for a coffee shop">
       <div className="lp-browser">
@@ -192,13 +192,12 @@ export default function LandingPage() {
           <div className="lp-hero-text lp-wrap">
             <Pill icon={SparklesIcon}>Answers in Amharic and English</Pill>
             <h1>Turn Conversations<br />Into Customers</h1>
-            <p>BizAI answers your customers day and night, collects their details and takes appointment requests, on Telegram and the web.</p>
+            <p>For shops that sell on Telegram. BizAI answers “How much is it?” from your own price list, day and night, and calls you when a buyer needs you.</p>
             <div className="lp-actions">
               <Link href="/register" className="lp-btn lp-btn--blue">Get Started</Link>
               <a href="#how" className="lp-btn lp-btn--white">See How It Works</a>
             </div>
           </div>
-          <LightFountain />
           <div className="lp-wrap"><ProductPreview /></div>
         </section>
 
@@ -206,7 +205,7 @@ export default function LandingPage() {
           <div className="lp-center">
             <Pill icon={ZapIcon} glow>How It Works</Pill>
             <h2>Get Started in Just<br />a Few Simple Steps</h2>
-            <p>One place for your business information, customer chats and bookings.</p>
+            <p>You need your products and a Telegram account.</p>
           </div>
           <div className="lp-steps">
             {STEPS.map(({ icon: Icon, title, text }, i) => (
@@ -226,15 +225,15 @@ export default function LandingPage() {
         <section id="features" className="lp-section lp-wrap">
           <div className="lp-split">
             <h2>Everything You Need to<br />Answer Your Customers</h2>
-            <p>From the first question to a booked appointment, with you in control.</p>
+            <p>From the first question to a serious buyer, with you in control.</p>
           </div>
           <Features />
         </section>
 
         <section id="business" className="lp-section lp-wrap">
           <div className="lp-split">
-            <h2>Built for Every Type<br />of Business</h2>
-            <p>Made for small and medium businesses in Ethiopia. Pick yours.</p>
+            <h2>Built for Shops That<br />Sell in Chats</h2>
+            <p>Made for small businesses in Ethiopia. Pick yours.</p>
           </div>
           <UseCases />
         </section>
@@ -278,14 +277,14 @@ export default function LandingPage() {
             <Link href="/register" className="lp-btn lp-btn--white">Create Your Account</Link>
           </section>
           <footer className="lp-footer">
-            <div><Logo /><p>Your AI business assistant, for Ethiopian businesses.</p></div>
+            <div><Logo /><p>Your AI sales assistant, for Ethiopian shops.</p></div>
             <nav aria-label="Product">
               <strong>Product</strong>
               <a href="#how">How It Works</a><a href="#features">Features</a><a href="#business">Use Cases</a><a href="#faq">FAQ</a>
             </nav>
             <nav aria-label="Account">
               <strong>Account</strong>
-              <Link href="/login">Log in</Link><Link href="/register">Sign Up</Link>
+              <Link href="/login">Log in</Link><Link href="/register">Sign Up</Link><Link href="/privacy">Privacy</Link>
             </nav>
           </footer>
         </div>

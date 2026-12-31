@@ -8,8 +8,8 @@ import '@/styles/onboarding.css';
 import '@/styles/chat.css';
 
 export const metadata = {
-  title: 'BizAI — Your AI Business Assistant',
-  description: 'BizAI answers your customers day and night in Amharic and English, collects their details and takes appointment requests, on Telegram and the web.',
+  title: 'BizAI — AI Sales Assistant for Telegram Shops',
+  description: 'BizAI answers your customers in Amharic and English from your own price list, on Telegram and the web, and calls you when a buyer needs you.',
 };
 
 export default function RootLayout({ children }) {

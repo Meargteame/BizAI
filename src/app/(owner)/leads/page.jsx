@@ -55,7 +55,7 @@ function FollowUpModal({ lead, onClose }) {
           <Field label="Language">
             <select className="bz-select" value={lang} onChange={e => setLang(e.target.value)}>
               <option value="en">English</option>
-              <option value="am">Amharic (አማርኛ)</option>
+              <option value="am">Amharic</option>
             </select>
           </Field>
         </div>
