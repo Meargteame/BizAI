@@ -146,9 +146,9 @@ export const POST = route(async (req) => {
       business, conversationId, channel: 'telegram', messageId: asked.id, history, text,
       type: 'telegram_webhook', visitor: telegramVisitor(senderId, business.id), onText: live?.show,
     });
-    await live?.end();
     // Store exactly what is sent.
     const reply = answer.content === null ? null : telegram.fit(answer.content);
+    await live?.end(reply);
     const { photo, image_url, reply_markup } = botId && answer.role === 'assistant'
       ? await extrasFor({ id: conversationId, business_id: business.id, channel: 'telegram', external_chat_id: String(chat.id) }, reply) : {};
     if (reply !== null) await db('messages').insert({ ...exchange, role: answer.role, content: reply });

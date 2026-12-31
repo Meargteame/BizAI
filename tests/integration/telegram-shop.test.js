@@ -140,7 +140,9 @@ test('A shop inside Telegram', async (t) => {
     const res = await say('Hi');
     assert.match(ai.calls.at(-1).url, /streamGenerateContent\?alt=sse$/);
     assert.strictEqual(res.body.text, 'Hello! We have it. The Leather shoes cost 1500 ETB. Welcome');
-    assert.deepStrictEqual(drafts().slice(0, 2), ['', 'Hello!']);
+    assert.strictEqual(drafts()[0], 'Hello!', 'an empty one would stay below the answer');
+    assert.deepStrictEqual(calls('sendChatAction').map((c) => c.params.action), ['typing']);
+    assert.ok(drafts().every((text) => res.body.text.startsWith(text)));
     assert.ok(drafts().every((text) => !/15$/.test(text)));
     assert.ok(calls('sendMessageDraft').every((c) => c.params.chat_id === SARA.id && c.params.draft_id > 0));
 
@@ -149,6 +151,12 @@ test('A shop inside Telegram', async (t) => {
     ai.handler = () => (n++ ? aiReply('The Bag is 900 ETB.') : aiStream(['For you it is 700 ETB. ', 'Good price! ', 'Bye'], { wait: () => new Promise((r) => { setTimeout(r, 60); }) }));
     assert.strictEqual((await say('Bag cheaper?')).body.text, 'The Bag is 900 ETB.');
     assert.ok(drafts().every((text) => !text.includes('700')), 'a wrong price is never shown');
+
+    telegram.calls.length = 0;
+    n = 0;
+    ai.handler = () => (n++ ? aiReply('The Bag is 900 ETB.') : aiStream(['Good news! For', ' you 700 ETB. ', 'Bye'], { wait: seen('Good news!') }));
+    assert.strictEqual((await say('Cheaper?')).body.text, 'The Bag is 900 ETB.');
+    assert.deepStrictEqual(drafts(), ['Good news!', 'The Bag is 900 ETB.'], 'Telegram can only replace a text that starts like the answer');
   });
 
   await t.test('an answer that breaks off is not sent as if it were whole', async () => {

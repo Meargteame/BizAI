@@ -126,24 +126,3 @@ export function ListState({ loading, onRetry }) {
     </div>
   );
 }
-
-const SEGMENTS = 28;
-
-/** Today's AI spending against the daily limit. */
-export function BudgetMeter({ budget }) {
-  const { used_usd: used, limit_usd: limit } = budget;
-  const share = limit > 0 ? Math.min(used / limit, 1) : 1;
-  const filled = used > 0 || limit <= 0 ? Math.max(1, Math.round(share * SEGMENTS)) : 0;
-  return (
-    <>
-      <div>
-        <span className="bz-meter-value">{used > 0 && used < 0.01 ? '<$0.01' : `$${used.toFixed(2)}`}</span>
-        <span className="bz-text-secondary bz-text-sm">{Math.round(share * 100)}% used today</span>
-      </div>
-      <div className={`bz-meter${share >= 0.8 ? ' bz-meter--high' : ''}`} role="meter" aria-label="AI budget used today" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={Math.min(used, limit)}>
-        {Array.from({ length: SEGMENTS }, (_, i) => <i key={i} className={i < filled ? 'on' : ''} />)}
-      </div>
-      <div className="bz-meter-note">Daily limit: <strong style={{ color: 'var(--text-primary)', fontWeight: 600 }}>${limit.toFixed(2)}</strong></div>
-    </>
-  );
-}

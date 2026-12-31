@@ -244,7 +244,13 @@ async function callBot(businessId, botId, method, params) {
 /** Shows a private chat an answer that is still being written; an empty text shows "Thinking…". */
 async function draftSender(businessId, botId, chatId, draftId) {
   const token = await tokenFor(businessId, botId);
-  return async (text) => !!token && (await call(token, 'sendMessageDraft', { chat_id: chatId, draft_id: draftId, text: fit(text) }, 3000)).ok;
+  return async (text) => {
+    if (!token) return false;
+    if (text) return (await call(token, 'sendMessageDraft', { chat_id: chatId, draft_id: draftId, text: fit(text) }, 3000)).ok;
+    // Not an empty draft: Telegram Desktop leaves its "..." below the answer
+    await call(token, 'sendChatAction', { chat_id: chatId, action: 'typing' }, 3000);
+    return true;
+  };
 }
 
 /** A file that someone sent, or null when it cannot be loaded. The address has the token in it, so it may never be logged. */

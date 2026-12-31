@@ -28,10 +28,16 @@ export function liveText(send) {
         running = run();
       }
     },
-    /** Call it before the real message is sent, so that nothing comes after that. */
-    async end() {
+    /**
+     * Call it before the real message is sent, so that nothing comes after that.
+     * Telegram's apps replace what is shown with the message only when both start
+     * the same. Otherwise it would stay below the answer for half a minute.
+     */
+    async end(message) {
+      const worked = !stopped;
       stopped = true;
       await running;
+      if (worked && shown && message && !message.startsWith(shown)) await send(message);
     },
   };
 }

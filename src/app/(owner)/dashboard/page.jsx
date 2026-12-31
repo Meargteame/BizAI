@@ -4,13 +4,13 @@ import { useState } from 'react';
 import Link from 'next/link';
 import Layout from '@/components/layout/Layout';
 import ActivityChart from '@/components/ui/ActivityChart';
-import { Avatar, BudgetMeter, Channel, Chips, CopyButton, Empty, ListState } from '@/components/ui/parts';
+import { Avatar, Channel, Chips, CopyButton, Empty, ListState } from '@/components/ui/parts';
 import { useAuth } from '@/contexts/AuthContext';
 import { customerName, dayLabel, isOwnChat, localDate, needsReply, plural, shortTime } from '@/lib/format';
 import useLoad from '@/lib/useLoad';
 import { useWaiting } from '@/lib/useWaiting';
 import {
-  AlertIcon, ArrowRightIcon, BotIcon, CalendarIcon, GlobeIcon, MessagesIcon, UsersIcon,
+  AlertIcon, ArrowRightIcon, CalendarIcon, GlobeIcon, MessagesIcon, SendIcon, UsersIcon,
 } from '@/components/icons/Icons';
 
 const RANGES = [['7', '7 days'], ['30', '30 days']];
@@ -28,6 +28,44 @@ function Notice({ waiting, followUps }) {
       <div className="bz-notice-text"><AlertIcon size={16} /><span>{text}</span></div>
       <Link href={to} className="bz-link">{action} <ArrowRightIcon size={15} /></Link>
     </div>
+  );
+}
+
+/** Only when the AI cannot answer: what it costs is not the seller's business. */
+function AiNotice({ ai }) {
+  if (!ai) return null;
+  const { used_usd: used, limit_usd: limit } = ai.daily_budget;
+  // A call has to fit in what is left, so the AI stops a little before the limit
+  const text = !ai.enabled ? 'The AI is off. Please answer your customers yourself.'
+    : used >= limit * 0.95 ? 'The AI has reached its limit for today and may not answer until midnight. Please answer your customers yourself.' : null;
+  return text && <div className="bz-notice" role="status"><div className="bz-notice-text"><AlertIcon size={16} /><span>{text}</span></div></div>;
+}
+
+function ShareLink({ icon: Icon, title, url, children }) {
+  return (
+    <div className="bz-share-link">
+      <span className="bz-connect-icon" aria-hidden="true"><Icon size={18} /></span>
+      <div className="bz-connect-text">
+        <h3>{title}</h3>
+        {url ? <a className="bz-share-url" href={url} target="_blank" rel="noopener noreferrer">{url.replace(/^https?:\/\//, '')}</a> : <span className="bz-text-secondary">Customers write to it, and the AI answers</span>}
+      </div>
+      {url ? <CopyButton text={url} /> : children}
+    </div>
+  );
+}
+
+/** `telegram` is undefined until it is loaded; the row is there already, so that the page does not jump. */
+function ShareShop({ telegram, chatUrl }) {
+  return (
+    <section className="bz-card bz-share">
+      <h2 className="bz-card-title">Share your shop</h2>
+      <div className="bz-share-links">
+        <ShareLink icon={SendIcon} title="Telegram bot" url={telegram?.connected ? `https://t.me/${telegram.bot_username}` : null}>
+          {telegram && <Link href="/integrations" className="bz-btn bz-btn--primary bz-btn--sm">{telegram.needs_reconnect ? 'Connect again' : 'Create my bot'}</Link>}
+        </ShareLink>
+        <ShareLink icon={GlobeIcon} title="Chat page" url={chatUrl} />
+      </div>
+    </section>
   );
 }
 
@@ -83,50 +121,32 @@ export default function DashboardPage() {
 
   return (
     <Layout title="Dashboard" subtitle={`Welcome back, ${user?.name?.split(' ')[0]}`}>
+      <AiNotice ai={status?.ai} />
       <Notice waiting={waiting} followUps={cards?.follow_ups} />
 
       <div className="bz-dash">
-        <div className="bz-dash-main">
-          <div className="bz-stats">
-            <Stat
-              icon={MessagesIcon} label="Chats today" to="/conversations" value={cards?.conversations}
-              note={yesterday ? `${yesterday.conversations} yesterday` : ' '} change={change(cards?.conversations, yesterday?.conversations)}
-            />
-            <Stat
-              icon={UsersIcon} label="New leads today" to="/leads" value={cards?.new_leads}
-              note={yesterday ? `${yesterday.leads} yesterday` : ' '} change={change(cards?.new_leads, yesterday?.leads)}
-            />
-            <Stat icon={CalendarIcon} label="Upcoming bookings" to="/appointments" value={cards?.appointments} note={nextAppointmentNote(appointments)} />
-          </div>
-
-          <section className="bz-card bz-chart-card">
-            <div className="bz-card-header" style={{ marginBottom: 10 }}>
-              <h2 className="bz-card-title">Customer activity</h2>
-              <Chips options={RANGES} value={range} onChange={setRange} label="Period" />
-            </div>
-            {!daily.data ? <ListState loading={daily.loading} onRetry={daily.reload} />
-              : quiet ? <Empty title={`No chats or leads in the last ${daily.data.length} days`}>Share your chat page to get the first ones.</Empty>
-                : <ActivityChart days={daily.data} stale={daily.loading} />}
-          </section>
+        <div className="bz-stats">
+          <Stat
+            icon={MessagesIcon} label="Chats today" to="/conversations" value={cards?.conversations}
+            note={yesterday ? `${yesterday.conversations} yesterday` : ' '} change={change(cards?.conversations, yesterday?.conversations)}
+          />
+          <Stat
+            icon={UsersIcon} label="New leads today" to="/leads" value={cards?.new_leads}
+            note={yesterday ? `${yesterday.leads} yesterday` : ' '} change={change(cards?.new_leads, yesterday?.leads)}
+          />
+          <Stat icon={CalendarIcon} label="Upcoming bookings" to="/appointments" value={cards?.appointments} note={nextAppointmentNote(appointments)} />
         </div>
 
-        <section className="bz-card bz-card--glow">
-          <div className="bz-card-header">
-            <h2 className="bz-card-title">Your chat page</h2>
-            {publicUrl && <CopyButton text={publicUrl} label="Copy link" />}
+        {publicUrl && <ShareShop telegram={status?.telegram} chatUrl={publicUrl} />}
+
+        <section className="bz-card bz-chart-card">
+          <div className="bz-card-header" style={{ marginBottom: 10 }}>
+            <h2 className="bz-card-title">Customer activity</h2>
+            <Chips options={RANGES} value={range} onChange={setRange} label="Period" />
           </div>
-          <a className="bz-pagecard" href={publicUrl} target="_blank" rel="noopener noreferrer" aria-label="Open your chat page">
-            <div className="bz-pagecard-top"><BotIcon size={26} /><GlobeIcon size={18} /></div>
-            <div className="bz-pagecard-url">{publicUrl?.replace(/^https?:\/\//, '')}</div>
-            <div className="bz-pagecard-row">
-              <div style={{ minWidth: 0 }}><small>Business</small><div className="bz-truncate">{business?.name}</div></div>
-              <div style={{ flexShrink: 0 }}><small>AI replies</small>{status ? (status.ai.enabled ? 'On' : 'Off') : '—'}</div>
-            </div>
-          </a>
-          <div className="bz-divider" />
-          <h2 className="bz-card-title" style={{ marginBottom: 8 }}>AI budget</h2>
-          {status?.ai.enabled && <BudgetMeter budget={status.ai.daily_budget} />}
-          {status && !status.ai.enabled && <div className="bz-meter-note">AI replies are off, so nothing is being spent. <Link className="bz-link" href="/integrations">See why</Link></div>}
+          {!daily.data ? <ListState loading={daily.loading} onRetry={daily.reload} />
+            : quiet ? <Empty title={`No chats or leads in the last ${daily.data.length} days`}>Share your shop to get the first ones.</Empty>
+              : <ActivityChart days={daily.data} stale={daily.loading} />}
         </section>
       </div>
 
@@ -137,7 +157,7 @@ export default function DashboardPage() {
         </div>
         {!chats ? <ListState loading={inbox.loading} onRetry={inbox.reload} />
           : chats.length === 0 ? (
-            <Empty icon={MessagesIcon} title="No conversations yet">Send your chat page link to a customer, or connect Telegram under Integrations. Chats appear here.</Empty>
+            <Empty icon={MessagesIcon} title="No conversations yet">Share your shop with customers. Their chats appear here.</Empty>
           ) : (
             <div className="bz-table-wrap">
               <table className="bz-table">
