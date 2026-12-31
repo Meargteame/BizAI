@@ -46,7 +46,7 @@ export function reportProblem(where, err) {
   state.repeats.delete(kind);
   later(() => sendMail({
     to: config.alertEmail,
-    subject: `BizAI problem: ${where}`,
+    subject: `Sellumi problem: ${where}`,
     text: `${where}\n${new Date().toISOString()}\n\n${describe(err)}\n${repeats ? `\nThis happened ${repeats} more time(s) since the last email about it.\n` : ''}
 The server's log has the details. You get at most one email an hour about the same problem.`,
   }).catch((mailError) => console.error('The alert email could not be sent:', mailError.message)));

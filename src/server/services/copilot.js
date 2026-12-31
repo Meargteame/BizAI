@@ -3,6 +3,7 @@ import config from '../config.js';
 import db from '../db/connection.js';
 import { fail } from '../http.js';
 import { activeConversations } from '../lib/activity.js';
+import { localDate, startOfDay } from '../lib/time.js';
 import { rateLimit } from '../rateLimit.js';
 
 /** Step: comes before signing in, so that wrong tokens count too. */
@@ -24,49 +25,42 @@ export function aiFailure({ status }) {
   return fail(502, 'The AI service did not respond. Nothing was generated. Please try again in a moment.', { code: 'ai_error' });
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_LISTED = 10; // every question pays for this text
+
+/** Customers type these texts, so they stay short and on one line. */
+const short = (text) => String(text || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+
 /**
- * Build data context for analytics-type questions.
- * Avoids calling LLM for questions that can be answered with SQL.
+ * The shop's numbers for the AI. Always sent: owners ask in any language, and
+ * looking for English words would miss their questions.
  */
-export async function buildDataContext(businessId, message) {
-  const lower = message.toLowerCase();
-  let context = '';
+export async function buildDataContext(businessId) {
+  const today = startOfDay();
+  const week = new Date(today.getTime() - 6 * DAY_MS); // with today, 7 days
+  const mine = (table) => db(table).where({ business_id: businessId });
+  const upcoming = () => mine('appointments').where('date', '>=', localDate()).whereIn('status', ['pending', 'confirmed']);
+  const conversations = async (since) => (await activeConversations(businessId, since).countDistinct('c.id as count').first()).count;
 
-  // Keywords that suggest data questions
-  const dataKeywords = ['how many', 'lead', 'appointment', 'customer', 'today', 'this week', 'follow', 'conversation'];
-  const isDataQuestion = dataKeywords.some(k => lower.includes(k));
-  if (!isDataQuestion) return null;
+  const leads = await mine('leads').first(
+    db.raw('count(*) as total'),
+    db.raw('count(*) filter (where created_at >= ?) as today', [today]),
+    db.raw('count(*) filter (where created_at >= ?) as week', [week]),
+    db.raw("count(*) filter (where status = 'new') as waiting"),
+  );
+  const { count: customers } = await mine('customers').count('id as count').first();
+  const { count: appointments } = await upcoming().count('id as count').first();
+  const next = await upcoming().orderBy([{ column: 'date' }, { column: 'start_time' }]).limit(MAX_LISTED);
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  const weekAgo = new Date();
-  weekAgo.setDate(weekAgo.getDate() - 7);
-
-  if (lower.includes('lead')) {
-    const [{ count: todayLeads }] = await db('leads').where({ business_id: businessId }).where('created_at', '>=', today).count('id as count');
-    const [{ count: totalLeads }] = await db('leads').where({ business_id: businessId }).count('id as count');
-    const newLeads = await db('leads').where({ business_id: businessId, status: 'new' }).count('id as count');
-    context += `Leads today: ${todayLeads}\nTotal leads: ${totalLeads}\nLeads needing follow-up (status: new): ${newLeads[0].count}\n`;
-  }
-
-  if (lower.includes('appointment')) {
-    const [{ count: upcomingApts }] = await db('appointments')
-      .where({ business_id: businessId })
-      .where('date', '>=', today.toISOString().split('T')[0])
-      .count('id as count');
-    context += `Upcoming appointments: ${upcomingApts}\n`;
-  }
-
-  if (lower.includes('conversation')) {
-    const [{ count: todayConvs }] = await activeConversations(businessId, today).countDistinct('c.id as count');
-    context += `Conversations today: ${todayConvs}\n`;
-  }
-
-  if (lower.includes('customer')) {
-    const [{ count: totalCustomers }] = await db('customers').where({ business_id: businessId }).count('id as count');
-    context += `Total customers: ${totalCustomers}\n`;
-  }
-
-  return context || null;
+  return [
+    `Leads today: ${leads.today}`,
+    `Leads in the last 7 days: ${leads.week}`,
+    `Total leads: ${leads.total}`,
+    `Leads needing follow-up (status: new): ${leads.waiting}`,
+    `Conversations today: ${await conversations(today)}`,
+    `Conversations in the last 7 days: ${await conversations(week)}`,
+    `Total customers: ${customers}`,
+    `Upcoming appointments: ${appointments}${appointments > next.length ? ` (the next ${next.length} are listed)` : ''}`,
+    ...next.map((a) => `  - ${a.date} ${a.start_time?.slice(0, 5) || 'no time'}: ${short(a.customer_name) || 'no name'}, ${short(a.service) || 'no service'} (${a.status})`),
+  ].join('\n');
 }

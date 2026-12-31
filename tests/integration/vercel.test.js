@@ -54,13 +54,14 @@ test('Running on Vercel', async (t) => {
       const { default: db } = await import('#server/db/connection.js');
       await Promise.all([db.raw('select 1'), db.raw('select 1')]);
       const { pool } = db.client;
+      // One connection can serve both queries when it is free before the second is open
       const open = pool.numUsed() + pool.numFree();
       await new Promise((r) => setTimeout(r, 2000));
       console.log('open', open, 'later', pool.numUsed() + pool.numFree());
       await db.raw('select 1');
       process.exit(0);`], { VERCEL: '1' });
     assert.strictEqual(code, 0, text);
-    assert.match(text, /open 2 later 0/);
+    assert.match(text, /open [12] later 0/);
   });
 
   await t.test('only the real site uses the public address', () => {
@@ -71,14 +72,20 @@ test('Running on Vercel', async (t) => {
     assert.match(address({ VERCEL_ENV: 'production', PUBLIC_URL: 'https://shop.example' }), /=https:\/\/shop\.example\n/);
   });
 
-  await t.test('a deployment updates the database only for the real site with complete settings', () => {
-    const deploy = (env) => run([path.join('scripts', 'migrate.js'), '--deploy'], env);
-    const preview = deploy({ VERCEL_ENV: 'preview' });
-    assert.deepStrictEqual([preview.code, /left alone/.test(preview.text)], [0, true], preview.text);
-    const incomplete = deploy({ VERCEL_ENV: 'production', DATABASE_URL: '', JWT_SECRET: 'short', CHANNEL_WEBHOOK_SECRET: '' });
+  await t.test('a deployment needs complete settings, and only the real site updates the database', () => {
+    const check = (env) => run([path.join('scripts', 'checkDeploy.js')], { VERCEL_ENV: 'production', ...env });
+    const incomplete = check({ NODE_ENV: 'production', DATABASE_URL: '', JWT_SECRET: 'short', CHANNEL_WEBHOOK_SECRET: '' });
     assert.strictEqual(incomplete.code, 1);
     for (const name of ['DATABASE_URL', 'JWT_SECRET', 'CHANNEL_WEBHOOK_SECRET']) assert.match(incomplete.text, new RegExp(name));
-    const local = deploy({ VERCEL_ENV: 'production' });
+    const local = check({});
     assert.deepStrictEqual([local.code, /leads to localhost/.test(local.text)], [1, true], local.text);
+    const complete = check({ DATABASE_URL: 'postgresql://u:secret-password@db.example/x' });
+    assert.deepStrictEqual([complete.code, /complete/.test(complete.text), /secret-password/.test(complete.text)], [0, true, false], complete.text);
+    assert.strictEqual(check({ VERCEL_ENV: 'preview', JWT_SECRET: '' }).code, 0);
+
+    const preview = run([path.join('scripts', 'migrate.js'), '--deploy'], { VERCEL_ENV: 'preview' });
+    assert.deepStrictEqual([preview.code, /left alone/.test(preview.text)], [0, true], preview.text);
+    const real = run([path.join('scripts', 'migrate.js'), '--deploy'], { VERCEL_ENV: 'production' });
+    assert.deepStrictEqual([real.code, /up to date/.test(real.text)], [0, true], real.text);
   });
 });

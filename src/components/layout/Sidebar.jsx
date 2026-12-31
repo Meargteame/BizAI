@@ -67,8 +67,8 @@ export default function Sidebar({ open = false, onNavigate }) {
   return (
     <aside id="bz-sidebar" className={`bz-sidebar${open ? ' open' : ''}`}>
       <div className="bz-sidebar-logo">
-        <div className="bz-sidebar-logo-mark">B</div>
-        <span className="bz-sidebar-logo-name">BizAI</span>
+        <div className="bz-sidebar-logo-mark">S</div>
+        <span className="bz-sidebar-logo-name">Sellumi.ai</span>
       </div>
 
       <Account onNavigate={onNavigate} />

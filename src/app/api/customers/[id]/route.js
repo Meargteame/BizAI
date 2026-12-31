@@ -1,6 +1,7 @@
 import db from '#server/db/connection.js';
 import { member } from '#server/auth.js';
 import { fail, ok, route } from '#server/http.js';
+import { eraseCustomer } from '#server/services/eraseChat.js';
 
 export const GET = route(member, async (req) => {
   const customer = await db('customers').where({ id: req.params.id, business_id: req.businessId }).first();
@@ -29,10 +30,8 @@ export const PUT = route(member, async (req) => {
   return ok(updated);
 });
 
+// Also their chats, leads and appointments
 export const DELETE = route(member, async (req) => {
-  const customer = await db('customers').where({ id: req.params.id, business_id: req.businessId }).first();
-  if (!customer) return fail(404, 'Customer not found');
-
-  await db('customers').where({ id: req.params.id, business_id: req.businessId }).del();
+  if (!await eraseCustomer(req.businessId, req.params.id)) return fail(404, 'Customer not found');
   return Response.json({ success: true, message: 'Customer deleted' });
 });

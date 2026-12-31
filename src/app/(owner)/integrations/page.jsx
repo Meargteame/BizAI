@@ -9,7 +9,7 @@ import useLoad from '@/lib/useLoad';
 import usePolling from '@/lib/usePolling';
 import { Alerts, OwnAccounts } from './OwnTelegram';
 
-function TelegramBot({ telegram, onChange }) {
+function TelegramBot({ telegram, privacyUrl, onChange }) {
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -75,6 +75,15 @@ function TelegramBot({ telegram, onChange }) {
           Not available yet. The server administrator needs to set CHANNEL_WEBHOOK_SECRET and PUBLIC_URL first.
         </div>
       ))}
+      {telegram.bot_username && privacyUrl && (
+        <div className="bz-stack" style={{ gap: 8 }}>
+          <p className="bz-text-secondary">Telegram wants every bot to have a privacy policy. In @BotFather, open the settings of your bot and set its privacy policy to this address:</p>
+          <div className="bz-copyline">
+            <code>{privacyUrl}</code>
+            <CopyButton text={privacyUrl} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -84,14 +93,14 @@ function WhatsApp({ whatsapp }) {
     return (
       <p className="bz-text-secondary">
         {whatsapp.number ? <>Customers can write to <a className="bz-link" href={`https://wa.me/${whatsapp.number.slice(1)}`} target="_blank" rel="noopener noreferrer">{whatsapp.number}</a>.</> : 'Customers can write to your WhatsApp number.'} Their chats appear under Conversations.
-        {whatsapp.can_reply ? ' WhatsApp allows replies only within 24 hours of the customer\'s last message.' : ' BizAI cannot reply there yet. The server administrator needs to set WHATSAPP_ACCESS_TOKEN.'}
+        {whatsapp.can_reply ? ' WhatsApp allows replies only within 24 hours of the customer\'s last message.' : ' Sellumi.ai cannot reply there yet. The server administrator needs to set WHATSAPP_ACCESS_TOKEN.'}
       </p>
     );
   }
   return (
     <p className="bz-text-secondary">
       You need a phone number for your shop that is not used in a WhatsApp app. We register it with WhatsApp for you.
-      {whatsapp.contact ? <> To start, write to <a className="bz-link" href={`mailto:${whatsapp.contact}`}>{whatsapp.contact}</a>.</> : ' To start, ask the person who runs BizAI for you.'}
+      {whatsapp.contact ? <> To start, write to <a className="bz-link" href={`mailto:${whatsapp.contact}`}>{whatsapp.contact}</a>.</> : ' To start, ask the person who runs Sellumi.ai for you.'}
     </p>
   );
 }
@@ -114,6 +123,8 @@ function Section({ title, subtitle, badge, glow, children }) {
 export default function IntegrationsPage() {
   const { business } = useAuth();
   const { data: status, loading, reload } = useLoad('/integrations/status');
+  const widget = status?.web_widget;
+  const privacyUrl = widget && `${new URL(widget.portal_url).origin}/privacy`;
   const publicUrl = business?.slug ? `${window.location.origin}/c/${business.slug}` : null;
   // Alerts and accounts are switched on in Telegram, so their state changes while this page is open.
   usePolling(async () => { if (status?.telegram.connected) await reload(); }, 8000);
@@ -133,10 +144,21 @@ export default function IntegrationsPage() {
                 Share this link on Instagram, in Telegram groups or on your website. Customers can ask questions, leave their contact details and book appointments.
               </p>
               <a href={publicUrl} target="_blank" rel="noopener noreferrer" className="bz-btn bz-btn--secondary bz-btn--sm">Open chat page</a>
+              {widget && (
+                <>
+                  <p className="bz-text-secondary" style={{ margin: '20px 0 12px' }}>
+                    Do you have your own website? Paste this code just before &lt;/body&gt;, or send it to the person who made the website. A chat button then appears on it.
+                  </p>
+                  <div className="bz-copyline">
+                    <code>{widget.embed_code}</code>
+                    <CopyButton text={widget.embed_code} />
+                  </div>
+                </>
+              )}
             </Section>
 
             <Section title="Telegram bot" subtitle="Answers customers who write to you on Telegram" badge={connected(status.telegram.connected)}>
-              <TelegramBot telegram={status.telegram} onChange={reload} />
+              <TelegramBot telegram={status.telegram} privacyUrl={privacyUrl} onChange={reload} />
             </Section>
 
             {status.telegram.connected && (

@@ -62,7 +62,7 @@ export async function setApproved(businessId, id, approved) {
 export async function findAccountProblem(conv) {
   const account = conv.telegram_account_id && await db('telegram_accounts').where({ id: conv.telegram_account_id, business_id: conv.business_id }).first();
   if (!account) return { problem: 'This Telegram account is no longer connected. Answer in your Telegram app.' };
-  if (!account.approved_at) return { problem: 'You stopped BizAI for this Telegram account. Allow it again under Integrations, or answer in your Telegram app.' };
+  if (!account.approved_at) return { problem: 'You stopped Sellumi.ai for this Telegram account. Allow it again under Integrations, or answer in your Telegram app.' };
   if (!account.is_enabled) return { problem: 'The bot was removed from this Telegram account. Add it again in Telegram under Settings, Chat Automation.' };
   if (!account.can_reply) return { problem: 'The bot may read this chat but not answer. Allow replies in Telegram under Settings, Chat Automation.' };
   return { problem: null, account };

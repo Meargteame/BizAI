@@ -27,11 +27,14 @@ const CONTACT = /https?:|t\.me\/|www\.|@\w{4,}|(?:\+251|(?<!\d)0[79])[\d\s-]{7,}
 const NOT_A_PRICE = /sizes?|numbers?|kutir|ቁጥር|ሳይዝ|stock|pieces|pcs|quantity|years?|ዓመት|አመት|months?|warranty|colou?rs?|ቀለም|model|battery/i;
 const RANGE = /\d\s*(?:-|–|—|to|እስከ|\/|→|->|>)\s*(?:etb|birr|br\.?|ብር)?\s*\d/i;
 
-const ENDS = /^[^\p{L}\p{N}(]+|[^\p{L}\p{N})%]+$/gu; // emoji, bullets and dashes around a text
+// Emoji, bullets and dashes around a text. The plus of "Galaxy S23+" is part of the name.
+const ENDS = /^[^\p{L}\p{N}(]+|(?:(?!(?<=[\p{L}\p{N}])\+)[^\p{L}\p{N})%])+$/gu;
 const LIST_NUMBER = /^\s*\d{1,3}[.)]\s+/;
 const tidy = (line) => line.replace(/\s+/g, ' ').replace(ENDS, '').trim();
 const letters = (text) => (text.match(/\p{L}/gu) || []).length;
-const keyOf = (name) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** Ignores symbols, except a plus at the end of a word: S23 and S23+ are two products. */
+const NOT_IN_KEY = /(?<![\p{L}\p{N}])\+|\+(?=[\p{L}\p{N}])|[^\p{L}\p{N}+]+/gu;
+const keyOf = (name) => name.toLowerCase().replace(NOT_IN_KEY, ' ').replace(/\s+/g, ' ').trim() || name.trim();
 
 /** Amounts in a line, or null when it names no price. `pure` is a list without any currency. */
 function priceOf(line, pure) {

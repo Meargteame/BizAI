@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert';
-import { readProducts } from '#server/services/productImport.js';
+import { readProducts, sameName } from '#server/services/productImport.js';
 
 const read = (text) => readProducts(text).map((p) => [p.name, p.price]);
 
@@ -45,8 +45,18 @@ test('Sold out, repeated posts, and texts without products', () => {
   assert.deepStrictEqual(readProducts('Good morning! We are open until 8:00. Call 0911223344'), []);
 });
 
+test('A plus at the end of a word makes another product', () => {
+  assert.deepStrictEqual(read('Galaxy S23 - 60000 birr\nGalaxy S23+ - 75000 birr'), [['Galaxy S23', 60000], ['Galaxy S23+', 75000]]);
+  assert.deepStrictEqual(read('🔥 Galaxy S23+ 🔥 75000 birr'), [['Galaxy S23+', 75000]]);
+  assert.deepStrictEqual(read('Bag + - 500 birr'), [['Bag', 500]]);
+  assert.strictEqual(sameName('S23+ 256GB', 'S23 256GB'), false);
+  assert.strictEqual(sameName('galaxy s23+', 'Galaxy  S23+ !'), true);
+  assert.strictEqual(sameName('Bag + belt', 'Bag belt'), true);
+  assert.strictEqual(sameName('👟', '👜'), false);
+});
+
 test('A huge or strange text is read quickly', () => {
   const start = Date.now();
-  for (const text of ['!'.repeat(59999) + 'a', '1 '.repeat(30000), 'a 5 birr\n'.repeat(6000), '9'.repeat(60000), ' '.repeat(59990) + 'x']) readProducts(text);
+  for (const text of ['!'.repeat(59999) + 'a', '1 '.repeat(30000), 'a 5 birr\n'.repeat(6000), '9'.repeat(60000), ' '.repeat(59990) + 'x', '+'.repeat(59999) + 'a', 'a+'.repeat(30000)]) readProducts(text);
   assert.ok(Date.now() - start < 5000, `${Date.now() - start} ms`);
 });

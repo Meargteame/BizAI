@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import { startTestApp, ROOT } from '../helpers/testApp.js';
 
 test('Access hardening', async (t) => {
-  const app = await startTestApp();
+  const app = await startTestApp({ env: { CONTACT_EMAIL: 'help@bizai.example' } });
   t.after(() => app.close());
   const { request } = app;
   const owner = await app.createOwner('owner');
@@ -18,6 +18,27 @@ test('Access hardening', async (t) => {
     for (let i = 0; i < 12; i++) codes.push((await login(owner.email, `wrong-${i}`)).status);
     assert.deepStrictEqual(codes, [...Array(10).fill(401), 429, 429]);
     assert.strictEqual((await login(other.email, other.password)).status, 200);
+  });
+
+  await t.test('one network cannot make accounts without end', async () => {
+    const register = (n, password = 'Password123!') => request('POST', '/api/auth/register', { body: { name: 'Script', email: `script-${n}@example.com`, password } });
+    assert.strictEqual((await register(0, 'short')).status, 422, 'typing mistakes do not count');
+    assert.strictEqual((await register(1)).status, 201);
+    const counted = app.db('rate_limits').where({ name: 'register' });
+    assert.deepStrictEqual((await counted.clone()).map((r) => r.count), [1]);
+    await counted.clone().update({ count: 29 }); // hashing 30 passwords takes long
+    assert.deepStrictEqual([(await register(2)).status, (await register(3)).status], [201, 429]);
+  });
+
+  await t.test('a session lasts 30 days', () => {
+    const { iat, exp } = jwt.decode(owner.token);
+    assert.strictEqual(exp - iat, 30 * 24 * 60 * 60);
+  });
+
+  await t.test('a password reset without email set up says whom to ask', async () => {
+    const res = await request('POST', '/api/auth/forgot-password', { body: { email: owner.email } });
+    assert.strictEqual(res.status, 503);
+    assert.match(res.body.error, /write to help@bizai\.example/);
   });
 
   await t.test('tokens signed with the old published default are rejected', async () => {

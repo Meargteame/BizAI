@@ -8,30 +8,55 @@ import { whatsappVisitor } from '#server/lib/visitor.js';
 import * as webhookAuth from '#server/lib/webhookAuth.js';
 import { answerSoon } from '#server/services/answerSoon.js';
 import { clearDraft } from '#server/services/drafts.js';
-import { chatIdOf } from '#server/services/whatsapp.js';
+import { chatIdOf, PAYMENT_PROBLEM, reportPaymentProblem } from '#server/services/whatsapp.js';
 
-/** What someone wrote, also under a photo. Null for everything without words. */
+const ATTACHMENTS = { image: 'Photo', audio: 'Audio', video: 'Video', document: 'File', location: 'Location', contacts: 'Contact' };
+
+/**
+ * What someone sent, as text. The AI cannot see photos or hear voice messages,
+ * but the owner should know that there was one. Null when there is nothing to
+ * answer, such as a sticker or a reaction.
+ */
 const textOf = (message) => {
-  const text = message?.type === 'text' ? message.text?.body : message?.[message?.type]?.caption;
-  return typeof text === 'string' && text.trim() ? text.trim() : null;
+  const trimmed = (text) => (typeof text === 'string' ? text.trim() : '');
+  if (message?.type === 'text') return trimmed(message.text?.body) || null;
+  const kind = message?.type === 'audio' && message.audio?.voice ? 'Voice message' : ATTACHMENTS[message?.type];
+  return kind ? `[${kind}] ${trimmed(message[message.type]?.caption)}`.trim() : null;
 };
 
+const isPhone = (id) => /^\d{5,20}$/.test(id);
+const isUserId = (id) => /^[A-Z]{2}\.(?:ENT\.)?[A-Za-z0-9]{1,128}$/.test(id);
+
+/**
+ * Meta's own ID for the customer. It comes first because the phone number can
+ * be missing in one message and there in the next, for people with a username.
+ */
+const senderOf = ({ from_user_id: userId, from }) => (isUserId(userId) ? userId : isPhone(from) ? from : null);
+
+/** The phone number of a customer who first wrote without one. */
+async function addPhone(businessId, customerId, phone) {
+  await db('customers').where({ id: customerId, business_id: businessId }).whereNull('phone').update({ phone });
+  await db('leads').where({ customer_id: customerId, business_id: businessId }).whereNull('phone').update({ phone });
+}
+
 /** Stores one message and has it answered in a moment. */
-async function storeMessage(businessId, value, message, text) {
+async function storeMessage(businessId, value, message, sender, text) {
   const { from, id } = message;
+  const phone = isPhone(from) ? from : null;
   const business = await db('businesses').where({ id: businessId }).first('ai_can_capture_leads');
-  const profile = value.contacts?.find((c) => c?.wa_id === from)?.profile?.name;
+  const profile = value.contacts?.find((c) => c && (c.user_id === sender || (phone && c.wa_id === phone)))?.profile?.name;
   const { customerId, leadId } = await findOrCreateContact({
     businessId,
     channel: 'whatsapp',
-    externalId: from,
-    name: typeof profile === 'string' && profile.trim() ? profile.trim().slice(0, 255) : `WhatsApp ${from.slice(-4)}`,
-    phone: from,
+    externalId: sender,
+    name: typeof profile === 'string' && profile.trim() ? profile.trim().slice(0, 255) : `WhatsApp ${sender.slice(-4)}`,
+    phone,
     interest: text.substring(0, 160),
     captureLead: business.ai_can_capture_leads,
   });
+  if (phone) await addPhone(businessId, customerId, phone);
   const conversationId = await findOrCreateConversation({
-    businessId, channel: 'whatsapp', chatId: chatIdOf(value.metadata.phone_number_id, from), customerId, leadId, title: text.substring(0, 80),
+    businessId, channel: 'whatsapp', chatId: chatIdOf(value.metadata.phone_number_id, sender), customerId, leadId, title: text.substring(0, 80),
   });
   const known = { conversation_id: conversationId, external_id: id };
   await db('messages').where(known).del(); // from an attempt that was cut short
@@ -41,14 +66,15 @@ async function storeMessage(businessId, value, message, text) {
   await db('analytics_events').insert({
     business_id: businessId, event_type: 'customer_inquiry', event_data: JSON.stringify({ channel: 'whatsapp', conversation_id: conversationId }),
   });
-  return () => later(() => answerSoon(conversationId, stored.id, { type: 'whatsapp', visitor: whatsappVisitor(from, businessId), notices: true }));
+  return () => later(() => answerSoon(conversationId, stored.id, { type: 'whatsapp', visitor: whatsappVisitor(sender, businessId), notices: true }));
 }
 
 /** WhatsApp accepts a message first and may say later that it did not arrive. */
 async function markUndelivered(businessId, statuses) {
-  const ids = statuses.filter((s) => s?.status === 'failed' && typeof s.id === 'string').map((s) => s.id);
-  if (!ids.length) return;
-  await db('messages').whereIn('external_id', ids).whereNot({ role: 'user' })
+  const failed = statuses.filter((s) => s?.status === 'failed' && typeof s.id === 'string');
+  if (!failed.length) return;
+  if (failed.some((s) => s.errors?.some?.((e) => e?.code === PAYMENT_PROBLEM))) reportPaymentProblem();
+  await db('messages').whereIn('external_id', failed.map((s) => s.id)).whereNot({ role: 'user' })
     .whereIn('conversation_id', db('conversations').where({ business_id: businessId, channel: 'whatsapp' }).select('id'))
     .update({ delivery: 'failed' });
 }
@@ -91,14 +117,19 @@ export const POST = route(async (req) => {
       if (Array.isArray(value.statuses)) await markUndelivered(businessId, value.statuses);
       for (const message of value.messages || []) {
         const text = textOf(message);
-        if (text === null || typeof message.id !== 'string' || !/^\d{5,20}$/.test(message.from)) continue;
+        if (text === null || typeof message.id !== 'string') continue;
+        const sender = senderOf(message);
+        if (!sender) {
+          reportProblem('WhatsApp webhook', 'a message without a usable sender ID was ignored');
+          continue;
+        }
 
         const event = { channel: 'whatsapp', scope: 'global', eventId: message.id, businessId };
         const state = await webhookAuth.claimEvent(event);
         if (state === 'busy') busy = true;
         if (state !== 'claimed') continue;
         claim = event;
-        const answer = await storeMessage(businessId, value, message, text);
+        const answer = await storeMessage(businessId, value, message, sender, text);
         await webhookAuth.completeEvent(event);
         claim = null;
         answer();

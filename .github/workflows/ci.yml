@@ -54,7 +54,7 @@ jobs:
       - name: The app answers over https
         run: |
           curl -fsSk --retry 10 --retry-delay 2 --retry-all-errors https://localhost:8443/api/health
-          curl -fsSk https://localhost:8443/ | grep -q BizAI
+          curl -fsSk https://localhost:8443/ | grep -q 'Sellumi\.ai'
       - name: A backup brings lost data back
         run: |
           users() { docker compose exec -T db psql -U bizai -d bizai -tAc 'select count(*) from users'; }

@@ -4,39 +4,13 @@ import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
+import { DAYS, ethiopianTimeInEnglish, hoursOn, openStatus, shopClock, weekdayOf } from '@/lib/ethiopianTime';
 import usePolling from '@/lib/usePolling';
 import { ArrowRightIcon, CalendarIcon, CheckIcon, ClockIcon, MapPinIcon, MessagesIcon, PackageIcon, PayoutsIcon, PhoneIcon, SendIcon, ShareIcon, UsersIcon, XIcon } from '@/components/icons/Icons';
 
 const WELCOME = "Hello! I'm the AI assistant here. Ask me anything, in Amharic or English.";
 const WELCOME_NO_AI = 'Hello! Leave us a message and we will get back to you.';
 const QUESTIONS = [['What are your prices?', PackageIcon], ['What are your hours?', ClockIcon], ['Where are you located?', MapPinIcon], ['How do I pay?', PayoutsIcon]];
-const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-
-/** Date, weekday and time in Ethiopia, wherever the customer is. */
-function shopClock() {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Africa/Addis_Ababa', weekday: 'long', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  }).formatToParts(new Date());
-  const get = (type) => parts.find(p => p.type === type).value;
-  return { day: get('weekday'), date: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}` };
-}
-
-function hoursOn(business, day) {
-  const h = business.opening_hours?.[day.toLowerCase()] || business.opening_hours?.[day];
-  return h && (h.closed || (h.open && h.close)) ? h : null;
-}
-
-/** null when the shop has not entered its hours. */
-function openStatus(business) {
-  const { day, time } = shopClock();
-  const h = hoursOn(business, day);
-  if (!h) return null;
-  if (h.closed) return { open: false, text: 'Closed today' };
-  const late = h.close <= h.open; // closes after midnight
-  const open = late ? time >= h.open || time < h.close : time >= h.open && time < h.close;
-  if (open) return { open, text: `Open until ${h.close}` };
-  return { open, text: time < h.open ? `Opens at ${h.open}` : 'Closed now' };
-}
 
 function formatPrice({ price, currency }) {
   if (price === null || price === undefined || price === '') return '';
@@ -57,6 +31,7 @@ function FormCard({ title, error, onClose, onSubmit, loading, submitText, loadin
       <div role="alert">{error && <div className="ct-error">{error}</div>}</div>
       {children}
       <button type="submit" className="lp-btn lp-btn--blue" disabled={loading}>{loading ? loadingText : submitText}</button>
+      <p className="ct-hint">Your details are saved for this shop. <Link href="/privacy" target="_blank">Privacy</Link></p>
     </form>
   );
 }
@@ -90,7 +65,19 @@ function LeadForm({ onCapture, onClose }) {
   );
 }
 
-function AppointmentForm({ slug, onBooked, onClose }) {
+/** Which clock the time is on, and whether the shop is open then. Only a note: the shop itself decides. */
+function BookingTimeNote({ date, time, openingHours }) {
+  const day = weekdayOf(date);
+  const closed = day && time && openStatus(openingHours, { day, time })?.open === false;
+  return (
+    <div className="ct-hint" role="status">
+      <p>{time ? '' : 'Use the international clock. '}{time || '09:00'} is {ethiopianTimeInEnglish(time || '09:00')}.</p>
+      {closed && <p className="ct-warn">The shop is usually closed at this time. You can still ask for it.</p>}
+    </div>
+  );
+}
+
+function AppointmentForm({ slug, openingHours, onBooked, onClose }) {
   const [form, setForm] = useState({ customer_name: '', customer_phone: '', service: '', date: '', start_time: '' });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -118,6 +105,7 @@ function AppointmentForm({ slug, onBooked, onClose }) {
         <Field label="Date" type="date" value={form.date} onChange={h('date')} required />
         <Field label="Time" type="time" value={form.start_time} onChange={h('start_time')} required />
       </div>
+      <BookingTimeNote date={form.date} time={form.start_time} openingHours={openingHours} />
     </FormCard>
   );
 }
@@ -178,9 +166,9 @@ function Welcome({ business, initial, text, questions, products, onAsk }) {
 
 function ShopInfo({ business, products, onAsk, onClose }) {
   const today = shopClock().day;
-  const days = DAYS.filter(d => hoursOn(business, d));
+  const days = DAYS.filter(d => hoursOn(business.opening_hours, d));
   const hoursText = (h) => (h.closed ? 'Closed' : `${h.open} – ${h.close}`);
-  const now = hoursOn(business, today);
+  const now = hoursOn(business.opening_hours, today);
   return (
     <aside className="ct-info" aria-label="About this business">
       <button type="button" className="ct-info-close" onClick={onClose}><XIcon size={17} />Back to chat</button>
@@ -196,7 +184,7 @@ function ShopInfo({ business, products, onAsk, onClose }) {
           <summary><ClockIcon size={17} /><span>Opening hours{now && <small>Today: {hoursText(now)}</small>}</span></summary>
           <dl>
             {days.map(d => {
-              const h = hoursOn(business, d);
+              const h = hoursOn(business.opening_hours, d);
               return <div key={d} className={d === today ? 'today' : ''}><dt>{d}</dt><dd>{hoursText(h)}</dd></div>;
             })}
           </dl>
@@ -226,6 +214,7 @@ export default function PublicWidgetPage() {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState('');
   const [convId, setConvId] = useState(null);
   const [showLeadForm, setShowLeadForm] = useState(false);
   const [showApptForm, setShowApptForm] = useState(false);
@@ -305,7 +294,9 @@ export default function PublicWidgetPage() {
     if (!msg || sending) return;
     if (!text) setInput('');
     setShowInfo(false);
-    setMessages(ms => [...ms, { role: 'user', content: msg }]);
+    setSendError('');
+    const sent = { role: 'user', content: msg };
+    setMessages(ms => [...ms, sent]);
     setSending(true);
     sendingRef.current = true;
 
@@ -331,8 +322,13 @@ export default function PublicWidgetPage() {
         // The server asks for contact details once the customer is engaged
         if (reply.capture_lead && !leadCaptured) setShowLeadForm(true);
       }
-    } catch {
-      setMessages(ms => [...ms, { role: 'assistant', content: 'Sorry, I had trouble responding. Please try again.' }]);
+    } catch (err) {
+      const refused = err.response?.status >= 400 && err.response.status < 500;
+      // Refused messages were not saved. Others may have been, and their answer can still arrive.
+      if (refused) setMessages(ms => ms.filter(m => m !== sent));
+      setSendError((refused && err.response.data?.error)
+        || (err.response ? 'Something went wrong. Please send your message again.' : 'No connection. Check your internet and send your message again.'));
+      setInput(now => (now.trim() ? `${msg}\n${now}` : msg)); // nobody has to type it again
     }
     sendingRef.current = false;
     setSending(false);
@@ -361,7 +357,7 @@ export default function PublicWidgetPage() {
   }
 
   const initial = business.name?.[0]?.toUpperCase() || 'B';
-  const status = openStatus(business);
+  const status = openStatus(business.opening_hours, shopClock());
   const fresh = messages.length <= 1 && !sending;
   // The shop's own questions first, if they are short enough for a button.
   const questions = [...faqs.filter(f => f.question.length <= 45).slice(0, 4).map(f => [f.question, MessagesIcon]), ...QUESTIONS].slice(0, 4);
@@ -412,6 +408,7 @@ export default function PublicWidgetPage() {
           {showApptForm && !apptBooked && (
             <AppointmentForm
               slug={slug}
+              openingHours={business.opening_hours}
               onClose={() => setShowApptForm(false)}
               onBooked={() => {
                 setApptBooked(true);
@@ -437,6 +434,9 @@ export default function PublicWidgetPage() {
               )}
             </div>
           )}
+          <div role="alert">{sendError && <div className="ct-error">{sendError}</div>}</div>
+          {/* Above the box, because a phone's keyboard can cover what is below it. */}
+          <p className="ct-powered">An AI answers here. Powered by <Link href="/" target="_blank">Sellumi.ai</Link> · <Link href="/privacy" target="_blank">Privacy</Link> · <Link href="/terms" target="_blank">Terms</Link></p>
           <div className="ct-input">
             <textarea
               value={input}
@@ -448,7 +448,6 @@ export default function PublicWidgetPage() {
             />
             <button type="button" aria-label="Send" onClick={() => send()} disabled={!input.trim() || sending}><SendIcon size={18} /></button>
           </div>
-          <p className="ct-powered">An AI answers here. Powered by <Link href="/" target="_blank">BizAI</Link> · <Link href="/privacy" target="_blank">Privacy</Link></p>
         </div>
       </main>
     </div>

@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import config from '../config.js';
 import db from '../db/connection.js';
+import { sameSpelling } from '../validate.js';
 
 const PROVIDERS = {
   google: {
@@ -98,10 +99,10 @@ export async function finish(id, code, memory) {
   if (!person.sub || !person.exp) throw new Error('incomplete ID token');
   if (provider.usesNonce && person.nonce !== memory.nonce) throw new Error('wrong nonce');
 
-  const email = person.email && person.email_verified === true ? person.email.toLowerCase() : null;
+  const address = person.email && [true, 'true'].includes(person.email_verified) ? person.email : null;
   const username = person.preferred_username && `@${person.preferred_username}`;
-  const name = person.name || [person.given_name, person.family_name].filter(Boolean).join(' ') || username || email || provider.name;
-  return { subject: String(person.sub), name: name.slice(0, 100), email, label: (email || username || name).slice(0, 255) };
+  const name = person.name || [person.given_name, person.family_name].filter(Boolean).join(' ') || username || address || provider.name;
+  return { subject: String(person.sub), name: name.slice(0, 100), email: address && sameSpelling(address), label: (address || username || name).slice(0, 255) };
 }
 
 /** A problem to show to the person: signIn.problem in the address of the page. */

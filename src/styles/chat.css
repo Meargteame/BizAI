@@ -106,6 +106,9 @@
 .ct-field input::placeholder, .ct-input textarea::placeholder { color: #8590ad; }
 .ct-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .ct-error { padding: 12px 14px; border-radius: 12px; font-size: 14.5px; color: #ffb9bf; background: rgba(255,70,90,.1); border: 1px solid rgba(255,100,115,.35); }
+.ct-hint, .ct-hint p { font-size: 13.5px; line-height: 1.5; }
+.ct-hint a { color: #dbe4ff; font-weight: 600; }
+.ct-hint .ct-warn { margin-top: 4px; color: #ffd591; }
 
 /* Message box */
 .ct-bottom { flex: none; padding: 10px 24px max(12px, env(safe-area-inset-bottom)); }
@@ -115,7 +118,8 @@
 .ct-input textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 140px; field-sizing: content; padding: 10px 12px; border: 0; outline: 0; resize: none; background: none; color: var(--lp-text); font: 16px/1.5 var(--lp-font); }
 .ct-input button { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 13px; color: #fff; background: linear-gradient(180deg, #3d68ff, #1438e0); cursor: pointer; }
 .ct-input button:disabled { background: #1c2647; color: #7f8cb3; cursor: default; }
-.ct-powered { margin-top: 9px; text-align: center; font-size: 13px; }
+.ct-bottom .ct-error { margin-bottom: 9px; }
+.ct-powered { margin-bottom: 9px; text-align: center; font-size: 13px; }
 .ct-powered a { color: #dbe4ff; font-weight: 600; }
 
 /* Loading and errors */

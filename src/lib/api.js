@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { rememberPlace } from './lastPlace';
 import { previewMode } from './preview';
 
 const api = axios.create({
@@ -27,7 +28,8 @@ api.interceptors.response.use(
     const isPublicPage = window.location.pathname.startsWith('/c/');
     if (err.response?.status === 401 && !isLogin && !isPublicPage) {
       localStorage.removeItem('bizai_token');
-      window.location.href = '/login';
+      rememberPlace();
+      window.location.href = '/login?problem=ended';
     }
     return Promise.reject(err);
   }

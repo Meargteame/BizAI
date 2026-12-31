@@ -4,6 +4,7 @@ import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
+import { takePlace } from '@/lib/lastPlace';
 import { startPreview } from '@/lib/preview';
 import SignInWith, { SignInProblemNote } from '@/components/SignInWith';
 import AuthLayout, { AuthField, AuthNotice, AuthSubmit } from '@/components/AuthLayout';
@@ -29,7 +30,7 @@ export default function LoginPage() {
     try {
       const result = await login(form.email, form.password);
       if (result.hasBusiness) {
-        router.push('/dashboard');
+        router.push(takePlace() || '/dashboard');
       } else {
         router.push('/onboarding');
       }
@@ -37,7 +38,7 @@ export default function LoginPage() {
       const unreachable = !err.response || [502, 503, 504].includes(err.response.status);
       setError(err.response?.data?.error || (!unreachable ? 'Could not sign in. Please try again.'
         : process.env.NODE_ENV === 'development' ? 'The server is not answering, so accounts do not work right now. Use the white button to look around.'
-          : 'BizAI cannot be reached right now. Please try again in a moment.'));
+          : 'Sellumi.ai cannot be reached right now. Please try again in a moment.'));
     } finally {
       setLoading(false);
     }
@@ -49,9 +50,9 @@ export default function LoginPage() {
       subtitle="Sign in to see your chats, leads and appointments."
       error={error}
       notice={!error && <Suspense><PasswordChanged /><SignInProblemNote /></Suspense>}
-      footer={<>New to BizAI? <Link href="/register">Create an account</Link></>}
+      footer={<>New to Sellumi.ai? <Link href="/register">Create an account</Link></>}
       panelTitle={<>Always There for<br />Your Customers</>}
-      panelText="BizAI answers while you are busy. Sign in to see who needs you."
+      panelText="Sellumi.ai answers while you are busy. Sign in to see who needs you."
       panel={
         <>
           <div className="au-panel-head"><span className="lp-dot-orb" />Lucy Coffee<small>Example chat</small></div>

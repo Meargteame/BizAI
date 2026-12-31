@@ -117,7 +117,9 @@ function answer(method, path, query, body) {
   if (area === 'integrations') {
     if (method === 'delete') Object.assign(telegram, { connected: false, bot_username: null });
     if (method === 'post') Object.assign(telegram, { connected: true, bot_username: 'lucy_coffee_bot' });
-    return { telegram, whatsapp: { linked: false, connected: false, can_reply: true }, ai: { enabled: true, model: 'preview', daily_budget: { used_usd: 0.42, limit_usd: 1, visitor_percent: 20 } } };
+    const { origin } = window.location;
+    const web_widget = { enabled: true, portal_url: `${origin}/c/${PREVIEW_SHOP}`, embed_code: `<script src="${origin}/widget.js" data-business="${PREVIEW_SHOP}"></script>` };
+    return { web_widget, telegram, whatsapp: { linked: false, connected: false, can_reply: true }, ai: { enabled: true, model: 'preview', daily_budget: { used_usd: 0.42, limit_usd: 1, visitor_percent: 20 } } };
   }
   if (area === 'ai') return { message: key === 'follow-up' ? 'Hello! Thank you for your interest. Would you like to visit us this week?' : NOTE, conversation_id: 'preview' };
 

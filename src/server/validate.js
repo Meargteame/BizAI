@@ -34,13 +34,17 @@ export const text = ({ min = 1, max = Infinity }, missing, wrongLength = missing
   return clean;
 };
 
-/** Always the same spelling, or some owners could never sign back in. */
+/**
+ * One spelling for each address, as Gmail ignores dots. Whatever stores or looks
+ * up an account's email uses this, or some owners could never sign back in.
+ */
+export const sameSpelling = (address) => (validator.normalizeEmail(address) || address).toLowerCase();
+
 export const email = (value) => {
   const clean = typeof value === 'string' ? value.trim() : '';
   if (!clean) throw new Invalid('Email is required');
-  const normal = validator.isEmail(clean) && validator.normalizeEmail(clean);
-  if (!normal) throw new Invalid('Please enter a valid email address');
-  return normal.toLowerCase();
+  if (!validator.isEmail(clean)) throw new Invalid('Please enter a valid email address');
+  return sameSpelling(clean);
 };
 
 /** Passwords are kept exactly as typed. */

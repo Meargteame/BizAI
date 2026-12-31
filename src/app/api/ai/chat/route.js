@@ -22,11 +22,7 @@ export const POST = route(aiLimit, member, check.fields({
     augmentedContext += '\n\nRelevant Knowledge:\n' + knowledgeResults.join('\n---\n');
   }
 
-  // Add data context for analytics questions
-  const dataContext = await buildDataContext(req.businessId, message);
-  if (dataContext) {
-    augmentedContext += '\n\nCurrent Business Data:\n' + dataContext;
-  }
+  augmentedContext += '\n\nCurrent Business Data:\n' + await buildDataContext(req.businessId);
 
   const systemPrompt = buildSystemPrompt(augmentedContext, false);
 

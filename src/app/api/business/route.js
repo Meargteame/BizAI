@@ -4,6 +4,8 @@ import { fail, ok, route } from '#server/http.js';
 import { DRAFT_CHANNELS } from '#server/services/drafts.js';
 import { chooseUsername } from '#server/services/usernames.js';
 
+const isEmpty = (name) => typeof name !== 'string' || !name.trim();
+
 // Create a business (onboarding step 1)
 export const POST = route(signedIn, async (req) => {
   // Check if user already has a business
@@ -13,7 +15,7 @@ export const POST = route(signedIn, async (req) => {
   }
 
   const { name, business_type, description, location, phone, email, website, opening_hours, currency } = req.body;
-  if (!name) {
+  if (isEmpty(name)) {
     return fail(422, 'Business name is required');
   }
 
@@ -52,6 +54,8 @@ export const PUT = route(member, async (req) => {
   if (ai_draft_channels !== undefined && !(Array.isArray(ai_draft_channels) && ai_draft_channels.every((c) => DRAFT_CHANNELS.includes(c)))) {
     return fail(422, `Drafts are possible for: ${DRAFT_CHANNELS.join(', ')}`);
   }
+
+  if (name !== undefined && isEmpty(name)) return fail(422, 'Business name is required');
 
   const updates = {};
   if (name !== undefined) updates.name = name.trim();

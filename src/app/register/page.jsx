@@ -48,7 +48,7 @@ export default function RegisterPage() {
       error={error}
       footer={<>Already have an account? <Link href="/login">Sign in</Link></>}
       panelTitle={<>Three Steps to<br />Your Own Assistant</>}
-      panelText="Fill in what customers usually ask about. BizAI takes it from there."
+      panelText="Fill in what customers usually ask about. Sellumi.ai takes it from there."
       panel={
         <ol className="au-steps">
           {STEPS.map(({ icon: Icon, title, text }) => (
@@ -63,7 +63,7 @@ export default function RegisterPage() {
         <AuthField label="Email address" type="email" name="email" value={form.email} onChange={handle} placeholder="you@business.com" autoComplete="email" />
         <AuthField label="Password" hint="Use at least 8 characters." type="password" name="password" value={form.password} onChange={handle} placeholder="Choose a password" autoComplete="new-password" />
         <AuthSubmit loading={loading} loadingText="Creating account…">Create account</AuthSubmit>
-        <p className="au-legal"><Link href="/privacy">How BizAI handles your data</Link></p>
+        <p className="au-legal">By creating an account you agree to the <Link href="/terms">Terms of Service</Link>. See also <Link href="/privacy">how Sellumi.ai handles your data</Link>.</p>
       </form>
     </AuthLayout>
   );

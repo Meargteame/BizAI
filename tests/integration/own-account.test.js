@@ -213,6 +213,50 @@ test("Answering in the seller's own Telegram account", async (t) => {
     assert.strictEqual((await open()).ai_draft, 'For you 3000 birr!');
   });
 
+  await t.test('a draft with a price that has changed since is not sent', async () => {
+    const product = await db('products').where({ business_id: businessId }).first();
+    app.ai.handler = () => aiReply('The Habesha Kemis is 4500 birr.');
+    await write('How much was it again?');
+    const conv = await draft('Kemis is 4500');
+    const count = sent().length;
+    const approve = (content) => api('POST', `/conversations/${conv.id}/draft`, { message_id: conv.ai_draft_for, content });
+    await db('products').where({ id: product.id }).update({ price: 4800 });
+    const res = await approve();
+    assert.strictEqual(res.status, 409);
+    assert.match(res.body.error, /prices in this draft have changed: 4500 birr\./);
+    await press(`send:${conv.ai_draft_for}`);
+    assert.match(app.telegram.calls.at(-1).params.text, /prices in this draft have changed/);
+    assert.strictEqual(sent().length, count);
+    assert.strictEqual((await open()).ai_draft, 'The Habesha Kemis is 4500 birr.');
+    assert.strictEqual((await approve('The Habesha Kemis is 4800 birr.')).status, 201);
+    await db('products').where({ id: product.id }).update({ price: 4500 });
+  });
+
+  await t.test('a draft with a warning the owner has seen can be sent as it is', async () => {
+    app.ai.handler = () => aiReply('For you 3100 birr!');
+    await write('And for a friend?');
+    const conv = await draft('3100');
+    assert.strictEqual((await api('POST', `/conversations/${conv.id}/draft`, { message_id: conv.ai_draft_for })).status, 201);
+    assert.strictEqual(sent().at(-1), 'For you 3100 birr!');
+  });
+
+  await t.test('a draft that was delivered but not stored is not sent again', async () => {
+    app.ai.handler = () => aiReply('Yes, we wrap gifts.');
+    await write('Do you wrap gifts?');
+    const conv = await draft('wrap gifts');
+    const count = sent().length;
+    await db.raw("alter table messages add constraint no_answers check (role <> 'assistant') not valid");
+    try {
+      assert.strictEqual((await press(`send:${conv.ai_draft_for}`)).status, 500);
+      assert.strictEqual(sent().length, count + 1);
+    } finally {
+      await db.raw('alter table messages drop constraint no_answers');
+    }
+    await press(`send:${conv.ai_draft_for}`); // Telegram repeats it after an error
+    assert.strictEqual(sent().length, count + 1);
+    assert.strictEqual((await open()).ai_draft, null);
+  });
+
   await t.test('when the AI fails, the customer hears nothing in the seller\'s name, and the owner is told', async () => {
     app.ai.handler = () => new Response('{}', { status: 500 });
     const [before, count] = [sent().length, alerts().length];
@@ -257,7 +301,7 @@ test("Answering in the seller's own Telegram account", async (t) => {
     await api('DELETE', `/conversations/${conv.id}/draft`); // nothing left to skip is fine
   });
 
-  await t.test('a connection BizAI has not heard of is looked up, and still needs approval', async () => {
+  await t.test('a connection Sellumi.ai has not heard of is looked up, and still needs approval', async () => {
     app.telegram.handler = (call) => (call.method === 'getBusinessConnection'
       ? { ok: true, result: { id: 'conn-2', user: { id: 600, first_name: 'Employee' }, user_chat_id: 600, rights: { can_reply: true }, is_enabled: true } } : works(call));
     await write('Hi', { business_connection_id: 'conn-2', from: { id: 8, first_name: 'Hana' }, chat: { id: 8, type: 'private' } });
@@ -277,7 +321,7 @@ test("Answering in the seller's own Telegram account", async (t) => {
 
     const [account] = await accounts();
     await api('PUT', `/integrations/telegram/accounts/${account.id}`, { approved: false });
-    assert.match(await problem(), /You stopped BizAI/);
+    assert.match(await problem(), /You stopped Sellumi.ai/);
     const before = (await said()).length;
     await write('Still there?');
     assert.strictEqual((await said()).length, before);

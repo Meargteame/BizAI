@@ -41,7 +41,7 @@ async function main() {
   const { status } = await import('./src/server/db/migrate.js');
 
   const server = await startServer({ port: config.port });
-  console.log(`🚀 BizAI is running on http://localhost:${server.port}`);
+  console.log(`🚀 Sellumi.ai is running on http://localhost:${server.port}`);
   if (!config.publicUrl) console.warn('⚠️  PUBLIC_URL is not set, so Telegram cannot be connected and links in emails lead to localhost.');
   if (!config.smtpUrl || !config.mailFrom) console.warn('⚠️  Email is not set up: no password resets and no problem alerts.');
   else if (!config.alertEmail) console.warn('⚠️  ALERT_EMAIL is not set, so nobody is told when something breaks.');

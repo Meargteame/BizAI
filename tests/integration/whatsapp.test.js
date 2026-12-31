@@ -58,16 +58,53 @@ test('WhatsApp', async (t) => {
     assert.strictEqual((await db('customers').where({ phone: '251911000001' }).first()).name, 'Hana');
   });
 
-  await t.test('a repeated delivery is not answered again, and photos without words are ignored', async () => {
+  await t.test('a repeated delivery is not answered again, and neither are reactions and stickers', async () => {
     const before = sent.length;
     await write('251911000001', 'x', { id: 'wamid.in2' });
-    await write('251911000009', '', { type: 'image', text: undefined, image: { id: '1' } });
+    await write('251911000009', '', { type: 'reaction', text: undefined, reaction: { message_id: 'wamid.in1', emoji: '👍' } });
+    await write('251911000009', '', { type: 'sticker', text: undefined, sticker: { id: '1' } });
+    await write('251911000009', '', { type: 'unsupported', text: undefined, errors: [{ code: 131051 }] });
     await quiet();
     assert.strictEqual(sent.length, before);
     assert.strictEqual(await chat('251911000009'), undefined);
+  });
+
+  await t.test('photos and voice messages are stored and answered', async () => {
+    const before = sent.length;
     await write('251911000008', '', { type: 'image', text: undefined, image: { id: '1', caption: 'Do you have this?' } });
-    await until(() => sent.length > before, 'an answer to the caption');
-    assert.strictEqual((await messages('251911000008'))[0].content, 'Do you have this?');
+    await write('251911000008', '', { type: 'image', text: undefined, image: { id: '2' } });
+    await write('251911000008', '', { type: 'audio', text: undefined, audio: { id: '3', voice: true } });
+    await until(() => sent.length > before, 'an answer');
+    await quiet();
+    assert.strictEqual(sent.length, before + 1);
+    assert.deepStrictEqual((await messages('251911000008')).filter((m) => m.role === 'user').map((m) => m.content),
+      ['[Photo] Do you have this?', '[Photo]', '[Voice message]']);
+  });
+
+  await t.test('a customer without a phone number is answered, and stays one person when it arrives', async () => {
+    const id = 'ET.13491208655302741918';
+    const before = sent.length;
+    const contacts = [{ user_id: id, profile: { name: 'Liya' } }];
+    await post({ contacts, messages: [{ from_user_id: id, id: `wamid.in${++n}`, type: 'text', text: { body: 'Hello' } }] });
+    await until(() => sent.length > before, 'an answer');
+    assert.deepStrictEqual([sent.at(-1).recipient, sent.at(-1).to], [id, undefined]);
+    const customer = async () => db('customers').where({ id: (await chat(id)).customer_id }).first();
+    assert.deepStrictEqual([(await customer()).name, (await customer()).phone], ['Liya', null]);
+
+    await write('251911000010', 'It is me again', { from_user_id: id });
+    assert.strictEqual((await messages(id)).filter((m) => m.role === 'user').length, 2);
+    assert.strictEqual(await chat('251911000010'), undefined);
+    assert.strictEqual((await customer()).phone, '251911000010');
+    assert.strictEqual((await db('leads').where({ customer_id: (await customer()).id }).first()).phone, '251911000010');
+    await until(() => sent.length > before + 1, 'the second answer');
+  });
+
+  await t.test('a message from nobody is reported, without its text', async (s) => {
+    const errors = s.mock.method(console, 'error', () => {});
+    assert.strictEqual((await write(undefined, 'secret words')).status, 200);
+    const logged = JSON.stringify(errors.mock.calls.map((c) => c.arguments));
+    assert.match(logged, /without a usable sender ID/);
+    assert.ok(!logged.includes('secret words'));
   });
 
   await t.test('when the AI fails, the customer gets a notice', async () => {
@@ -107,6 +144,21 @@ test('WhatsApp', async (t) => {
     const res = await api('POST', `/conversations/${conv.id}/reply`, { content: 'x' });
     assert.match(res.body.data.warning, /WhatsApp did not confirm/);
     meta = null;
+  });
+
+  await t.test('a payment problem is explained to the owner and reported to us', async (s) => {
+    const errors = s.mock.method(console, 'error', () => {});
+    const reports = () => errors.mock.calls.filter((c) => c.arguments[0] === 'WhatsApp payment error:').length;
+    const conv = await chat('251911000001');
+    meta = refuse(131042);
+    const res = await api('POST', `/conversations/${conv.id}/reply`, { content: 'x' });
+    meta = null;
+    assert.strictEqual(res.status, 503);
+    assert.match(res.body.error, /paused because of a payment problem on Sellumi.ai's side/);
+    assert.strictEqual(reports(), 1);
+    // Meta can also accept the message and say so later
+    await post({ statuses: [{ id: 'wamid.out1', status: 'failed', errors: [{ code: 131042 }] }] });
+    assert.strictEqual(reports(), 2);
   });
 
   await t.test('drafts wait for the owner', async () => {

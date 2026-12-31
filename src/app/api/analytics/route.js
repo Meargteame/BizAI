@@ -2,6 +2,7 @@ import db from '#server/db/connection.js';
 import { member } from '#server/auth.js';
 import { ok, route } from '#server/http.js';
 import { activeConversations } from '#server/lib/activity.js';
+import { startOfDay } from '#server/lib/time.js';
 
 export const GET = route(member, async (req) => {
   const { period } = req.query; // today, 7d, 30d
@@ -9,8 +10,7 @@ export const GET = route(member, async (req) => {
   let dateFilter;
 
   if (period === 'today') {
-    dateFilter = new Date();
-    dateFilter.setHours(0, 0, 0, 0);
+    dateFilter = startOfDay();
   } else if (period === '7d') {
     dateFilter = new Date();
     dateFilter.setDate(dateFilter.getDate() - 7);

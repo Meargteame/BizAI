@@ -6,6 +6,13 @@ import { isUuid } from './lib/tenant.js';
 
 export const createToken = (userId) => jwt.sign({ userId }, config.jwtSecret, { expiresIn: `${config.jwtExpirationHours}h` });
 
+/**
+ * May something this person was given at `issuedAt` (the iat of a signed token
+ * or cookie) still be used? A password reset ends all that is older than it.
+ */
+export const isCurrent = (user, issuedAt) => !!user
+  && !(user.sessions_valid_from && issuedAt < Math.floor(user.sessions_valid_from / 1000));
+
 /** Step: only signed-in people. Adds req.user and req.userId. */
 export async function signedIn(req) {
   const header = req.headers.get('authorization');
@@ -20,11 +27,7 @@ export async function signedIn(req) {
 
   const user = await db('users').where({ id: decoded.userId }).first();
   if (!user) return fail(401, 'User not found');
-
-  // A password reset signs out every session that was open before it
-  if (user.sessions_valid_from && decoded.iat < Math.floor(user.sessions_valid_from / 1000)) {
-    return fail(401, 'Please sign in again');
-  }
+  if (!isCurrent(user, decoded.iat)) return fail(401, 'Please sign in again');
 
   req.user = user;
   req.userId = user.id;

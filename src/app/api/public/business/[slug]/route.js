@@ -1,13 +1,13 @@
 import db from '#server/db/connection.js';
 import { fail, ok, route } from '#server/http.js';
 import { isAIEnabled } from '#server/services/ai.js';
-import { publicLimit } from '#server/lib/publicApi.js';
+import { pageLimit } from '#server/lib/publicApi.js';
 import { findBusinessByUsername } from '#server/services/usernames.js';
 
 const PUBLIC = ['name', 'slug', 'business_type', 'description', 'location', 'phone', 'email', 'website', 'opening_hours', 'currency', 'ai_tone', 'ai_can_capture_leads', 'ai_can_create_appointments'];
 
 // Get public business profile, catalog, FAQs, policies
-export const GET = route(publicLimit, async (req) => {
+export const GET = route(pageLimit, async (req) => {
   const business = await findBusinessByUsername(req.params.slug);
 
   if (!business) {

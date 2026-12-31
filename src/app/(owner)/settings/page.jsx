@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import Layout from '@/components/layout/Layout';
-import { Field } from '@/components/ui/parts';
+import { Field, ListState } from '@/components/ui/parts';
 import api from '@/lib/api';
+import useLoad from '@/lib/useLoad';
 import useQuery from '@/lib/useQuery';
 import useUsername from '@/lib/useUsername';
 import AccountTab from './AccountTab';
@@ -80,9 +81,6 @@ function BusinessTab({ business, refreshBusiness }) {
 
   return (
     <form className="bz-stack" onSubmit={save}>
-      {error && <div className="bz-error-box" role="alert">{error}</div>}
-      {saved && <div className="bz-success-box" role="status">Saved</div>}
-
       <div className="bz-settings-section">
         <div>
           <h2 className="bz-settings-section-title">Business info</h2>
@@ -90,7 +88,7 @@ function BusinessTab({ business, refreshBusiness }) {
         </div>
         <div className="bz-card bz-stack">
           <Field label="Business name">
-            <input className="bz-input" value={form.name} onChange={e => h('name', e.target.value)} />
+            <input className="bz-input" required value={form.name} onChange={e => h('name', e.target.value)} />
           </Field>
           <Username />
           <div className="bz-grid-2">
@@ -170,6 +168,8 @@ function BusinessTab({ business, refreshBusiness }) {
         </div>
       </div>
 
+      {error && <div className="bz-error-box" role="alert">{error}</div>}
+      {saved && <div className="bz-success-box" role="status">Saved</div>}
       <div className="bz-row--end">
         <button type="submit" className="bz-btn bz-btn--primary" disabled={saving}>
           {saving ? <span className="bz-spinner" /> : null}
@@ -214,8 +214,7 @@ function HoursTab({ business, refreshBusiness }) {
         <p className="bz-settings-section-desc">Customers who ask when you are open get these times.</p>
       </div>
       <div className="bz-card">
-        {saved && <div className="bz-success-box" role="status" style={{ marginBottom: 12 }}>Hours saved</div>}
-        {error && <div className="bz-error-box" role="alert" style={{ marginBottom: 12 }}>{error}</div>}
+        {!business?.opening_hours && <p className="bz-text-secondary" style={{ marginBottom: 12 }}>You have not saved any hours yet. These are only a start, and customers do not see them.</p>}
         {DAYS.map(day => {
           const h = hours[day];
           return (
@@ -230,6 +229,8 @@ function HoursTab({ business, refreshBusiness }) {
             </div>
           );
         })}
+        {saved && <div className="bz-success-box" role="status" style={{ marginTop: 12 }}>Hours saved</div>}
+        {error && <div className="bz-error-box" role="alert" style={{ marginTop: 12 }}>{error}</div>}
         <div className="bz-row--end" style={{ marginTop: 16 }}>
           <button type="submit" className="bz-btn bz-btn--primary" disabled={saving}>
             {saving ? <span className="bz-spinner" /> : null}
@@ -242,27 +243,18 @@ function HoursTab({ business, refreshBusiness }) {
 }
 
 function FAQsTab() {
-  const [faqs, setFaqs] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { data: faqs, loading, reload, setData: setFaqs } = useLoad('/faqs');
   const [adding, setAdding] = useState(false);
   const [newFaq, setNewFaq] = useState({ question: '', answer: '' });
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const { data } = await api.get('/faqs');
-        if (data.success) setFaqs(data.data?.faqs || data.data || []);
-      } catch {}
-      setLoading(false);
-    };
-    load();
-  }, []);
+  const [error, setError] = useState('');
+  const [deleteError, setDeleteError] = useState('');
 
   const addFaq = async (e) => {
     e.preventDefault();
-    if (!newFaq.question.trim() || !newFaq.answer.trim()) return;
+    if (!newFaq.question.trim() || !newFaq.answer.trim()) { setError('Please write a question and an answer.'); return; }
     setSaving(true);
+    setError('');
     try {
       const { data } = await api.post('/faqs', newFaq);
       if (data.success) {
@@ -270,19 +262,24 @@ function FAQsTab() {
         setNewFaq({ question: '', answer: '' });
         setAdding(false);
       }
-    } catch {}
+    } catch (err) {
+      setError(err.response?.data?.error || 'The question could not be saved. Please try again.');
+    }
     setSaving(false);
   };
 
   const deleteFaq = async (id) => {
     if (!window.confirm('Delete this FAQ?')) return;
+    setDeleteError('');
     try {
       await api.delete(`/faqs/${id}`);
       setFaqs(fs => fs.filter(f => f.id !== id));
-    } catch {}
+    } catch {
+      setDeleteError('The question could not be deleted. Please try again.');
+    }
   };
 
-  if (loading) return <div className="bz-empty"><div className="bz-spinner" /></div>;
+  if (!faqs) return <ListState loading={loading} onRetry={reload} />;
 
   return (
     <div className="bz-settings-section">
@@ -303,6 +300,8 @@ function FAQsTab() {
         </div>
       ))}
 
+      {deleteError && <div className="bz-error-box" role="alert">{deleteError}</div>}
+
       {adding ? (
         <div className="bz-card">
           <form className="bz-stack" onSubmit={addFaq}>
@@ -312,8 +311,9 @@ function FAQsTab() {
             <Field label="Answer">
               <textarea className="bz-textarea" rows={3} value={newFaq.answer} onChange={e => setNewFaq(f => ({ ...f, answer: e.target.value }))} placeholder="We accept Telebirr, CBE Birr, and cash." />
             </Field>
+            {error && <div className="bz-error-box" role="alert">{error}</div>}
             <div className="bz-row--end">
-              <button type="button" className="bz-btn bz-btn--ghost" onClick={() => setAdding(false)}>Cancel</button>
+              <button type="button" className="bz-btn bz-btn--ghost" onClick={() => { setAdding(false); setError(''); }}>Cancel</button>
               <button type="submit" className="bz-btn bz-btn--primary" disabled={saving}>
                 {saving ? <span className="bz-spinner" /> : null}
                 {saving ? 'Adding…' : 'Add question'}

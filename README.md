@@ -1,4 +1,4 @@
-# BizAI — AI Business Assistant SaaS
+# Sellumi.ai — AI Business Assistant SaaS
 
 > **Tagline:** Your AI Business Assistant  
 > Tailored for small and medium-sized businesses in Ethiopia and emerging markets.
@@ -7,7 +7,7 @@
 
 ## 🚀 Overview
 
-**BizAI** empowers business owners to give their business information—products, services, prices in Ethiopian Birr (ETB), policies, opening hours, and FAQs—to an AI business assistant. The assistant answers customer inquiries on a **public web page**, captures leads, drafts follow-up messages in **Amharic and English**, and takes appointment requests.
+**Sellumi.ai** empowers business owners to give their business information—products, services, prices in Ethiopian Birr (ETB), policies, opening hours, and FAQs—to an AI business assistant. The assistant answers customer inquiries on a **public web page**, captures leads, drafts follow-up messages in **Amharic and English**, and takes appointment requests.
 
 **Channel status**
 
@@ -119,7 +119,7 @@ npm run seed
 npm run dev
 ```
 
-**To put it on the internet, follow [docs/vercel.md](docs/vercel.md).** To run everything on your own server instead, follow [docs/deploy.md](docs/deploy.md). It covers https, daily backups and problem alerts. To only try the production version on your computer:
+**To put it on the internet, follow [the ten steps to launch](docs/launch.md).** To run everything on your own server instead, follow [docs/deploy.md](docs/deploy.md). It covers https, daily backups and problem alerts. To only try the production version on your computer:
 
 ```bash
 npm run build
@@ -128,7 +128,7 @@ npm start
 
 Use `npm start`, not `next start`: it runs `server.js`, which adds each visitor's real address. Without that, visitors could dodge the rate limits and the AI spending limit. It needs a strong `JWT_SECRET`.
 
-Rate limits are counted in memory, so run one server. Several would each count on their own.
+`npm run check:setup` says which settings are still missing, and tries the ones that are there.
 
 - **Owner Dashboard & AI Suite:** [http://localhost:5180](http://localhost:5180)
 - **Public Customer Assistant Page:** [http://localhost:5180/c/lucy-coffee](http://localhost:5180/c/lucy-coffee)
@@ -170,6 +170,7 @@ It needs `LLM_API_KEY` in `.env` and costs a few cents. It checks amounts, facts
 | `/api/auth/login` | `POST` | Authenticate & get JWT |
 | `/api/auth/providers` | `GET` | Which of Google and Telegram can be used to sign in |
 | `/api/auth/:provider/start` | `POST` | Begin signing in with Google or Telegram, or connect it to your account |
+| `/api/auth/account` | `DELETE` | Delete your account and your shop with everything in it |
 | `/api/auth/:provider` | `DELETE` | Disconnect Google or Telegram from your account |
 | `/api/business` | `GET`, `PUT` | Manage business profile & hours |
 | `/api/business/username` | `PUT` | Change the shop's username, the last part of its chat page's address. Earlier ones keep working |

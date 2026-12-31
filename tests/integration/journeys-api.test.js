@@ -29,7 +29,7 @@ test('Core journeys: API rules', async (t) => {
   });
 
   await t.test('booking rejects past, malformed and repeated requests', async () => {
-    for (const bad of [{ date: '2020-01-01' }, { date: '2099-02-31' }, { date: 'soon' }, { start_time: '25:00' }, { start_time: '' }, { customer_phone: ' ' }]) {
+    for (const bad of [{ date: '2020-01-01' }, { date: '2099-02-31' }, { date: 'soon' }, { start_time: '25:00' }, { start_time: '' }, { customer_phone: ' ' }, { notes: 'x'.repeat(2001) }, { notes: { a: 1 } }]) {
       assert.strictEqual((await book(bad)).status, 422, JSON.stringify(bad));
     }
     assert.strictEqual((await book()).status, 409);
@@ -73,9 +73,19 @@ test('Core journeys: API rules', async (t) => {
   });
 
   await t.test('contact form rejects unusable details', async () => {
-    for (const bad of [{ name: 'A' }, { phone: '1' }, { name: ' ', phone: '1' }, { name: 'A', phone: '1'.repeat(51) }, { name: { a: 1 }, phone: '1' }]) {
+    for (const bad of [{ name: 'A' }, { phone: '1' }, { name: ' ', phone: '1' }, { name: 'A', phone: '1'.repeat(51) }, { name: { a: 1 }, phone: '1' }, { name: 'A', phone: '1', notes: 'x'.repeat(2001) }]) {
       assert.strictEqual((await leave(bad)).status, 422, JSON.stringify(bad));
     }
+  });
+
+  await t.test('a business always has a name', async () => {
+    for (const name of ['', '  ', null, 5]) assert.strictEqual((await O('PUT', '/api/business', { name })).status, 422, JSON.stringify(name));
+    assert.strictEqual((await O('PUT', '/api/business', { name: ' New name ' })).body.data.name, 'New name');
+    assert.strictEqual((await O('PUT', '/api/business', { location: 'Bole' })).body.data.name, 'New name');
+
+    const login = { email: 'nameless@example.com', password: 'Password123!' };
+    const { token } = (await request('POST', '/api/auth/register', { body: { name: 'Nameless', ...login } })).body.data;
+    for (const name of ['  ', 5]) assert.strictEqual((await request('POST', '/api/business', { token, body: { name } })).status, 422);
   });
 
   await t.test('contact details cannot be attached to another business\'s chat', async () => {

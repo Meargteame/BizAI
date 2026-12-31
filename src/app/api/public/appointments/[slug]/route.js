@@ -2,7 +2,9 @@ import db from '#server/db/connection.js';
 import { fail, ok, route } from '#server/http.js';
 import { findBusinessByUsername } from '#server/services/usernames.js';
 import { isValidDate, isValidTime, isPast } from '#server/lib/booking.js';
+import { later } from '#server/lib/later.js';
 import { findContactError, publicLimit } from '#server/lib/publicApi.js';
+import { alertBooking } from '#server/services/ownerAlerts.js';
 
 // Direct appointment booking
 export const POST = route(publicLimit, async (req) => {
@@ -42,6 +44,7 @@ export const POST = route(publicLimit, async (req) => {
   // Find or create customer
   let customer = await db('customers')
     .where({ business_id: business.id, phone: customer_phone.trim() })
+    .orderBy('created_at') // the contact form can add the same number again
     .first();
 
   if (!customer) {
@@ -72,6 +75,8 @@ export const POST = route(publicLimit, async (req) => {
     event_type: 'appointment_booked',
     event_data: JSON.stringify({ channel: 'web_widget', appointment_id: appointment.id }),
   });
+
+  later(() => alertBooking(business, appointment).catch((err) => console.error('Owner alert error:', err.message)));
 
   return ok({
     appointment: {

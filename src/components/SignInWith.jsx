@@ -6,11 +6,12 @@ import { SendIcon } from './icons/Icons';
 export const PROVIDER_NAMES = { google: 'Google', telegram: 'Telegram' };
 
 const PROBLEMS = {
+  ended: 'You were signed out because it has been a while, or because your password was changed. Please sign in again.',
   cancelled: 'You did not finish signing in. Please try again.',
   expired: 'That took too long or was opened in another browser. Please try again.',
   failed: 'Signing in did not work. Please try again in a moment.',
   'email-taken': 'There is already an account with this email. Sign in with your password, then connect Google in Settings under Account.',
-  'used-elsewhere': 'This is already connected to another BizAI account, or you have connected a different one. Disconnect that first.',
+  'used-elsewhere': 'This is already connected to another Sellumi.ai account, or you have connected a different one. Disconnect that first.',
 };
 export const problemText = (code) => (code ? PROBLEMS[code] || PROBLEMS.failed : '');
 

@@ -1,6 +1,6 @@
 /**
- * BizAI — Embeddable Web Widget
- * Lightweight, zero-dependency client script to embed BizAI Assistant onto any external website.
+ * Sellumi.ai — Embeddable Web Widget
+ * Lightweight, zero-dependency client script to embed Sellumi.ai Assistant onto any external website.
  *
  * Usage:
  * <script src="https://your-bizai-domain.com/widget.js" data-business="your-business-slug"></script>
@@ -131,7 +131,7 @@
 
   const iframe = document.createElement('iframe');
   iframe.id = 'bizai-widget-frame';
-  iframe.title = 'BizAI Assistant';
+  iframe.title = 'Sellumi.ai Assistant';
   frameContainer.appendChild(iframe);
 
   // Toggle Action

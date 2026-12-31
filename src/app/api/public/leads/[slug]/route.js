@@ -2,7 +2,9 @@ import db from '#server/db/connection.js';
 import { fail, ok, route } from '#server/http.js';
 import { findBusinessByUsername } from '#server/services/usernames.js';
 import { isUuid } from '#server/lib/tenant.js';
+import { later } from '#server/lib/later.js';
 import { findContactError, publicLimit } from '#server/lib/publicApi.js';
+import { alertContact } from '#server/services/ownerAlerts.js';
 
 // Direct lead capture / contact form
 export const POST = route(publicLimit, async (req) => {
@@ -29,13 +31,14 @@ export const POST = route(publicLimit, async (req) => {
     return fail(403, 'This business is not collecting contact details online');
   }
 
-  // Find or create customer
-  let customer = null;
-  if (phone) {
-    customer = await db('customers').where({ business_id: business.id, phone }).first();
-  } else if (email) {
-    customer = await db('customers').where({ business_id: business.id, email }).first();
-  }
+  // The chat it came from, so the owner sees what the customer asked
+  const conversation = isUuid(req.body.conversation_id) && await db('conversations')
+    .where({ id: req.body.conversation_id, business_id: business.id, is_public: true, channel: 'web_widget' })
+    .first('id', 'customer_id');
+
+  // Never an existing customer with the same phone or email: anybody can type one.
+  let customer = conversation?.customer_id
+    && await db('customers').where({ id: conversation.customer_id, business_id: business.id }).first();
 
   if (!customer) {
     const [newCustomer] = await db('customers').insert({
@@ -61,10 +64,9 @@ export const POST = route(publicLimit, async (req) => {
     status: 'new',
   }).returning('*');
 
-  // Attach the chat it came from, so the owner sees what the customer asked
-  if (isUuid(req.body.conversation_id)) {
+  if (conversation) {
     await db('conversations')
-      .where({ id: req.body.conversation_id, business_id: business.id, is_public: true, channel: 'web_widget' })
+      .where({ id: conversation.id, business_id: business.id })
       .whereNull('lead_id')
       .update({ lead_id: lead.id, customer_id: customer.id, updated_at: new Date() });
   }
@@ -75,8 +77,10 @@ export const POST = route(publicLimit, async (req) => {
     event_data: JSON.stringify({ channel: source, lead_id: lead.id, customer_id: customer.id }),
   });
 
+  later(() => alertContact(business, lead, conversation?.id).catch((err) => console.error('Owner alert error:', err.message)));
+
   return ok({
-    // Internal IDs stay private: an existing customer can be matched by phone.
+    // Internal IDs stay private.
     lead: { name: lead.name, interest: lead.interest, status: lead.status },
     message: 'Thank you! We have received your request and will follow up shortly.',
   }, 201);

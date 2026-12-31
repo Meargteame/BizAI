@@ -47,10 +47,10 @@ function TextArea({ label, hint, ...props }) {
 /** What customers will see, filled in while the owner types. */
 function ChatPreview({ biz, hours, product }) {
   const name = biz.name.trim() || 'Your business';
-  const openDays = DAYS.filter(d => !hours[d].closed);
+  const openDays = hours ? DAYS.filter(d => !hours[d].closed) : [];
   const first = openDays[0] && hours[openDays[0]];
   const sameHours = first && openDays.every(d => hours[d].open === first.open && hours[d].close === first.close);
-  const hoursText = !first ? 'Closed every day'
+  const hoursText = !hours ? 'Your opening hours' : !first ? 'Closed every day'
     : `Open ${openDays.length === 7 ? 'every day' : `${openDays.length} ${openDays.length === 1 ? 'day' : 'days'} a week`}${sameHours ? `, ${first.open} – ${first.close}` : ''}`;
   return (
     <div className="ob-phone" aria-hidden="true">
@@ -245,15 +245,22 @@ export default function OnboardingPage() {
     e.preventDefault();
     if (!biz.name.trim()) { setError('Business name is required'); return; }
     save(async () => {
-      if (business) await api.put('/business', biz); // came back to this step
-      else await api.post('/business', { ...biz, opening_hours: hours, currency: 'ETB' });
+      const change = () => api.put('/business', biz);
+      if (business) await change(); // came back to this step
+      else await api.post('/business', { ...biz, currency: 'ETB' }).catch((err) => {
+        if (err.response?.status !== 409) throw err;
+        return change(); // an earlier try was saved, but its answer never arrived
+      });
       await refreshBusiness();
     }, 2, 'Your business could not be saved. Please try again.');
   };
 
   const saveHours = (e) => {
     e.preventDefault();
-    save(() => api.put('/business', { opening_hours: hours }), 3, 'The hours could not be saved. Please try again.');
+    save(async () => {
+      await api.put('/business', { opening_hours: hours });
+      await refreshBusiness();
+    }, 3, 'The hours could not be saved. Please try again.');
   };
 
   const finish = (withProduct) => save(async () => {
@@ -279,11 +286,13 @@ export default function OnboardingPage() {
   if (existing?.onboarding_completed) return <Redirect to="/dashboard" />;
 
   const [title, subtitle] = TEXT[step];
+  // Customers see hours only once they are saved, not the ones filled in as a start.
+  const shownHours = step === 2 || business?.opening_hours ? hours : null;
   return (
     <div className="lp au ob">
       <main className="au-main">
         <header className="au-top">
-          <span className="lp-logo"><span className="lp-logo-mark">B</span>BizAI</span>
+          <span className="lp-logo"><span className="lp-logo-mark">S</span>Sellumi.ai</span>
           <button type="button" className="au-back ob-logout" onClick={logout}>Log out</button>
         </header>
         <div className="au-body">
@@ -313,7 +322,7 @@ export default function OnboardingPage() {
           <p>{step === DONE ? 'Customers can message you from now on.' : 'This preview fills in as you type.'}</p>
         </div>
         <LightFountain />
-        <div className="au-panel"><ChatPreview biz={biz} hours={hours} product={product} /></div>
+        <div className="au-panel"><ChatPreview biz={biz} hours={shownHours} product={product} /></div>
       </aside>
     </div>
   );

@@ -1,4 +1,4 @@
-/* BizAI Design System — near-black surfaces, hairline borders, blue for the logo, main buttons and selected items.
+/* Sellumi.ai Design System — near-black surfaces, hairline borders, blue for the logo, main buttons and selected items.
    Google Fonts are loaded in index.html. */
 
 /* ── Tokens ──────────────────────────────────── */
@@ -238,6 +238,7 @@ h1, h2, h3, h4, h5 { font-family: var(--font-heading); font-weight: 600; line-he
 .bz-btn--ghost { background: transparent; color: var(--text-secondary); }
 .bz-btn--ghost:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
 .bz-btn--delete:hover:not(:disabled) { background: var(--danger-muted); color: var(--danger); }
+.bz-btn--delete[type="submit"] { color: var(--danger); }
 
 .bz-btn--sm { min-height: 34px; padding: 0 12px; font-size: 13px; }
 .bz-btn--lg { min-height: 44px; padding: 0 22px; font-size: 15px; }

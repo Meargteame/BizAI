@@ -1,4 +1,6 @@
-# Put BizAI on Vercel
+# Put Sellumi.ai on Vercel
+
+This is step 3 of [the ten steps to launch](launch.md).
 
 Vercel runs the app and Neon holds the data. No server and no domain are needed: the address is `https://<project>.vercel.app`.
 
@@ -20,15 +22,19 @@ Do not set `TRUST_PROXY_HOPS`: Vercel passes on each visitor's real address itse
 ## 2. Create the project
 
 1. In Vercel choose Add New, Project, and import the GitHub repository.
-2. Add the settings above. Pasting the contents of an `.env` file fills them all in at once.
+2. Add the settings above. Pasting the contents of an `.env` file into the Key field fills them all in at once. Tick **only Production** for every one.
 3. Deploy. [vercel.json](../vercel.json) sets the rest: the region next to the database, and the build.
-4. Under Settings, Environment Variables, check that access to System Environment Variables is on, and under Settings, Git, that the production branch is the right one.
+4. On the Environment Variables page, check that every setting says only Production and that **Enable access to System Environment Variables** is ticked. Without it the app does not know its own address, and Telegram cannot be connected.
+5. Under Settings, Environments, Production, Branch Tracking, check that the production branch is the right one.
+6. Under Settings, Deployment Protection, keep **Standard Protection**. "All Deployments" would also lock the public address, for customers and for Telegram.
+7. After changing a setting, deploy again. Changes only reach new deployments.
 
 Every push to the production branch is then built, updates the database and goes online. If a setting is missing or the database cannot be updated, the deployment fails with the reason in its log, and the site before it stays online. The database is updated just before the new version starts, so a change must also work with the version before it.
 
 ## 3. Check that it works
 
-- `/api/health` says `"status":"healthy"`.
+- `npm run check:setup -- .env.vercel https://<project>.vercel.app` tries every setting and the site.
+- In a private window, `/api/health` opens without a login and says `"status":"healthy"`.
 - Register, add two products and ask about a price on your customer page.
 - Connect a test bot under Integrations and write to it from another Telegram account.
 
@@ -37,5 +43,5 @@ Every push to the production branch is then built, updates the database and goes
 - The free Hobby plan is only for personal, non-commercial use by Vercel's terms. Move to Pro before sellers pay.
 - Vercel keeps logs for an hour on Hobby and a day on Pro. Set `ALERT_EMAIL` so that problems reach you.
 - The region in `vercel.json` (`cle1`, Ohio) must match the database's. If one moves, move the other.
-- Neon makes the backups. How far back you can go depends on its plan; check it before you have real customers.
-- WhatsApp: follow [deploy.md](deploy.md#whatsapp-optional). Run the command in step 5 on your computer, with `DATABASE_URL` set to the Neon address.
+- Neon makes the backups, but on its free plan you can only go back 6 hours. Change that before you have real customers.
+- WhatsApp: follow [deploy.md](deploy.md#whatsapp-optional). Run the command in step 9 on your computer, with `DATABASE_URL` set to the Neon address.

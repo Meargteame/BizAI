@@ -53,11 +53,22 @@ test('Deleting a chat deletes everything about that customer, and nobody else', 
   assert.strictEqual(events.length, 6, 'the statistics keep their counts');
   assert.strictEqual(events.filter((e) => Object.keys(e.event_data).join() === 'channel').length, 3);
 
+  // Deleting the customer does the same, also for one without a chat
+  const dawit = await db('customers').where({ business_id: owner.business.id, name: 'Dawit' }).first();
+  assert.strictEqual((await app.request('DELETE', `/api/customers/${dawit.id}`, { token: other.token })).status, 404);
+  assert.strictEqual((await api('DELETE', `/customers/${dawit.id}`)).status, 200);
+  assert.strictEqual((await api('DELETE', `/customers/${dawit.id}`)).status, 404);
+  const rest = await everything();
+  assert.ok(!rest.includes('Dawit') && !rest.includes(dawit.id), 'nothing about Dawit is left');
+  assert.ok(rest.includes('No phone') && rest.includes('I am Elsewhere'));
+  const { id: noChat } = (await api('POST', '/customers', { name: 'Without a chat' })).body.data;
+  assert.strictEqual((await api('DELETE', `/customers/${noChat}`)).status, 200);
+
   // A chat of an unknown visitor, and one with the owner's own co-pilot
   for (const isPublic of [true, false]) {
     const [{ id }] = await db('conversations').insert({ business_id: owner.business.id, is_public: isPublic, title: 'alone' }).returning('id');
     assert.strictEqual((await api('DELETE', `/conversations/${id}`)).status, 200);
     assert.strictEqual(await db('conversations').where({ id }).first(), undefined);
   }
-  assert.strictEqual(await count('customers', owner.business.id), 1);
+  assert.strictEqual(await count('customers', owner.business.id), 0);
 });

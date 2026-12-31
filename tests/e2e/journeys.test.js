@@ -8,7 +8,7 @@ import { startMailbox } from '../helpers/mailbox.js';
 test('Core journeys in a browser', async (t) => {
   const mailbox = await startMailbox();
   t.after(() => mailbox.close());
-  const app = await startTestApp({ realServer: true, env: { SMTP_URL: mailbox.url, MAIL_FROM: 'BizAI <hello@bizai.example>', LLM_API_KEY: 'test-key', LLM_MODEL: 'test-model', PUBLIC_URL: 'https://bizai.example', ANSWER_DELAY_MS: '150' } });
+  const app = await startTestApp({ realServer: true, env: { SMTP_URL: mailbox.url, MAIL_FROM: 'Sellumi <hello@bizai.example>', LLM_API_KEY: 'test-key', LLM_MODEL: 'test-model', PUBLIC_URL: 'https://bizai.example', ANSWER_DELAY_MS: '150' } });
   let browser;
   t.after(async () => {
     await browser?.close(); // first, so no page is still loading when the database goes

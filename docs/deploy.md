@@ -1,4 +1,4 @@
-# Put BizAI on your own server
+# Put Sellumi.ai on your own server
 
 The simpler way is [Vercel](vercel.md). This is for running everything yourself.
 
@@ -95,16 +95,21 @@ Visitors see an error for a few seconds while the app restarts. To go back, chec
 
 - Behind Cloudflare's proxy, every visitor would look the same to the rate limits. Turn that proxy off (grey cloud), or set Caddy's `trusted_proxies` first.
 - Use a server whose disk is encrypted, or turn that on when you order it. The database holds customers' names, phone numbers and chats. Bot tokens are also encrypted by the app itself.
-- Telegram requires bots that handle personal chats to have a privacy policy. BizAI has one at `https://your-domain/privacy`: set that address for your bot in @BotFather. It describes what the code does; have the text checked by a lawyer.
+- Telegram requires bots that handle personal chats to have a privacy policy. Sellumi.ai has one at `https://your-domain/privacy`: set that address for your bot in @BotFather. It describes what the code does; have the text checked by a lawyer.
 - Before real customers write to it: have the privacy text and the storage of personal data outside Ethiopia checked by an Ethiopian lawyer.
 
 ## WhatsApp (optional)
 
-BizAI has one app at Meta, and every shop has its own number in it. Meta can charge for messages; see its current prices first. Its rules allow an assistant for a shop's own customers, but not a general AI chatbot.
+Sellumi.ai has one app at Meta, and every shop has its own number in it. Since October 2026 Meta charges for answers after the first 1,000 a month for each number: $0.004 each for Ethiopia. Its rules allow an assistant for a shop's own customers, but not a general AI chatbot, and customers must be able to reach a person. Ask Meta before you charge shops for WhatsApp. Never use it with a free Gemini key: Meta forbids training AI with these chats.
 
-1. At [developers.facebook.com](https://developers.facebook.com/apps) make an app of the type Business and add WhatsApp. Verify the business when Meta asks for it.
-2. Put these in `.env` and restart: `WHATSAPP_APP_SECRET` (App settings, Basic), `WHATSAPP_VERIFY_TOKEN` (any long random text you make up) and `WHATSAPP_ACCESS_TOKEN` (Business settings, System users: a permanent token with `whatsapp_business_messaging`). The token on the "API Setup" page stops working after a day.
-3. In the app under WhatsApp, Configuration, set the webhook to `https://your-domain/api/integrations/whatsapp/webhook` with the same verify token, and subscribe to `messages`.
-4. Add the shop's number under WhatsApp, API Setup, and copy its phone number ID. The number may not be in use in a WhatsApp app.
-5. Link it: `docker compose exec app npm run whatsapp:link -- <business-slug> <phone_number_id> +251911000000`
-6. Write to the number from another phone and see that the answer arrives.
+1. At [developers.facebook.com](https://developers.facebook.com/apps) choose Create App and the use case "Connect with customers through WhatsApp". Then open "Start using the API", make a WhatsApp Business account and note its account ID (WABA ID).
+2. On the API Setup page add the shop's number and copy its phone number ID. The number may not be in use in a WhatsApp app.
+3. In the [business settings](https://business.facebook.com/latest/settings) add a system user (Admin) and assign it the app and the WhatsApp account with full control. Generate a token with `business_management`, `whatsapp_business_management` and `whatsapp_business_messaging`. If you have to choose an end date, write it down: answers stop on that day.
+4. Set `WHATSAPP_APP_SECRET` (App settings, Basic), `WHATSAPP_VERIFY_TOKEN` (any long random text you make up) and `WHATSAPP_ACCESS_TOKEN` (from step 3), and restart or deploy again.
+5. In the app under Use cases, Customize, Configuration, set the webhook to `https://your-domain/api/integrations/whatsapp/webhook` with the same verify token, and subscribe to `messages`.
+6. Register the number once, with a PIN of six digits that you keep. This is only possible with a command:
+   `curl https://graph.facebook.com/v26.0/PHONE_NUMBER_ID/register -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" -d '{"messaging_product":"whatsapp","pin":"123456"}'`
+7. Connect the app to the WhatsApp account once: `curl -X POST https://graph.facebook.com/v26.0/WABA_ID/subscribed_apps -H "Authorization: Bearer TOKEN"`
+8. Publish the app, so that it is Live. Meta asks for an icon and the address of the privacy page (`/privacy`). Add a payment method in the billing hub, or answers stop after the free 1,000. Start the business verification; without it you can have only two numbers.
+9. Link the number to its shop: `npm run whatsapp:link -- <business-slug> <phone_number_id> +251911000000` (with Docker, put `docker compose exec app` in front).
+10. Write to the number from another phone and see that the answer arrives.

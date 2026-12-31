@@ -75,7 +75,7 @@ export default function ImportModal({ onClose, onSaved }) {
     onSaved([added && `${plural(added)} added.`, updated && `${plural(updated)} updated.`].filter(Boolean).join(' '));
   });
 
-  // A click outside must not throw away what was pasted or corrected.
+  // Escape or Back must not throw away what was pasted or corrected.
   const close = () => { if ((!text.trim() && !rows) || window.confirm('Close without saving?')) onClose(); };
 
   return (

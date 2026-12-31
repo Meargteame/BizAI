@@ -66,7 +66,7 @@ function Account({ account, onChange }) {
           <p className="bz-text-sm bz-text-secondary">Allow this only if you know this person. Anyone can add a bot to their account.</p>
           <label className="bz-checkbox-row">
             <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} />
-            <span className="bz-text-sm">BizAI may save the chats this account shares and send them to Google&apos;s Gemini AI to write answers. I left out private chats, such as with family, in Telegram.</span>
+            <span className="bz-text-sm">Sellumi.ai may save the chats this account shares and send them to Google&apos;s Gemini AI to write answers. I left out private chats, such as with family, in Telegram.</span>
           </label>
           <button type="button" className="bz-btn bz-btn--primary bz-btn--sm" style={{ alignSelf: 'flex-start' }} disabled={busy || !agreed} onClick={() => allow(true)}>Allow</button>
         </>

@@ -21,8 +21,8 @@ async function sendResetLink(email) {
   const link = `${config.appUrl}/reset-password#${token}`;
   await sendMail({
     to: user.email,
-    subject: 'Reset your BizAI password',
-    text: `Hello ${user.name},\n\nOpen this link to choose a new password:\n${link}\n\nIt works once, for one hour. If you did not ask for this, ignore this email. Your password stays the same.\n\nBizAI`,
+    subject: 'Reset your Sellumi password',
+    text: `Hello ${user.name},\n\nOpen this link to choose a new password:\n${link}\n\nIt works once, for one hour. If you did not ask for this, ignore this email. Your password stays the same.\n\nSellumi`,
   });
 }
 

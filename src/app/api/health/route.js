@@ -8,7 +8,7 @@ export const GET = route(async () => {
   const healthy = await Promise.race([db.raw('select 1'), tooLate]).then(() => true, () => false);
   clearTimeout(timer);
   return Response.json(
-    { status: healthy ? 'healthy' : 'unhealthy', database: healthy, timestamp: new Date().toISOString(), service: 'BizAI' },
+    { status: healthy ? 'healthy' : 'unhealthy', database: healthy, timestamp: new Date().toISOString(), service: 'Sellumi.ai' },
     { status: healthy ? 200 : 503 },
   );
 });

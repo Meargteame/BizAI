@@ -61,9 +61,13 @@ export function CopyButton({ text, label = 'Copy', className = 'bz-btn bz-btn--s
   );
 }
 
-/** Mount it to open it. Escape, the close button and a click outside call `onClose`. */
+/**
+ * Mount it to open it. Escape and the close button call `onClose`. So does a
+ * click outside, until something was typed: on a phone that happens by accident.
+ */
 export function Modal({ title, onClose, children }) {
   const ref = useRef(null);
+  const typed = useRef(false);
   const titleId = useId();
   useEffect(() => {
     const dialog = ref.current;
@@ -76,8 +80,13 @@ export function Modal({ title, onClose, children }) {
       ref={ref}
       className="bz-modal"
       aria-labelledby={titleId}
+      onInput={() => { typed.current = true; }}
       onCancel={(e) => { e.preventDefault(); onClose(); }}
+      // Browsers close it by themselves when Escape or Back is pressed twice in a row.
+      // It has to stay as long as it is mounted.
+      onClose={() => { if (ref.current && !ref.current.open) ref.current.showModal(); }}
       onMouseDown={(e) => {
+        if (typed.current) return;
         const box = ref.current.getBoundingClientRect();
         const outside = e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
         if (e.target === ref.current && outside) onClose();

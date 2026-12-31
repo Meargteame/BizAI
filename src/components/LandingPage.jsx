@@ -8,9 +8,9 @@ import {
 } from '@/components/icons/Icons';
 
 const STEPS = [
-  { icon: UsersIcon, title: 'Paste Your Products', text: 'Copy posts from your Telegram channel or your price list. BizAI finds the products and prices, and you check them.' },
+  { icon: UsersIcon, title: 'Paste Your Products', text: 'Copy posts from your Telegram channel or your price list. Sellumi.ai finds the products and prices, and you check them.' },
   { icon: ZapIcon, title: 'Connect Telegram', text: 'Use your own Telegram account or a bot. You also get a chat page link for Instagram and TikTok.' },
-  { icon: SparklesIcon, title: 'Let It Answer', text: 'In your own account, BizAI writes drafts and you send them. Your bot and chat page can answer by themselves.' },
+  { icon: SparklesIcon, title: 'Let It Answer', text: 'In your own account, Sellumi.ai writes drafts and you send them. Your bot and chat page can answer by themselves.' },
 ];
 
 const BUSINESSES = [
@@ -37,17 +37,17 @@ const BUSINESSES = [
 ];
 
 const FAQS = [
-  ['Does it speak Amharic?', 'Yes. Customers can write in Amharic or English, and BizAI answers in the language they used.'],
+  ['Does it speak Amharic?', 'Yes. Customers can write in Amharic or English, and Sellumi.ai answers in the language they used.'],
   ['Do I need coding skills?', 'No. You paste your products and share a link. To connect Telegram you create a bot in Telegram and paste in its token.'],
   ['Can I reply to customers myself?', 'Yes. Open a web or Telegram chat and send your reply. The AI then pauses in that chat for 12 hours.'],
-  ['Can I check answers before they are sent?', 'Yes. BizAI can write a draft and wait for your OK, on your chat page, your Telegram bot or your own Telegram account.'],
+  ['Can I check answers before they are sent?', 'Yes. Sellumi.ai can write a draft and wait for your OK, on your chat page, your Telegram bot or your own Telegram account.'],
   ['Can it give a wrong price?', 'Every amount in an answer is compared with the prices and texts you entered before it is sent. If one does not match, you get the question instead.'],
-  ['Does it work with WhatsApp?', 'Not for replies yet. BizAI answers on your chat page, your website and Telegram.'],
-  ['How does it know about my business?', 'It uses the products, prices, hours, policies and questions you enter. Update them whenever something changes.'],
+  ['Does it work with WhatsApp?', 'Not for replies yet. Sellumi.ai answers on your chat page, your website and Telegram.'],
+  ['How does it know about my business?', 'It uses the products, prices, hours and questions you enter. Update them whenever something changes.'],
 ];
 
 const Logo = () => (
-  <Link href="/" className="lp-logo"><span className="lp-logo-mark">B</span>BizAI</Link>
+  <Link href="/" className="lp-logo"><span className="lp-logo-mark">S</span>Sellumi.ai</Link>
 );
 
 const Pill = ({ icon: Icon, glow, children }) => (
@@ -70,7 +70,7 @@ function Features() {
           <span className="far"><UsersIcon size={17} /></span>
         </div>
         <h3>In Your Own Telegram</h3>
-        <p>Customers keep writing to you. BizAI drafts the answer, and nothing is sent until you say so.</p>
+        <p>Customers keep writing to you. Sellumi.ai drafts the answer, and nothing is sent until you say so.</p>
       </article>
 
       <article className="lp-tile">
@@ -79,7 +79,7 @@ function Features() {
           <div className="lp-stack"><span>Yirgacheffe. 1 kg is 850 Birr.</span><i /><i /><i /></div>
         </div>
         <h3>Answers From Your Own Information</h3>
-        <p>Replies use your products, hours and policies. Every price is checked before it is sent.</p>
+        <p>Replies use your products, hours and common questions. Every price is checked before it is sent.</p>
       </article>
 
       <article className="lp-tile lp-tile--lit">
@@ -136,7 +136,7 @@ function ProductPreview() {
   const cards = [['Conversations today', 12], ['New leads today', 4], ['Upcoming appointments', 3], ['Need follow-up', 2]];
   const chats = [['Abebe', 'Telegram', 'Do you deliver to Bole?'], ['Hana', 'Web', 'How much is it?'], ['Dawit', 'Web', 'Can I book a tasting?']];
   return (
-    <div className="lp-frame" role="img" aria-label="Example of the BizAI dashboard showing chats, leads and appointments for a coffee shop">
+    <div className="lp-frame" role="img" aria-label="Example of the Sellumi.ai dashboard showing chats, leads and appointments for a coffee shop">
       <div className="lp-browser">
         <div className="lp-browser-bar"><i /><i /><i /><span /></div>
         <div className="lp-app">
@@ -192,7 +192,7 @@ export default function LandingPage() {
           <div className="lp-hero-text lp-wrap">
             <Pill icon={SparklesIcon}>Answers in Amharic and English</Pill>
             <h1>Turn Conversations<br />Into Customers</h1>
-            <p>For shops that sell on Telegram. BizAI answers “How much is it?” from your own price list, day and night, and calls you when a buyer needs you.</p>
+            <p>For shops that sell on Telegram. Sellumi.ai answers “How much is it?” from your own price list, day and night, and calls you when a buyer needs you.</p>
             <div className="lp-actions">
               <Link href="/register" className="lp-btn lp-btn--blue">Get Started</Link>
               <a href="#how" className="lp-btn lp-btn--white">See How It Works</a>
@@ -284,11 +284,11 @@ export default function LandingPage() {
             </nav>
             <nav aria-label="Account">
               <strong>Account</strong>
-              <Link href="/login">Log in</Link><Link href="/register">Sign Up</Link><Link href="/privacy">Privacy</Link>
+              <Link href="/login">Log in</Link><Link href="/register">Sign Up</Link><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link>
             </nav>
           </footer>
         </div>
-        <div className="lp-wordmark" aria-hidden="true">BizAI</div>
+        <div className="lp-wordmark" aria-hidden="true">Sellumi.ai</div>
       </div>
     </div>
   );

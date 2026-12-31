@@ -59,6 +59,7 @@ export const CHANNELS = {
 };
 CHANNELS.web = CHANNELS.web_widget;
 CHANNELS.ai_chat = CHANNELS.web_widget;
+CHANNELS.web_form = CHANNELS.web_widget; // the contact form on the chat page
 
 export const channelLabel = (channel) => CHANNELS[channel]?.label || channel || '—';
 

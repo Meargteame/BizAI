@@ -2,13 +2,15 @@
 import db from '../db/connection.js';
 import { UserError } from '../http.js';
 import { loadHistory } from './ai.js';
-import { answerCustomer, pauseEnd } from './assistant.js';
+import { answerCustomer, findOutdatedAmounts, pauseEnd } from './assistant.js';
 import { isDraftMode, clearDraft, restoreDraft } from './drafts.js';
 import * as telegram from './telegram.js';
 import { findAccountProblem } from './telegramAccounts.js';
 import * as whatsapp from './whatsapp.js';
 
 export const MAX_REPLY_LENGTH = 4000; // Telegram accepts 4096
+
+const HISTORY = 17; // the customer's last message and what came before it
 
 const notConfirmed = (app) => `${app} did not confirm this message, so it may or may not have arrived. Check with the customer before sending it again.`;
 
@@ -26,7 +28,7 @@ export async function findReplyProblem(conv) {
     return conv.channel === 'telegram' ? null : (await findAccountProblem(conv)).problem;
   }
   if (conv.channel === 'whatsapp') return whatsapp.findProblem(conv);
-  return 'BizAI cannot send messages on this channel yet.';
+  return 'Sellumi.ai cannot send messages on this channel yet.';
 }
 
 /** Sends a text and stores it. Throws a UserError when it was certainly not sent. */
@@ -100,13 +102,23 @@ export async function sendDraft(conv, messageId, content = conv.ai_draft) {
   const problem = await findReplyProblem(conv);
   if (problem) throw new UserError(409, problem);
 
+  const unchanged = text === conv.ai_draft.trim();
+  if (unchanged) {
+    // The owner may have changed a price since. They were shown the warnings.
+    const wrong = (await findOutdatedAmounts(conv.business_id, await loadHistory(conv.id, HISTORY), text))
+      .filter((amount) => !conv.ai_draft_warnings?.includes(amount));
+    if (wrong.length) throw new UserError(409, `The prices in this draft have changed: ${wrong.join(', ')}. Change the text in Sellumi.ai before sending it.`);
+  }
+
   if (!(await clearDraft(conv.id, messageId))) throw outdated;
   try {
-    const sent = await sendToCustomer(conv, text === conv.ai_draft.trim() ? 'assistant' : 'owner', text);
+    const sent = await sendToCustomer(conv, unchanged ? 'assistant' : 'owner', text);
     await markHandled(conv.id);
     return sent;
   } catch (err) {
-    await restoreDraft(conv);
+    // After any other error the customer may have it already, and a draft that
+    // is put back would be sent twice: Telegram repeats the press of a button.
+    if (err instanceof UserError) await restoreDraft(conv);
     throw err;
   }
 }
@@ -120,7 +132,7 @@ export async function answerWaitingCustomer(conv, { type = 'resumed_chat', visit
   const waiting = await lastMessage(conv.id);
   if (waiting?.role !== 'user' || await findReplyProblem(conv)) return;
 
-  const history = await loadHistory(conv.id, 17);
+  const history = await loadHistory(conv.id, HISTORY);
   const { content: text } = history.pop();
   const business = await db('businesses').where({ id: conv.business_id }).first();
   const answer = await answerCustomer({

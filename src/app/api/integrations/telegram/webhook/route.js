@@ -34,12 +34,12 @@ async function handleOther(businessId, botId, update) {
   }
 }
 
-/** What the bot says when someone opens it, or opens it through a link from BizAI. */
+/** What the bot says when someone opens it, or opens it through a link from Sellumi. */
 async function welcome(business, botId, payload, message) {
   if (payload?.startsWith('alerts_') && botId) {
     return await acceptAlertLink(business.id, botId, payload, message)
       ? `Done! I will tell you here when a customer of ${business.name} needs you or an answer waits for your OK.`
-      : 'This link does not work any more. Make a new one in BizAI under Integrations.';
+      : 'This link does not work any more. Make a new one in Sellumi under Integrations.';
   }
   // "Manage bot" above a chat in the owner's own account
   if (payload?.startsWith('bizChat')) return `Your chats are at ${config.publicUrl}/conversations`;

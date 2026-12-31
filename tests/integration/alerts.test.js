@@ -6,7 +6,7 @@ import { startMailbox } from '../helpers/mailbox.js';
 test('The administrator hears about problems', async (t) => {
   const mailbox = await startMailbox();
   const app = await startTestApp({ env: {
-    SMTP_URL: mailbox.url, MAIL_FROM: 'BizAI <hello@bizai.example>', ALERT_EMAIL: 'admin@bizai.example', LLM_API_KEY: 'k', LLM_TIMEOUT_MS: '300',
+    SMTP_URL: mailbox.url, MAIL_FROM: 'Sellumi <hello@bizai.example>', ALERT_EMAIL: 'admin@bizai.example', LLM_API_KEY: 'k', LLM_TIMEOUT_MS: '300',
   } });
   t.after(async () => { await app.close(); mailbox.close(); });
   const { request, db } = app;
@@ -31,7 +31,7 @@ test('The administrator hears about problems', async (t) => {
     for (let i = 0; i < 3; i++) assert.strictEqual((await ask(secret)).status, 500);
     const mail = await mailbox.next(1);
     assert.match(mail, /To: admin@bizai\.example/);
-    assert.match(mail, /Subject: BizAI problem: POST \/api\/public\/chat\/:shop/);
+    assert.match(mail, /Subject: Sellumi problem: POST \/api\/public\/chat\/:shop/);
     assert.ok(!mail.includes('0911999888') && !mail.includes(owner.business.slug));
     assert.match(mail, /error P0001\s+at /, 'it says what kind of error, and where');
     await db.raw('drop trigger fail on messages');
@@ -41,7 +41,7 @@ test('The administrator hears about problems', async (t) => {
     app.ai.handler = () => new Response('{"error":"key 123 expired"}', { status: 403 });
     assert.strictEqual((await ask('Hello')).body.data.ai_status, 'error');
     const mail = await mailbox.next(2);
-    assert.match(mail, /Subject: BizAI problem: AI/);
+    assert.match(mail, /Subject: Sellumi problem: AI/);
     assert.match(mail, /HTTP 403/);
     assert.ok(!mail.includes('expired'));
     await new Promise((r) => { setTimeout(r, 200); });

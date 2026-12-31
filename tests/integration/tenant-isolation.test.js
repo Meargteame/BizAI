@@ -151,13 +151,13 @@ test('One business cannot reach another business\'s data', async (t) => {
     );
   });
 
-  await t.test('deleting a customer keeps their lead and appointment', async () => {
+  await t.test('deleting a customer deletes their leads, but no other shop can do it', async () => {
     const c = (await A('POST', '/api/customers', { name: 'Temp' })).body.data;
-    const l = (await A('POST', '/api/leads', { name: 'Keep me', customer_id: c.id })).body.data;
+    const l = (await A('POST', '/api/leads', { name: 'Temp lead', customer_id: c.id })).body.data;
+    assert.strictEqual((await request('DELETE', `/api/customers/${c.id}`, { token: mallory.token })).status, 404);
+    assert.strictEqual((await A('GET', `/api/leads/${l.id}`)).status, 200);
     assert.strictEqual((await A('DELETE', `/api/customers/${c.id}`)).status, 200);
-    const kept = (await A('GET', `/api/leads/${l.id}`)).body.data;
-    assert.strictEqual(kept.name, 'Keep me');
-    assert.strictEqual(kept.customer_id, null);
+    assert.strictEqual((await A('GET', `/api/leads/${l.id}`)).status, 404);
   });
 
   await t.test('migrations can be re-run without changing data', async () => {

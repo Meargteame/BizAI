@@ -3,10 +3,12 @@ import crypto from 'node:crypto';
 import config from '../config.js';
 import db from '../db/connection.js';
 import { safeEqual } from '../lib/webhookAuth.js';
+import { rateLimit } from '../rateLimit.js';
 import * as telegram from './telegram.js';
 
 const LINK_MINUTES = 15;
 const QUIET_MINUTES = 10; // for one conversation, except for drafts
+const FORMS_AN_HOUR = 10; // alerts about the public forms, for one shop
 const CHANNEL_NAMES = { web_widget: 'chat page', telegram: 'Telegram bot', telegram_business: 'your Telegram', whatsapp: 'WhatsApp' };
 
 const cut = (text, max) => (text.length > max ? `${text.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '')}…` : text);
@@ -53,7 +55,7 @@ export async function alertDraft(business, conversationId, { messageId, question
   const check = warnings.length ? `\n\n⚠️ Check first: ${warnings.join(', ')} is not in your price list.` : '';
   await tellOwner(business, `${await heading(conv)}:\n${cut(question, 800)}\n\nDraft answer:\n${cut(text, 2500)}${check}`, [
     [{ text: '✅ Send', callback_data: `send:${messageId}` }, { text: 'Skip', callback_data: `skip:${messageId}` }],
-    [openButton(conv, '✏️ Edit in BizAI')],
+    [openButton(conv, '✏️ Edit in Sellumi.ai')],
   ]);
 }
 
@@ -65,5 +67,26 @@ export async function alertWaiting(business, conversationId, { question, reason 
     .where((q) => q.whereNull('owner_alerted_at').orWhere('owner_alerted_at', '<', db.raw('now() - make_interval(mins => ?)', [QUIET_MINUTES])))
     .update({ owner_alerted_at: db.fn.now() }).returning('*');
   if (!conv) return;
-  await tellOwner(business, `🔔 ${await heading(conv)} needs you:\n${cut(question, 1500)}\n\nThe AI ${reason}.`, [[openButton(conv, 'Answer in BizAI')]]);
+  await tellOwner(business, `🔔 ${await heading(conv)} needs you:\n${cut(question, 1500)}\n\nThe AI ${reason}.`, [[openButton(conv, 'Answer in Sellumi.ai')]]);
 }
+
+// Anybody can send the public forms, and must not be able to flood the owner's Telegram.
+const formLimit = rateLimit({
+  name: 'form-alerts', windowMs: 60 * 60 * 1000, max: FORMS_AN_HOUR, key: (req) => req.businessId, message: 'Too many alerts',
+});
+
+async function alertForm(business, lines, button) {
+  if (!business.owner_chat_id || await formLimit({ businessId: business.id, finished: [] })) return;
+  await tellOwner(business, lines.filter(Boolean).join('\n'), [[button]]);
+}
+
+const notesLine = (notes) => notes && `Notes: ${cut(notes, 1000)}`;
+
+export const alertBooking = (business, { customer_name, customer_phone, service, date, start_time, notes }) => alertForm(business, [
+  `📅 ${customer_name} asks for an appointment:`, `${service}, ${date} at ${start_time.slice(0, 5)}`, `Phone: ${customer_phone}`, notesLine(notes),
+  '\nThe customer is waiting for you to confirm it.',
+], { text: 'Open appointments', url: `${config.publicUrl}/appointments` });
+
+export const alertContact = (business, { name, phone, email, interest, notes }, conversationId) => alertForm(business, [
+  `🔔 ${name} left contact details on your chat page:`, phone && `Phone: ${phone}`, email && `Email: ${email}`, interest && `Interest: ${interest}`, notesLine(notes),
+], conversationId ? openButton({ id: conversationId }, 'Open the chat') : { text: 'Open leads', url: `${config.publicUrl}/leads` });

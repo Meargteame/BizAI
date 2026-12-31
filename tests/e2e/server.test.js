@@ -12,16 +12,15 @@ test('The production server', async (t) => {
   app.ai.handler = () => aiReply('ok');
   const { request } = app;
   const owner = await app.createOwner('owner');
-  const profile = `/api/public/business/${owner.business.slug}`;
 
   await t.test('visitors cannot dodge a limit by inventing addresses', async () => {
     const codes = [];
-    for (let i = 0; i < 7; i++) codes.push((await request('GET', profile, { headers: { 'X-Forwarded-For': `9.9.9.${i}` } })).status);
-    assert.deepStrictEqual(codes, [200, 200, 200, 200, 200, 429, 429]);
+    for (let i = 0; i < 7; i++) codes.push((await request('POST', `/api/public/leads/${owner.business.slug}`, { body: {}, headers: { 'X-Forwarded-For': `9.9.9.${i}` } })).status);
+    assert.deepStrictEqual(codes, [422, 422, 422, 422, 422, 429, 429]);
   });
 
   await t.test('a limit counts together across routes', async () => {
-    const res = await request('POST', `/api/public/leads/${owner.business.slug}`, { body: { name: 'A', phone: '1' } });
+    const res = await request('POST', `/api/public/chat/${owner.business.slug}`, { body: { message: 'Hi' } });
     assert.strictEqual(res.status, 429);
     assert.ok(Number(res.headers.get('retry-after')) > 0);
   });
@@ -38,6 +37,14 @@ test('The production server', async (t) => {
     assert.strictEqual(status, 200);
     assert.match(text, /mailto:privacy@bizai\.example/);
     assert.match(text, /Gemini/);
+  });
+
+  await t.test('the terms are public and lead to the privacy page', async () => {
+    const { status, text } = await request('GET', '/terms');
+    assert.strictEqual(status, 200);
+    assert.match(text, /<h1>Terms of Service<\/h1>/);
+    assert.match(text, /href="\/privacy"/);
+    assert.match(text, /mailto:privacy@bizai\.example/);
   });
 
   await t.test('unknown pages and API routes are a 404', async () => {

@@ -1,4 +1,4 @@
-/** How BizAI answers a customer, the same way on every channel. */
+/** How Sellumi.ai answers a customer, the same way on every channel. */
 import db from '../db/connection.js';
 import config from '../config.js';
 import { loadShop, describeShop, factsOf, searchKnowledge, buildSystemPrompt, generate, unavailableNotice } from './ai.js';
@@ -25,6 +25,18 @@ async function isPaused(conversationId) {
 /** The longest a customer waits, however many attempts an answer takes. */
 export const ANSWER_TIMEOUT_MS = config.llmTimeoutMs * 2;
 
+/** The shop, and what an answer to the last of `messages` may be based on. */
+async function loadFacts(businessId, messages) {
+  const [shop, knowledge] = await Promise.all([loadShop(businessId), searchKnowledge(businessId, messages.at(-1).content)]);
+  const saidBy = (who) => messages.filter((m) => m.from === who).map((m) => m.content);
+  return { shop, knowledge, facts: { ...factsOf(shop, knowledge), ownerSaid: saidBy('owner'), asked: saidBy('user').join('\n') } };
+}
+
+/** The amounts in an answer written earlier that are not right (any more). `messages` ends with the customer's. */
+async function findOutdatedAmounts(businessId, messages, answer) {
+  return findWrongAmounts(answer, (await loadFacts(businessId, messages)).facts);
+}
+
 /**
  * Has the AI write an answer and checks its amounts. Like generate(), plus
  * status "unverified" when it twice named an amount the shop never wrote; then
@@ -32,17 +44,14 @@ export const ANSWER_TIMEOUT_MS = config.llmTimeoutMs * 2;
  * with a word in an unrelated alphabet gets one more attempt as well.
  */
 async function writeAnswer({ business, conversationId, channel, history, text, ...request }) {
-  const [shop, knowledge] = await Promise.all([loadShop(business.id), searchKnowledge(business.id, text)]);
+  const messages = [...history, { role: 'user', from: 'user', content: text }];
+  const { shop, knowledge, facts } = await loadFacts(business.id, messages);
   const listed = shop.products.length > MAX_LISTED_PRODUCTS
     ? matchProducts(shop.products, text).slice(0, MAX_LISTED_PRODUCTS / 2) : shop.products;
   let context = describeShop(shop, listed);
   if (knowledge.length > 0) context += `\n\nKnowledge Base:\n${knowledge.join('\n---\n')}`;
 
-  const messages = [...history, { role: 'user', from: 'user', content: text }];
-  const saidBy = (who) => messages.filter((m) => m.from === who).map((m) => m.content);
-  const asked = saidBy('user').join('\n');
-  const facts = { ...factsOf(shop, knowledge), ownerSaid: saidBy('owner'), asked };
-  const actions = actionsFor({ business, products: shop.products, conversationId, asked, question: text, draftsOnly: isDraftMode(business, channel) });
+  const actions = actionsFor({ business, products: shop.products, conversationId, asked: facts.asked, question: text, draftsOnly: isDraftMode(business, channel) });
   const systemPrompt = buildSystemPrompt(context, true, business);
 
   // Only now, so that a slow database does not use up the time for the answer.
@@ -116,4 +125,4 @@ async function answerCustomer({ business, conversationId, channel, messageId = n
 
 const logAlertError = (err) => console.error('Owner alert error:', err.message);
 
-export { answerCustomer, isPaused, pauseEnd };
+export { answerCustomer, findOutdatedAmounts, isPaused, pauseEnd };

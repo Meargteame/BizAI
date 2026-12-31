@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import api from '@/lib/api';
+import { forgetPlace } from '@/lib/lastPlace';
 import { endPreview, previewMode } from '@/lib/preview';
 
 const AuthContext = createContext(null);
@@ -10,19 +11,25 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [business, setBusiness] = useState(null);
   const [loading, setLoading] = useState(true);
+  // Why nobody is signed in although this browser has a session: null | 'offline' | 'ended'
+  const [problem, setProblem] = useState(null);
 
   const fetchMe = useCallback(async () => {
+    setLoading(true);
     try {
       const { data } = await api.get('/auth/me');
       if (data.success) {
         setUser(data.data.user);
         setBusiness(data.data.business);
+        setProblem(null);
       }
     } catch (err) {
       setUser(null);
       setBusiness(null);
       // Keep the session through a temporary network or server problem.
-      if (err.response?.status === 401) localStorage.removeItem('bizai_token');
+      const ended = err.response?.status === 401;
+      if (ended) localStorage.removeItem('bizai_token');
+      setProblem(ended ? 'ended' : 'offline');
     } finally {
       setLoading(false);
     }
@@ -46,6 +53,7 @@ export function AuthProvider({ children }) {
       const { data: me } = await api.get('/auth/me');
       setBusiness(me.data.business);
       setUser(me.data.user);
+      setProblem(null);
       return { ...data.data, business: me.data.business };
     }
     throw new Error(data.error);
@@ -56,6 +64,7 @@ export function AuthProvider({ children }) {
     if (data.success) {
       localStorage.setItem('bizai_token', data.data.token);
       setUser(data.data.user);
+      setProblem(null);
       return data.data;
     }
     throw new Error(data.error);
@@ -63,6 +72,7 @@ export function AuthProvider({ children }) {
 
   const logout = () => {
     if (previewMode) { endPreview(); return; } // keeps a real session, if there is one
+    forgetPlace();
     localStorage.removeItem('bizai_token');
     setUser(null);
     setBusiness(null);
@@ -77,7 +87,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, business, loading, login, register, logout, refreshBusiness, setUser, setBusiness }}>
+    <AuthContext.Provider value={{ user, business, loading, problem, retry: fetchMe, login, register, logout, refreshBusiness, setUser, setBusiness }}>
       {children}
     </AuthContext.Provider>
   );

@@ -1,4 +1,4 @@
-/** Sends email through any SMTP service (Gmail, Resend, SendGrid and others). */
+/** Sends email through any SMTP service (Gmail, Brevo, Resend and others). */
 import nodemailer from 'nodemailer';
 import config from '../config.js';
 

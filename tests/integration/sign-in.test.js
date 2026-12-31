@@ -71,7 +71,7 @@ test('Signing in with Google or Telegram', async (t) => {
     assert.strictEqual(first.to, '/signing-in');
     token = first.token;
     const user = await me(token);
-    assert.deepStrictEqual([user.name, user.email, user.has_password, user.identities], ['Hana', 'hana@gmail.com', false, [{ provider: 'google', label: 'hana@gmail.com' }]]);
+    assert.deepStrictEqual([user.name, user.email, user.has_password, user.identities], ['Hana', 'hana@gmail.com', false, [{ provider: 'google', label: 'Hana@gmail.com' }]]);
     const again = await go('google', { ...hana, email: 'new@gmail.com' });
     assert.strictEqual((await me(again.token)).id, user.id, 'a changed email is still the same person');
   });
@@ -88,6 +88,46 @@ test('Signing in with Google or Telegram', async (t) => {
     const owner = await app.createOwner('owner');
     const result = await go('google', { sub: 'g-9', name: 'X', email: owner.email, email_verified: true });
     assert.deepStrictEqual([result.to, result.token], ['/login?problem=email-taken', undefined]);
+  });
+
+  await t.test('Gmail addresses are stored like everywhere else', async () => {
+    const creds = { email: 'john.doe@gmail.com', password: 'Password123!' };
+    assert.strictEqual((await request('POST', '/api/auth/register', { body: { name: 'John', ...creds } })).status, 201);
+    assert.strictEqual((await go('google', { sub: 'g-20', name: 'John', email: creds.email, email_verified: true })).to, '/login?problem=email-taken');
+    const { token: sara } = await go('google', { sub: 'g-21', name: 'Sara', email: 'Sara.Bekele@gmail.com', email_verified: 'true' });
+    const user = await me(sara);
+    // Where a password reset looks for it
+    assert.deepStrictEqual([user.email, user.identities[0].label], ['sarabekele@gmail.com', 'Sara.Bekele@gmail.com']);
+    const { token: unsure } = await go('google', { sub: 'g-22', name: 'Unsure', email: 'unsure@gmail.com', email_verified: 'false' });
+    assert.strictEqual((await me(unsure)).email, null);
+  });
+
+  await t.test('nothing started before a password reset gets back in', async () => {
+    const owner = await app.createOwner('reset');
+    const { id } = await db('users').where({ email: owner.email }).first('id');
+    const begun = await start('google', { connect: true, token: owner.token });
+    claims = { iss: ISSUER.google, aud: 'g-id', nonce: begun.url.searchParams.get('nonce'), sub: 'g-30', name: 'Intruder' };
+    await db('users').where({ id }).update({ sessions_valid_from: new Date(Date.now() + 2000) });
+    assert.strictEqual((await callback('google', begun)).to, '/settings?tab=account&problem=expired');
+    assert.strictEqual((await db('user_identities').where({ user_id: id })).length, 0);
+
+    await db('users').where({ id }).update({ sessions_valid_from: null });
+    assert.strictEqual((await go('google', { sub: 'g-30', name: 'Owner' }, { connect: true, token: owner.token })).to, '/settings?tab=account');
+    const again = await start('google');
+    claims.nonce = again.url.searchParams.get('nonce');
+    const { cookie } = await callback('google', again);
+    const swap = () => request('POST', '/api/auth/session', { headers: { cookie } });
+    assert.strictEqual((await swap()).status, 200);
+    await db('users').where({ id }).update({ sessions_valid_from: new Date(Date.now() + 2000) });
+    assert.strictEqual((await swap()).status, 400);
+  });
+
+  await t.test('an account without a password is deleted by typing DELETE', async () => {
+    const { token: leaving } = await go('google', { sub: 'g-40', name: 'Leaving' });
+    const remove = (body) => request('DELETE', '/api/auth/account', { token: leaving, body });
+    assert.strictEqual((await remove({})).status, 422);
+    assert.strictEqual((await remove({ confirm: 'DELETE' })).status, 200);
+    assert.strictEqual((await db('user_identities').where({ subject: 'g-40' })).length, 0);
   });
 
   await t.test('connecting, and not losing the last way in', async () => {

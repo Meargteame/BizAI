@@ -1,5 +1,5 @@
 /**
- * BizAI — AI Service
+ * Sellumi.ai — AI Service
  * Handles LLM calls, business context building, and document search.
  */
 import config from '../config.js';
@@ -7,6 +7,7 @@ import db from '../db/connection.js';
 import * as budget from './aiBudget.js';
 import { reportProblem } from '../lib/alerts.js';
 import { TIME_ZONE } from '../lib/time.js';
+import { ethiopianTime } from '../../lib/ethiopianTime.js';
 
 /** Everything a shop has written about itself. Notes on products are internal and left out. */
 async function loadShop(businessId) {
@@ -17,17 +18,6 @@ async function loadShop(businessId) {
     db('business_policies').where({ business_id: businessId }).orderBy('created_at'),
   ]);
   return { business, products, faqs, policies };
-}
-
-/**
- * "08:00" on the Ethiopian clock, which starts six hours later. People say
- * "2 in the morning" for 08:00, and a model that converts by itself gets it wrong.
- */
-function ethiopianTime(time) {
-  const [hour, minute] = time.split(':').map(Number);
-  if (!(hour >= 0 && hour <= 24)) return time;
-  const part = hour % 24 < 6 ? 'ሌሊት' : hour < 12 ? 'ጠዋት' : hour < 18 ? 'ከሰዓት' : 'ማታ';
-  return `${part} ${(hour + 6) % 12 || 12}:${String(minute || 0).padStart(2, '0')}`;
 }
 
 const priceOf = (product, business) => `${Number(product.price)} ${product.currency || business.currency || 'ETB'}`;

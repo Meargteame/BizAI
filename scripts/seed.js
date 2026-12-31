@@ -1,5 +1,5 @@
 /**
- * BizAI Database Seed
+ * Sellumi.ai Database Seed
  * Populates realistic Ethiopian SME sample data for immediate test & showcase.
  */
 import '../src/server/env.js';
@@ -14,7 +14,7 @@ async function seed() {
     throw new Error('Refusing to seed: this deletes all data and is only allowed on a local development database');
   }
 
-  console.log('🌱 Seeding BizAI database...\n');
+  console.log('🌱 Seeding Sellumi.ai database...\n');
 
   // Clear existing data in reverse FK order
   await db('analytics_events').del();

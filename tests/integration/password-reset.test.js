@@ -5,7 +5,7 @@ import { startMailbox } from '../helpers/mailbox.js';
 
 test('Owners can reset a forgotten password', async (t) => {
   const mailbox = await startMailbox();
-  const app = await startTestApp({ env: { SMTP_URL: mailbox.url, MAIL_FROM: 'BizAI <hello@bizai.example>', PUBLIC_URL: 'https://bizai.example' } });
+  const app = await startTestApp({ env: { SMTP_URL: mailbox.url, MAIL_FROM: 'Sellumi <hello@bizai.example>', PUBLIC_URL: 'https://bizai.example' } });
   t.after(async () => { await app.close(); mailbox.close(); });
   const { request, db } = app;
   const owner = await app.createOwner('forgetful');

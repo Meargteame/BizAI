@@ -1,3 +1,5 @@
+import { isCurrent } from '#server/auth.js';
+import db from '#server/db/connection.js';
 import { route } from '#server/http.js';
 import { reportProblem } from '#server/lib/alerts.js';
 import { safeEqual } from '#server/lib/webhookAuth.js';
@@ -22,6 +24,9 @@ export const GET = route(async (req) => {
   try {
     const person = await finish(provider, code, memory);
     if (memory.connect) {
+      // The password may have been reset since, to get someone out of this account
+      const user = await db('users').where({ id: memory.connect }).first();
+      if (!isCurrent(user, memory.iat)) return back('expired');
       await connectTo(memory.connect, provider, person);
       return goTo('/settings?tab=account');
     }

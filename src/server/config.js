@@ -96,7 +96,7 @@ const config = {
 
   // JWT
   jwtSecret: resolveJwtSecret(),
-  jwtExpirationHours: 24,
+  jwtExpirationHours: 30 * 24, // a password reset ends sessions earlier, see auth.js
 
   // LLM
   llmApiKey: process.env.LLM_API_KEY || '',
@@ -129,10 +129,10 @@ const config = {
 
   // Where problems on the server are reported, if email is set up
   alertEmail: process.env.ALERT_EMAIL || '',
-  contactEmail: process.env.CONTACT_EMAIL || '', // shown on the privacy page
+  contactEmail: process.env.CONTACT_EMAIL || '', // shown on the privacy page and when password reset is off
 
-  // Rate limiting
-  publicRateLimitPerMinute: parseInt(process.env.PUBLIC_RATE_LIMIT_PER_MINUTE || '30', 10),
+  // Rate limiting. Many phones can share one address of a mobile operator.
+  publicRateLimitPerMinute: parseInt(process.env.PUBLIC_RATE_LIMIT_PER_MINUTE || '100', 10),
   aiRateLimitPerMinute: parseInt(process.env.AI_RATE_LIMIT_PER_MINUTE || '20', 10),
 };
 

@@ -1,4 +1,4 @@
-// Businesses have no timezone setting yet; BizAI currently serves Ethiopia only.
+// Businesses have no timezone setting yet; Sellumi.ai currently serves Ethiopia only.
 const TIME_ZONE = 'Africa/Addis_Ababa';
 
 /** Today's date in that zone, as YYYY-MM-DD. */

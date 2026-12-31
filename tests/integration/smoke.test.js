@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert';
 import { startTestApp, aiReply } from '../helpers/testApp.js';
 
-test('BizAI Backend End-to-End Suite', async (t) => {
+test('Sellumi.ai Backend End-to-End Suite', async (t) => {
   const { url, close, ai } = await startTestApp({ seed: true, env: { LLM_API_KEY: 'test-key', LLM_MODEL: 'test-model' } });
   ai.handler = () => aiReply('Test reply');
   let token = '';
