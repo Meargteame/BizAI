@@ -6,7 +6,7 @@ import { findBusinessByConnection, findOrCreateContact, findOrCreateConversation
 import { later } from '#server/lib/later.js';
 import { whatsappVisitor } from '#server/lib/visitor.js';
 import * as webhookAuth from '#server/lib/webhookAuth.js';
-import { answerSoon } from '#server/services/answerSoon.js';
+import { acceptMessage, answerSoon, lookForForgotten } from '#server/services/answerSoon.js';
 import { clearDraft } from '#server/services/drafts.js';
 import { chatIdOf, PAYMENT_PROBLEM, reportPaymentProblem } from '#server/services/whatsapp.js';
 
@@ -39,7 +39,7 @@ async function addPhone(businessId, customerId, phone) {
   await db('leads').where({ customer_id: customerId, business_id: businessId }).whereNull('phone').update({ phone });
 }
 
-/** Stores one message and has it answered in a moment. */
+/** Stores one message. */
 async function storeMessage(businessId, value, message, sender, text) {
   const { from, id } = message;
   const phone = isPhone(from) ? from : null;
@@ -66,7 +66,7 @@ async function storeMessage(businessId, value, message, sender, text) {
   await db('analytics_events').insert({
     business_id: businessId, event_type: 'customer_inquiry', event_data: JSON.stringify({ channel: 'whatsapp', conversation_id: conversationId }),
   });
-  return () => later(() => answerSoon(conversationId, stored.id, { type: 'whatsapp', visitor: whatsappVisitor(sender, businessId), notices: true }));
+  return { conversationId, messageId: stored.id };
 }
 
 /** WhatsApp accepts a message first and may say later that it did not arrive. */
@@ -96,6 +96,7 @@ export const GET = route((req) => {
 export const POST = route(async (req) => {
   if (!config.whatsappAppSecret) return empty(503);
   if (!webhookAuth.verifyWhatsAppSignature(req)) return empty(401);
+  lookForForgotten();
 
   let claim = null;
   let busy = false;
@@ -129,10 +130,10 @@ export const POST = route(async (req) => {
         if (state === 'busy') busy = true;
         if (state !== 'claimed') continue;
         claim = event;
-        const answer = await storeMessage(businessId, value, message, sender, text);
-        await webhookAuth.completeEvent(event);
+        const { conversationId, messageId } = await storeMessage(businessId, value, message, sender, text);
+        await acceptMessage(event, conversationId, messageId);
         claim = null;
-        answer();
+        later(() => answerSoon(conversationId, messageId, { type: 'whatsapp', visitor: whatsappVisitor(sender, businessId), notices: true }));
       }
     }
     return empty(busy ? 503 : 200);

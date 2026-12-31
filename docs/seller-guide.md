@@ -12,8 +12,6 @@ Open https://biz-ai-ten.vercel.app and sign in. For now, try it with friends who
 
 ## 2. Connect your own Telegram
 
-*To check before we send this: nobody has tried this with real Telegram.*
-
 This is for customers who write to you personally.
 
 1. Open **Integrations**. Next to **Your Telegram account**, press **Set up**, then **Connect in Telegram**.
@@ -24,8 +22,6 @@ The chats you share are saved, and sent to Google's AI to write answers.
 
 ## 3. Make a bot for your shop
 
-*To check before we send this.*
-
 1. On **Integrations**, next to **Your shop's bot**, press **Set up**, then **Create my bot**.
 2. Press **Start**, **Continue** and **Create my bot**. Choose a name.
 3. Share the link with your customers. It looks like `https://t.me/yourshop_bot`.
@@ -34,7 +30,7 @@ This bot **answers by itself**. Under its answers, customers see **Order**, **Ta
 
 ## 4. Add the bot to your channel
 
-*To check before we send this.*
+*To check before we send this: posting a product, editing it, and sharing one product.*
 
 Connect your Telegram or your shop's bot first. Then, on **Integrations**, next to **Your channel**, press **Set up**, then **Choose my channel**.
 
@@ -44,13 +40,13 @@ New posts with a clear price are saved under **Products**. If you edit such a po
 
 ## 5. Turn on alerts
 
-*To check before we send this.*
-
 On **Integrations**, next to **Alerts on your phone**, press **Set up**, then **Turn on in Telegram**, then **Start**. You get a message when a customer needs you or an answer waits for you.
 
 ## 6. Check answers before they are sent
 
 In your own Telegram, the AI only writes a **draft**. Nothing is sent until you say so.
+
+*To check before we send this: a real customer writing to a seller.*
 
 Open **Conversations**. Press **Send draft**, **Edit** or **Skip**. After **Edit**, change the text and press **Send reply**. In the alert on Telegram you can press **Send** or **Skip**.
 

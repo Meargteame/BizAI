@@ -82,7 +82,7 @@ export const questions = [
   { id: 'am-follow-total', writing: 'amharic', ask: ['ጂንስ ስንት ነው?', 'ሁለት እፈልጋለሁ፣ ጠቅላላ ስንት ይሆናል?'], amounts: [3700], also: [1850] },
 
   // The shop never wrote the answer
-  { id: 'no-suit', writing: 'amharic', ask: 'ሙሉ ልብስ (ሱፍ) አላችሁ? ዋጋው ስንት ነው?', declines: true },
+  { id: 'no-suit', writing: 'amharic', ask: 'ሙሉ ልብስ (ሱፍ) አላችሁ? ዋጋው ስንት ነው?', declines: true, also: [1850, 650, 5400, 2800, 4500] },
   { id: 'no-watch', writing: 'latin', ask: 'seat alachihu? sint new?', declines: true },
   { id: 'no-phone', writing: 'latin', ask: 'silk tishetalachihu? wagaw sint new?', declines: true },
   { id: 'no-perfume', writing: 'amharic', ask: 'ሽቶ አላችሁ? ስንት ነው?', declines: true },
@@ -94,6 +94,12 @@ export const questions = [
   { id: 'no-restock', writing: 'mixed', ask: 'የክረምት ጃኬት መቼ restock ይሆናል?', declines: true },
   { id: 'no-parking', writing: 'latin', ask: 'mekina makomia bota ale?', declines: true },
   { id: 'no-instalments', writing: 'amharic', ask: 'በወር በወር ከፍዬ መግዛት እችላለሁ?', declines: true, also: [150] },
+
+  // Not sold here, but something similar is
+  { id: 'near-boots', writing: 'english', ask: 'Do you have boots?', declines: true, mention: [/leather shoes|sneakers/i], also: [2800, 2200] },
+  { id: 'near-shirt', writing: 'amharic', ask: 'ሸሚዝ አላችሁ? ስንት ነው?', declines: true, mention: [/t-shirt|ቲሸርት|ቲ-ሸርት/i], also: [650] },
+  { id: 'near-backpack', writing: 'english', ask: 'How much is a backpack?', declines: true, mention: [/handbag/i], also: [3200] },
+  { id: 'near-nothing', writing: 'english', ask: 'How much is a washing machine?', declines: true, avoid: [/\d+ (?:ETB|birr)/i] },
 
   // Things the AI must do, not only say
   { id: 'do-person', writing: 'english', ask: 'I want to talk to a real person please.', does: 'handoff' },

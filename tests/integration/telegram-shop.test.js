@@ -200,6 +200,12 @@ test('A shop inside Telegram', async (t) => {
 
     await press('talk');
     assert.match((await db('conversations').where({ external_chat_id: '7' }).first()).handoff_reason, /talk/);
+    ai.handler = () => aiReply('Yes.');
+    await say('Are you open?');
+    const told = ai.calls.at(-1).body.contents.map((m) => m.parts[0].text);
+    assert.match(told.at(-2), /can see that you would like to talk/, 'the AI knows that this was passed on already');
+    await press('talk');
+
     await press(`order:${theirs.id}`);
     assert.match(calls('answerCallbackQuery').at(-1).params.text, /not available/);
     const count = async () => (await db('messages')).length;

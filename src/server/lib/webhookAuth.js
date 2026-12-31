@@ -69,8 +69,8 @@ async function claimEvent({ channel, scope, eventId, businessId }) {
   return existing?.completed_at ? 'done' : 'busy';
 }
 
-async function completeEvent({ channel, scope, eventId }) {
-  await db('webhook_events').where({ channel, scope, event_id: String(eventId) }).update({ completed_at: db.fn.now() });
+async function completeEvent({ channel, scope, eventId }, trx = db) {
+  await trx('webhook_events').where({ channel, scope, event_id: String(eventId) }).update({ completed_at: db.fn.now() });
 }
 
 /** Undo a claim when handling failed, so the platform's retry is accepted. */

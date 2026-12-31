@@ -44,5 +44,11 @@ Every push to the production branch is then built, updates the database and goes
 - The free Hobby plan is only for personal, non-commercial use by Vercel's terms. Move to Pro before sellers pay.
 - Vercel keeps logs for an hour on Hobby and a day on Pro. Set `ALERT_EMAIL` so that problems reach you.
 - The region in `vercel.json` (`cle1`, Ohio) must match the database's. If one moves, move the other.
-- Neon makes the backups, but on its free plan you can only go back 6 hours. Change that before you have real customers.
+- Neon makes the backups, but on its free plan you can only go back 6 hours. Change that before you have real customers. Until then, save a copy of your own now and then:
+  - `npm run backup -- .env.vercel` puts it in the folder `backups`, which is never committed. It needs [PostgreSQL](https://www.postgresql.org/download/) on your computer, version 18 or newer. The file holds customers' data: keep it private.
+  - To look at a copy or bring data back, use a new branch in Neon, never the live database:
+    1. In the Neon console make a branch **without an expiry date**. Branches made with `neon checkout` are deleted after 7 days.
+    2. Put its address into a new file `.env.restore` as `DATABASE_URL=...`.
+    3. Run `npm run restore -- backups/FILE .env.restore`. It replaces everything in that branch, and refuses the live database.
+    4. To see the data, start the app on your computer with that address in `.env`. If the live site should use the branch, put its pooled address into Vercel and deploy again.
 - WhatsApp: follow [deploy.md](deploy.md#whatsapp-optional). Run the command in step 9 on your computer, with `DATABASE_URL` set to the Neon address.

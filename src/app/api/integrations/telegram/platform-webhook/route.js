@@ -1,6 +1,7 @@
 import { empty, route } from '#server/http.js';
 import { reportProblem } from '#server/lib/alerts.js';
 import * as webhookAuth from '#server/lib/webhookAuth.js';
+import { lookForForgotten } from '#server/services/answerSoon.js';
 import { handleMessage, handleUpdate } from '#server/services/platformBot.js';
 import { PLATFORM_BOT_ID } from '#server/services/telegram.js';
 
@@ -10,6 +11,7 @@ export const POST = route(async (req) => {
   if (!webhookAuth.verifyTelegram(req, 'platform', PLATFORM_BOT_ID)) return empty(401);
   const update = req.body;
   if (!Number.isSafeInteger(update?.update_id)) return empty(400);
+  lookForForgotten();
   try {
     if (update.message) {
       const answer = await handleMessage(update.message);

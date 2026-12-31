@@ -115,7 +115,7 @@ const ACTIONS = {
   },
   request_handoff: {
     run: requestHandoff,
-    description: 'Tells the shop that this customer needs a person. Use it when the customer asks for a person, wants to order or pay, complains, or needs something that only the shop can decide. Call it at once, before you answer: do not ask the customer whether you should, and do not say that the shop will help without calling it. A question about a price, total, size, delivery or opening hours is not a reason.',
+    description: 'Tells the shop that this customer needs a person. Use it when the customer asks for a person, wants to order or pay, complains, or needs something that only the shop can decide. Call it at once, before you answer: do not ask the customer whether you should, and do not say that the shop will help without calling it. A question about a price, total, size, delivery or opening hours is not a reason, and neither is a product that the shop does not have.',
     parameters: { type: 'object', properties: { reason: string('What the customer needs, in one short sentence in English') }, required: ['reason'] },
   },
 };

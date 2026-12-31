@@ -7,7 +7,7 @@ import { isUuid } from '../lib/tenant.js';
 import { telegramText } from '../lib/telegramText.js';
 import { telegramVisitor } from '../lib/visitor.js';
 import * as webhookAuth from '../lib/webhookAuth.js';
-import { answerSoon } from './answerSoon.js';
+import { acceptMessage, answerSoon, markDue } from './answerSoon.js';
 import { pauseEnd } from './assistant.js';
 import { clearDraft, isDraftMode } from './drafts.js';
 import { sendDraft } from './inbox.js';
@@ -84,7 +84,7 @@ export async function handleBusinessMessage(business, botId, updateId, message) 
   if (state !== 'claimed') return state === 'busy' ? 'busy' : null;
   try {
     const { conversationId, messageId } = await storeCustomersMessage(business, account, message, text);
-    await webhookAuth.completeEvent(event);
+    await acceptMessage(event, conversationId, messageId);
     later(() => answerSoon(conversationId, messageId, { type: CHANNEL, visitor: telegramVisitor(message.from.id, business.id) }));
   } catch (err) {
     await webhookAuth.releaseEvent(event).catch(() => {});
@@ -102,6 +102,7 @@ export async function handleEditedMessage(business, botId, message) {
   if (edited?.role !== 'user') return;
   // The draft may answer what no longer stands there.
   await clearDraft(conv.id, edited.id);
+  await markDue(conv.id, edited.id);
   later(() => answerSoon(conv.id, edited.id, { type: CHANNEL, visitor: telegramVisitor(message.from.id, business.id) }));
 }
 

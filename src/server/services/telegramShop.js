@@ -13,6 +13,7 @@ import { findOrCreateContact, findOrCreateConversation } from '../lib/channels.j
 import { later } from '../lib/later.js';
 import { isUuid } from '../lib/tenant.js';
 import { safeEqual } from '../lib/webhookAuth.js';
+import { BUTTON_REPLY } from './ai.js';
 import { clearDraft } from './drafts.js';
 import { alertWaiting } from './ownerAlerts.js';
 import { publicPicture } from './productImages.js';
@@ -121,10 +122,10 @@ async function startRequest(business, person, kind, product = null) {
     const last = await trx('messages').where({ conversation_id: conversationId }).orderBy('created_at', 'desc')
       .first('role', 'content', trx.raw('created_at > now() - make_interval(mins => ?) as is_recent', [TWICE_MINUTES]));
     if (handoff_at && last?.role === 'system' && last.content === reply && last.is_recent) return null; // pressed twice
-    const add = async (role, content) => (await trx('messages')
-      .insert({ conversation_id: conversationId, role, content, created_at: trx.raw('clock_timestamp()') }).returning('id'))[0].id;
+    const add = async (role, content, external_id = null) => (await trx('messages')
+      .insert({ conversation_id: conversationId, role, content, external_id, created_at: trx.raw('clock_timestamp()') }).returning('id'))[0].id;
     await add('user', asks);
-    const id = await add('system', reply);
+    const id = await add('system', reply, BUTTON_REPLY);
     await trx('conversations').where({ id: conversationId }).update({ handoff_at: trx.fn.now(), handoff_reason: `The customer ${reason}`, updated_at: new Date() });
     await trx('analytics_events').insert({
       business_id: business.id, event_type: 'customer_inquiry', event_data: JSON.stringify({ channel: 'telegram', conversation_id: conversationId }),

@@ -21,6 +21,8 @@
     "migrate": "node scripts/migrate.js",
     "migrate:status": "node scripts/migrate.js --status",
     "whatsapp:link": "node scripts/linkWhatsApp.js",
+    "backup": "node scripts/backup.js",
+    "restore": "node scripts/restore.js",
     "check:setup": "node scripts/checkSetup.js",
     "seed": "node scripts/seed.js",
     "evaluate": "node evaluation/run.js",

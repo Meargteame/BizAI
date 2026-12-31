@@ -131,7 +131,7 @@ npm start
 
 Use `npm start`, not `next start`: it runs `server.js`, which adds each visitor's real address. Without that, visitors could dodge the rate limits and the AI spending limit. It needs a strong `JWT_SECRET`.
 
-`npm run check:setup` says which settings are still missing, and tries the ones that are there.
+`npm run check:setup` says which settings are still missing, and tries the ones that are there. `npm run backup` saves a copy of the database, see [docs/vercel.md](docs/vercel.md#good-to-know).
 
 - **Owner Dashboard & AI Suite:** [http://localhost:5180](http://localhost:5180)
 - **Public Customer Assistant Page:** [http://localhost:5180/c/lucy-coffee](http://localhost:5180/c/lucy-coffee)

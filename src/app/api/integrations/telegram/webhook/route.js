@@ -6,6 +6,7 @@ import { isUuid } from '#server/lib/tenant.js';
 import { findOrCreateContact, findOrCreateConversation } from '#server/lib/channels.js';
 import { telegramVisitor } from '#server/lib/visitor.js';
 import { loadHistory } from '#server/services/ai.js';
+import { lookForForgotten } from '#server/services/answerSoon.js';
 import { answerCustomer } from '#server/services/assistant.js';
 import { acceptAlertLink } from '#server/services/ownerAlerts.js';
 import { liveText } from '#server/services/liveText.js';
@@ -76,6 +77,7 @@ export const POST = route(async (req) => {
 
   const update = req.body;
   if (!Number.isSafeInteger(update?.update_id)) return empty(400);
+  lookForForgotten();
   if (!update.message) return handleOther(businessId, botId, update);
   if (botId && String(update.message.via_bot?.id) === botId) return empty(200); // a product someone shared here, not a question
   const text = telegramText(update.message);

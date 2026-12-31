@@ -8,7 +8,7 @@ Each step says where to click. After every step run `npm run check:setup`: it tr
 
 Neon holds the data. Your computer uses the branch `development`, the live site uses `production`.
 
-**Before real customers:** on Neon's free plan you can only go back 6 hours. Choose a plan with a longer history, or make your own copies, so that a mistake noticed the next day can be undone.
+**Before real customers:** on Neon's free plan you can only go back 6 hours. Choose a plan with a longer history, or save your own copies with `npm run backup -- .env.vercel` (see [vercel.md](vercel.md#good-to-know)), so that a mistake noticed the next day can be undone.
 
 ## 2. Gemini: turn on billing
 
