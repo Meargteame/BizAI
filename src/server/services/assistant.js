@@ -3,6 +3,7 @@ import db from '../db/connection.js';
 import config from '../config.js';
 import { loadShop, describeShop, factsOf, searchKnowledge, buildSystemPrompt, generate, unavailableNotice } from './ai.js';
 import { later } from '../lib/later.js';
+import { hasStrangeLetters } from '../lib/strangeLetters.js';
 import { actionsFor, matchProducts, MAX_LISTED_PRODUCTS } from './actions.js';
 import { isDraftMode, saveDraft } from './drafts.js';
 import { alertDraft, alertWaiting } from './ownerAlerts.js';
@@ -27,7 +28,8 @@ export const ANSWER_TIMEOUT_MS = config.llmTimeoutMs * 2;
 /**
  * Has the AI write an answer and checks its amounts. Like generate(), plus
  * status "unverified" when it twice named an amount the shop never wrote; then
- * `content` is that text and `wrongAmounts` what is wrong with it.
+ * `content` is that text and `wrongAmounts` what is wrong with it. An answer
+ * with a word in an unrelated alphabet gets one more attempt as well.
  */
 async function writeAnswer({ business, conversationId, channel, history, text, ...request }) {
   const [shop, knowledge] = await Promise.all([loadShop(business.id), searchKnowledge(business.id, text)]);
@@ -46,14 +48,20 @@ async function writeAnswer({ business, conversationId, channel, history, text, .
   // Only now, so that a slow database does not use up the time for the answer.
   const deadline = Date.now() + ANSWER_TIMEOUT_MS;
   let refused = null;
+  let garbled = null; // right, but with strange letters: still better than no answer
   for (let attempt = 1; attempt === 1 || (attempt === 2 && Date.now() < deadline); attempt++) {
-    const correction = refused ? `\n\nCORRECTION: your last answer was not sent, because the shop never wrote these amounts: ${refused.wrongAmounts.join(', ')}. Answer again. Use only amounts from the business context, or say that you do not know the price.` : '';
+    const correction = garbled ? '\n\nCORRECTION: your last answer was not sent, because it had letters of another alphabet in it. Answer again, only in Amharic script or English.' : refused ? `\n\nCORRECTION: your last answer was not sent, because the shop never wrote these amounts: ${refused.wrongAmounts.join(', ')}. Answer again. Use only amounts from the business context, or say that you do not know the price.` : '';
     const result = await generate({
       ...request, businessId: business.id, messages, systemPrompt: systemPrompt + correction, actions, deadline,
     });
-    if (result.status !== 'ok') return refused || result;
+    if (result.status !== 'ok') return garbled || refused || result;
     const wrongAmounts = findWrongAmounts(result.content, facts);
-    if (!wrongAmounts.length) return result;
+    if (!wrongAmounts.length) {
+      if (attempt === 2 || !hasStrangeLetters(result.content, context, ...messages.map((m) => m.content))) return result;
+      garbled = result;
+      continue;
+    }
+    if (garbled) return garbled;
     console.warn(`AI answer held back for business ${business.id}: ${wrongAmounts.length} unknown amount(s), attempt ${attempt}`);
     refused = { status: 'unverified', content: result.content, wrongAmounts };
   }

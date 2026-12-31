@@ -54,6 +54,20 @@ test('A price the shop never wrote does not reach a customer', async (t) => {
     assert.strictEqual(await waiting(), before + 2);
   });
 
+  await t.test('a word in an unrelated alphabet is written again', async () => {
+    answers('ቀለሙ 핑크 ነው።', 'ቀለሙ ሮዝ ነው።');
+    assert.strictEqual((await chat('ቀለሙ ምንድን ነው?')).reply, 'ቀለሙ ሮዝ ነው።');
+    assert.strictEqual(app.ai.calls.length, 2);
+    assert.match(prompt(1), /CORRECTION.*another alphabet/);
+
+    answers('ቀለሙ 핑크 ነው።', 'It is 1 birr.'); // the first one was right, the second is not
+    assert.strictEqual((await chat('ቀለሙ ምንድን ነው?')).reply, 'ቀለሙ 핑크 ነው።');
+
+    answers('مرحبا');
+    assert.strictEqual((await chat('السلام عليكم')).reply, 'مرحبا');
+    assert.strictEqual(app.ai.calls.length, 1, 'the customer writes like that');
+  });
+
   await t.test('a price the owner agreed to in the chat may be repeated', async () => {
     answers('Hello!');
     const { conversation_id: id } = await chat('Hello');

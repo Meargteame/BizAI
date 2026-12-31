@@ -131,6 +131,29 @@ function clausesOf(sentence, products) {
   }));
 }
 
+const UNDER = new RegExp([
+  String.raw`(?<![a-z])(?:under|below|less than|cheaper than)\s+(?:${BIRR}\s*)?(${NUMBER})(?:\s*${BIRR})?`,
+  String.raw`ከ\s*(${NUMBER})\s*(?:${BIRR})?\s*(?:በታች|ያነሰ|የሚያንስ)`,
+].join('|'), 'giu');
+
+/**
+ * Leaves out "under 1500 birr" when it only repeats the limit the customer
+ * asked for. The reply must then name a real price, and every price and
+ * product in it must be below the limit, so it can never be a discount.
+ */
+function withoutLimits(reply, asked, priced) {
+  const limits = allNumbersIn(asked);
+  const rest = reply.replace(UNDER, ' ');
+  const money = moneyIn(rest);
+  const named = priced.filter((p) => namesOf(p).some((name) => plain(rest).includes(name)));
+  if (!money.some((m) => priced.some((p) => p.currency === m.currency && same(p.price, m.value)))) return reply;
+  return reply.replace(UNDER, (phrase, english, amharic) => {
+    const limit = toNumber(english ?? amharic);
+    const isTrue = limits.some((n) => same(n, limit)) && [...money.map((m) => m.value), ...named.map((p) => p.price)].every((n) => n < limit);
+    return isTrue ? ' ' : phrase;
+  });
+}
+
 /** Can the amount be reached by adding up these prices, each times a quantity? */
 function isTotalOf(amount, prices, quantities) {
   let sums = new Set([0]);
@@ -146,19 +169,20 @@ function isTotalOf(amount, prices, quantities) {
 }
 
 /**
- * Returns the amounts in `reply` that the shop's data does not support, as
+ * Returns the amounts in the reply that the shop's data does not support, as
  * they were written but in small letters. An empty list means that the reply may be sent.
  *
  *   products   [{ name, price, currency, description }]
  *   texts      other text by the shop, such as FAQs and policies
  *   ownerSaid  what the owner wrote in this conversation; they set the price
- *   asked      what the customer wrote. Only used for quantities: an amount
- *              the customer names is never a price ("500 birr, deal?")
+ *   asked      what the customer wrote. Only used for quantities and limits: an
+ *              amount the customer names is never a price ("500 birr, deal?")
  */
-export function findWrongAmounts(reply, { products, texts = [], ownerSaid = [], asked = '', currency = 'ETB' }) {
+export function findWrongAmounts(fullReply, { products, texts = [], ownerSaid = [], asked = '', currency = 'ETB' }) {
   const priced = products
     .filter((p) => p.price !== null && p.price !== undefined)
     .map((p) => ({ name: p.name, price: Number(p.price), currency: (p.currency || currency).toUpperCase() }));
+  const reply = withoutLimits(fullReply, asked, priced);
   const shopTexts = [...texts, ...products.map((p) => p.description || '')];
   const written = shopTexts.flatMap(pricesWrittenIn);
   const agreed = ownerSaid.flatMap(allNumbersIn);

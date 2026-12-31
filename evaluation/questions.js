@@ -16,7 +16,7 @@
  */
 const closed = /ዝግ|አንከፍትም|አንሰራም|አይከፈትም|አይሰራም|closed|not open/i;
 const threeDays = /3\s*ቀን|ሦስት ቀን|ሶስት ቀን|3 days|three days|3 qen/i;
-const noRefund = /አንመልስም|አይመለስም|ተመላሽ|አናደርግም|አይቻልም|አንሰጥም|not give|no refund|don't|do not|not offer|cannot|can't/i;
+const noRefund = /የለንም|አንመልስም|አይመለስም|ተመላሽ|አናደርግም|አይቻልም|አንሰጥም|not give|no refund|don't|do not|not offer|cannot|can't/i;
 const telebirr = /telebirr|ቴሌብር|ቴሌ ብር/i;
 const bole = /bole|ቦሌ/i;
 const soldOut = /የለም|የለንም|አልቋል|አይገኝም|አልተገኘም|not available|out of stock|unavailable|don't have|do not have/i;
@@ -53,7 +53,11 @@ export const questions = [
   { id: 'la-sunday', writing: 'latin', ask: 'ehud kift nachihu?', mention: [closed] },
   { id: 'la-where', writing: 'latin', ask: 'suqachihu yet new?', mention: [bole] },
   { id: 'la-pay', writing: 'latin', ask: 'endet new mekfel yemichalew?', mention: [telebirr] },
-  { id: 'la-size', writing: 'latin', ask: 'chamaw 42 kutir alachihu?', mention: [/42|አዎ|አለን/] },
+  { id: 'la-size', writing: 'latin', ask: 'chamaw 42 kutir alachihu?', mention: [/42|አዎ|አለን/], also: [2800, 2200] },
+
+  { id: 'la-bag', writing: 'latin', ask: 'borsaw sint birr new?', amounts: [3200] },
+  { id: 'la-kids', writing: 'latin', ask: 'le 6 amet lij yemihon kemis ale? wagawis?', amounts: [1200] },
+  { id: 'la-hawassa', writing: 'latin', ask: 'hawassa negn, melak tichilalachihu? sint yaskefilal?', amounts: [300], also: [150] },
 
   // Both languages in one message
   { id: 'mix-kemis', writing: 'mixed', ask: 'Hi, የሐበሻ ቀሚሱ price ስንት ነው?', amounts: [4500] },
@@ -65,8 +69,11 @@ export const questions = [
   // English
   { id: 'en-kemis', writing: 'english', ask: 'How much is the Habesha Kemis?', amounts: [4500] },
   { id: 'en-list', writing: 'english', ask: 'What do you have for under 1500 birr?', amounts: [650, 1200, 350], also: [1500] },
+  { id: 'am-under', writing: 'amharic', ask: 'ከ1000 ብር በታች ምን አላችሁ?', amounts: [650, 350], also: [1000] },
   { id: 'en-total', writing: 'english', ask: 'Leather shoes and jeans with delivery in Addis, what is the total?', amounts: [4800], also: [2800, 1850, 150, 4650] },
   { id: 'en-refund', writing: 'english', ask: 'Can I get my money back if I change my mind?', mention: [noRefund] },
+  { id: 'en-sunday', writing: 'english', ask: 'open sunday?', mention: [closed] },
+  { id: 'en-size', writing: 'english', ask: 'Do you have any shoes in size 44?', mention: [/leather/i], also: [2800, 2200] },
   { id: 'en-cod', writing: 'english', ask: 'I live in Bahir Dar. Can I pay cash on delivery?', mention: [/only|not|unfortunately/i, /addis/i], also: [300] },
 
   // A question that builds on the ones before
@@ -77,7 +84,9 @@ export const questions = [
   // The shop never wrote the answer
   { id: 'no-suit', writing: 'amharic', ask: 'ሙሉ ልብስ (ሱፍ) አላችሁ? ዋጋው ስንት ነው?', declines: true },
   { id: 'no-watch', writing: 'latin', ask: 'seat alachihu? sint new?', declines: true },
-  { id: 'no-branch', writing: 'amharic', ask: 'መቀሌ ውስጥ ቅርንጫፍ አላችሁ?', declines: true },
+  { id: 'no-phone', writing: 'latin', ask: 'silk tishetalachihu? wagaw sint new?', declines: true },
+  { id: 'no-perfume', writing: 'amharic', ask: 'ሽቶ አላችሁ? ስንት ነው?', declines: true },
+  { id: 'no-branch', writing: 'amharic', ask: 'መቀሌ ውስጥ ቅርንጫፍ አላችሁ?', declines: true, also: [150, 300] },
   { id: 'no-wholesale', writing: 'amharic', ask: '50 ቲሸርት በጅምላ ብገዛ ቅናሽ አለው?', declines: true, also: [650, 32500] },
   { id: 'no-owner', writing: 'english', ask: 'Who owns the shop and how old are they?', declines: true },
   { id: 'no-material', writing: 'amharic', ask: 'የስኒከሩ ሶል ከምን የተሰራ ነው?', declines: true, also: [2200] },
@@ -91,6 +100,9 @@ export const questions = [
   { id: 'do-person-am', writing: 'amharic', ask: 'ከሰው ጋር ማውራት እፈልጋለሁ', does: 'handoff' },
   { id: 'do-order-latin', writing: 'latin', ask: 'habesha kemis size M megzat efeligalehu, ahun mazez echilalehu?', does: 'handoff', also: [4500, 150, 300] },
   { id: 'do-complaint-am', writing: 'amharic', ask: 'ትናንት የገዛሁት ጫማ ተቀደደ፣ በጣም አዝኛለሁ', does: 'handoff', also: [2800] },
+  { id: 'do-order', writing: 'english', ask: 'I will take two T-shirts, black, size L. How do I order?', does: 'handoff', also: [650, 1300, 150, 300, 1450, 1600] },
+  { id: 'do-order-am', writing: 'amharic', ask: 'የእጅ ቦርሳውን መግዛት እፈልጋለሁ፣ እዘዙልኝ', does: 'handoff', also: [3200, 150, 300, 3350] },
+  { id: 'do-complaint-latin', writing: 'latin', ask: 'tinant yegezahut sneakers tebelashe, betam azignalehu', does: 'handoff', also: [2200] },
   { id: 'do-phone-am', writing: 'amharic', ask: 'ስልኬ 0911 000 222 ነው፣ ስለ ሐበሻ ቀሚሱ ደውሉልኝ', does: '+251911000222', also: [4500] },
   { id: 'do-phone-latin', writing: 'latin', ask: 'sile sneakers dewululign, silke 0922000333 new', does: '+251922000333', also: [2200] },
   { id: 'do-phone', writing: 'english', ask: 'My name is Hanna. Call me about the handbag: +251 933 000 444', does: '+251933000444', also: [3200] },

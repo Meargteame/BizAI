@@ -67,7 +67,7 @@ test('AI enabled: only real model output counts as an answer', async (t) => {
 
     await set('professional', 'auto');
     await chat('Price?');
-    assert.match(instructions(), /Answer in the customer's language/);
+    assert.match(instructions(), /Answer in the language of the customer's last message/);
     assert.doesNotMatch(instructions(), /Always answer in/);
   });
 

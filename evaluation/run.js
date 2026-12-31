@@ -16,6 +16,7 @@ import { questions as allQuestions } from './questions.js';
 import { score, summarize } from './score.js';
 
 const AT_ONCE = 4;
+const TRIES = 8;
 
 /** Runs `work` for every item, a few at a time, and keeps the order. */
 async function inParallel(items, work) {
@@ -78,13 +79,26 @@ function report(results, { model, cost, retries }) {
   return lines.join('\n');
 }
 
-/** Free keys allow only a few questions a minute, so wait when Google says so. */
+/** Free keys allow only a few questions a minute. When Google says to wait, all questions wait. */
+let waitUntil = 0;
 async function callGoogle(realFetch, call) {
   for (let attempt = 1; ; attempt++) {
-    const response = await realFetch(call.url, { method: 'POST', headers: call.headers, body: JSON.stringify(call.body), signal: call.signal });
-    if (response.status !== 429 || attempt === 6) return response;
-    await response.body?.cancel();
-    await new Promise((resolve) => { setTimeout(resolve, 15000); });
+    while (Date.now() < waitUntil) await new Promise((resolve) => { setTimeout(resolve, waitUntil - Date.now() + Math.random() * 3000); });
+    const response = await realFetch(call.url, { method: 'POST', headers: call.headers, body: JSON.stringify(call.body), signal: call.signal })
+      .catch(() => new Response('{}', { status: 503 })); // a dropped connection
+    if (response.status === 503 && attempt < TRIES) {
+      waitUntil = Math.max(waitUntil, Date.now() + 5000);
+      continue;
+    }
+    if (response.status !== 429) return response;
+    const details = (await response.json().catch(() => ({}))).error?.details || [];
+    const limits = details.flatMap((d) => d.violations || []).map((v) => `${v.quotaId} (${v.quotaValue})`).join(', ');
+    if (attempt === TRIES || /PerDay/.test(limits)) {
+      console.error(`Google's limit for this key is reached: ${limits || 'no details given'}`);
+      return new Response('{}', { status: 429 });
+    }
+    const seconds = parseFloat(details.find((d) => d.retryDelay)?.retryDelay) || 15;
+    waitUntil = Math.max(waitUntil, Date.now() + seconds * 1000);
   }
 }
 
@@ -102,7 +116,7 @@ async function main() {
   const realFetch = globalThis.fetch;
   const { startTestApp } = await import('../tests/helpers/testApp.js');
   const app = await startTestApp({ realServer: false, env: {
-    LLM_API_KEY, LLM_MODEL, LLM_TIMEOUT_MS: '100000', AI_DAILY_BUDGET_USD: '10', AI_VISITOR_BUDGET_PERCENT: '100',
+    LLM_API_KEY, LLM_MODEL, LLM_TIMEOUT_MS: '280000', AI_DAILY_BUDGET_USD: '10', AI_VISITOR_BUDGET_PERCENT: '100',
   } });
   try {
     app.ai.handler = (call) => callGoogle(realFetch, call);

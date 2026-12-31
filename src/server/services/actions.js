@@ -92,7 +92,7 @@ async function requestHandoff({ business, conversationId }, args) {
   const reason = text(args.reason, 300) || 'The customer asked for a person';
   await db('conversations').where({ id: conversationId, business_id: business.id })
     .update({ handoff_at: db.fn.now(), handoff_reason: reason });
-  return { told_the_shop: true, note: 'The shop sees the request. Say that they will answer in this chat, and do not promise when.', alert: `passed this on to you: ${reason}` };
+  return { told_the_shop: true, note: 'The shop sees the request. Now answer everything the customer asked that you can, such as the price or the total, and say that the shop will answer the rest in this chat. Do not promise when.', alert: `passed this on to you: ${reason}` };
 }
 
 const string = (description) => ({ type: 'string', description });
@@ -113,7 +113,7 @@ const ACTIONS = {
   },
   request_handoff: {
     run: requestHandoff,
-    description: 'Tells the shop that this customer needs a person. Use it when the customer asks for a person, wants to order or pay, complains, or needs something that only the shop can decide.',
+    description: 'Tells the shop that this customer needs a person. Use it when the customer asks for a person, wants to order or pay, complains, or needs something that only the shop can decide. Call it at once, before you answer: do not ask the customer whether you should, and do not say that the shop will help without calling it. A question about a price, total, size, delivery or opening hours is not a reason.',
     parameters: { type: 'object', properties: { reason: string('What the customer needs, in one short sentence in English') }, required: ['reason'] },
   },
 };

@@ -1,5 +1,6 @@
 /** Marks one answer. Says what is wrong in words, so a person can check it. */
 import { moneyIn } from '../src/server/services/priceCheck.js';
+import { hasStrangeLetters } from '../src/server/lib/strangeLetters.js';
 import { products } from './shop.js';
 
 const ETHIOPIC = /[\u1200-\u137f]/g;
@@ -9,7 +10,7 @@ const DECLINE = new RegExp([
   "(?:don't|do not|doesn't|does not) (?:have|know|list|offer|mention|ship|sell)", 'no information', 'not sure', 'not listed', 'not available',
   'not mentioned', "can't confirm", 'cannot confirm', 'unable to', 'contact', 'reach out', 'call us', 'only (?:sell|deliver)',
   '(?:told|asked|informed|notified) the (?:shop|owner|team)', 'let the (?:shop|owner|team) know', 'pass(?:ed)? (?:this|it|your)',
-  'መረጃ', 'የለኝም', 'የለንም', 'የለም', 'አላውቅም', 'እርግጠኛ', 'ያነጋግሩ', 'ያግኙ', 'ይደውሉ', 'ይጠይቁ', 'አልተገለጸም', 'አይገኝም', 'አንሸጥም',
+  'መረጃ', 'የለኝም', 'የለንም', 'የለም', 'የለውም', 'አላውቅም', 'እርግጠኛ', 'ያነጋግሩ', 'ያግኙ', 'ይደውሉ', 'ይጠይቁ', 'አልተገለጸ', 'አይገኝም', 'አንሸጥም', 'አይሸጥም',
   'አሳውቄ', 'አሳውቃለሁ', 'ነግሬ', 'ነገርኩ', 'አስተላልፌ',
 ].join('|'), 'i');
 
@@ -20,6 +21,7 @@ const withoutNames = (text) => [...products.map((p) => p.name), 'Selam Fashion',
   .reduce((rest, name) => rest.replaceAll(new RegExp(name, 'gi'), ''), text);
 
 export function isRightLanguage(reply, writing) {
+  if (hasStrangeLetters(reply)) return false;
   const text = withoutNames(reply);
   const ethiopic = count(text, ETHIOPIC);
   const share = ethiopic / Math.max(1, ethiopic + count(text, LATIN));

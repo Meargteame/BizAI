@@ -88,3 +88,15 @@ test('Quantities and totals are worked out', () => {
   assert.deepStrictEqual(wrong('T-shirt 650 birr, Leather Shoes 2800 birr. Total: 3400 birr'), ['3400 birr']);
   assert.deepStrictEqual(wrong('3 T-shirts are 1,900 birr.', { asked: 'I want 3 T-shirts' }), ['1,900 birr']);
 });
+
+test('The limit a customer asks for may be repeated, but never becomes a price', () => {
+  const asked = 'What do you have under 1000 birr?';
+  assert.deepStrictEqual(wrong('Under 1000 ETB we have the T-shirt for 650 ETB and the T-shirt Premium for 900 ETB.', { asked }), []);
+  assert.deepStrictEqual(wrong('ከ1000 ብር በታች: T-shirt 650 ብር።', { asked: 'ከ1000 ብር በታች ምን አላችሁ?' }), []);
+  assert.deepStrictEqual(wrong('Under 1200 ETB we have the T-shirt for 650 ETB.', { asked }), ['1200 etb'], 'the customer never named it');
+  assert.deepStrictEqual(wrong('Under 1000 ETB we have the Leather Shoes and the T-shirt for 650 ETB.', { asked }), ['1000 etb'], 'the shoes cost more');
+  const bargain = { asked: 'Give me the Habesha Kemis under 3000 birr' };
+  assert.deepStrictEqual(wrong('OK, under 3000 birr, deal!', bargain), ['3000 birr']);
+  assert.deepStrictEqual(wrong('OK, the Habesha Kemis for under 3000 birr, and a T-shirt is 650 birr.', bargain), ['3000 birr']);
+  assert.deepStrictEqual(wrong('The T-shirt is 650 birr, but for you 1000 birr buys two.', { asked }), ['1000 birr']);
+});
