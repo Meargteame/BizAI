@@ -75,7 +75,7 @@ const waiting = () => data.conversations.filter((c) => c.handoff_at || c.message
 const say = (conv, role, content) => conv.messages.push({ id: id(), role, content, created_at: ago(0) });
 
 const telegram = { shared_bot: 'SellumiBot', can_make_bot: true, connected: true, bot_username: 'lucy_coffee_bot', can_connect: true, needs_reconnect: false, alerts: false, accounts: [
-  { id: 'a1', name: 'Sara Kebede', username: 'sara_lucy', approved: true, enabled: true, can_reply: true, added: true },
+  { id: 'a1', name: 'Sara Kebede', username: 'sara_lucy', approved: true, enabled: true, can_reply: true, added: true, shared: true },
   { id: 'a2', name: 'Yonas', username: null, approved: false, enabled: true, can_reply: true, added: true },
 ], channels: [
   { id: 'c1', title: 'Lucy Coffee', username: 'lucycoffee', approved: true },

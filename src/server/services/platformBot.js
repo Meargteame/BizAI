@@ -49,7 +49,7 @@ async function readCode(kind, code) {
 /** `kind` is "connect" for an account and its chats, "alerts" for messages to the owner only, or "newbot" to make a bot for the shop. */
 export const platformLink = (kind, businessId, username) => `https://t.me/${username}?start=${kind}_${makeCode(kind, businessId)}`;
 
-const howToAdd = (username) => `In Telegram, open Settings, then Chat Automation, and add @${username}. Choose the chats with customers, leave out family and friends, and allow the bot to reply.`;
+const howToAdd = (username) => `In Telegram, open Settings, then Edit, then Chat Automation, and add @${username}. Choose the chats with customers, leave out family and friends, and allow the bot to reply.`;
 
 const myUsername = async () => (await telegram.getPlatformBot())?.username || 'this bot';
 
@@ -139,7 +139,7 @@ async function handleManagedBot({ user, bot }) {
   if (!Number.isSafeInteger(user?.id) || !Number.isSafeInteger(bot?.id)) return null;
   const botId = String(bot.id);
   const tell = (text) => telegram.callBot(null, BOT, 'sendMessage', { chat_id: user.id, text });
-  const byHand = `sign in at ${config.publicUrl}, open Integrations, choose "I already have a bot" and paste its token from @BotFather.`;
+  const byHand = `sign in at ${config.publicUrl}, open Integrations, press "Set up" next to "Your shop's bot", choose "I already have a bot" and paste its token from @BotFather.`;
   const connected = await db('channel_connections').where({ channel: 'telegram', external_id: botId }).first('business_id');
   const request = await db('telegram_bot_requests').where({ user_id: String(user.id) })
     .where('created_at', '>', db.raw('now() - make_interval(hours => ?)', [WAITS_HOURS])).first('business_id');
@@ -184,7 +184,7 @@ async function disconnectAccount(from) {
   const alerts = await db('businesses').where({ owner_bot_id: BOT, owner_chat_id: String(from.id) }).update({ owner_chat_id: null, owner_bot_id: null });
   const left = await db('telegram_channels').where({ bot_id: BOT, added_by: String(from.id) }).del();
   return removed || alerts || left
-    ? 'Done. I no longer read or answer your chats, read no channel you added me to, and send you no alerts. You can also remove me in Telegram under Settings, Chat Automation. Chats saved before stay in Sellumi until you delete them there.'
+    ? 'Done. I no longer read or answer your chats, read no channel you added me to, and send you no alerts. You can also remove me in Telegram under Settings, Edit, Chat Automation. Chats saved before stay in Sellumi until you delete them there.'
     : 'Nothing is connected here.';
 }
 
@@ -238,7 +238,7 @@ async function handleConnection(connection) {
   } else if (account.approved_at && !(before.is_enabled && before.can_reply === account.can_reply)) {
     await tell(account.can_reply
       ? 'All set! When a customer writes to you, I prepare an answer.'
-      : 'Almost done: I can read the chats you chose, but not answer. Allow replies in Telegram under Settings, Chat Automation.');
+      : 'Almost done: I can read the chats you chose, but not answer. Allow replies in Telegram under Settings, Edit, Chat Automation.');
   }
 }
 

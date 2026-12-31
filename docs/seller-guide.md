@@ -16,9 +16,9 @@ Open https://biz-ai-ten.vercel.app and sign in. For now, try it with friends who
 
 This is for customers who write to you personally.
 
-1. Open **Integrations** and press **Connect my Telegram**, then **Open Telegram**.
+1. Open **Integrations**. Next to **Your Telegram account**, press **Set up**, then **Connect in Telegram**.
 2. In Telegram, press **Start**, then **Connect**.
-3. In Telegram, open **Settings**, then **Chat Automation**, and add our bot. Choose only chats with customers. Leave out family and friends. Allow it to reply.
+3. In Telegram, open **Settings**, then **Edit**, then **Chat Automation**, and add **@SellumiBot**. If you cannot find it, update Telegram first. Choose only chats with customers. Leave out family and friends. Allow it to reply.
 
 The chats you share are saved, and sent to Google's AI to write answers.
 
@@ -26,7 +26,7 @@ The chats you share are saved, and sent to Google's AI to write answers.
 
 *To check before we send this.*
 
-1. On **Integrations**, press **Create my shop's bot**, then **Open Telegram**.
+1. On **Integrations**, next to **Your shop's bot**, press **Set up**, then **Create my bot**.
 2. Press **Start**, **Continue** and **Create my bot**. Choose a name.
 3. Share the link with your customers. It looks like `https://t.me/yourshop_bot`.
 
@@ -36,7 +36,7 @@ This bot **answers by itself**. Under its answers, customers see **Order**, **Ta
 
 *To check before we send this.*
 
-Connect your Telegram or your shop's bot first. Then, on **Integrations**, press **Add to my channel** and choose your channel.
+Connect your Telegram or your shop's bot first. Then, on **Integrations**, next to **Your channel**, press **Set up**, then **Choose my channel**.
 
 New posts with a clear price are saved under **Products**. If you edit such a post or write "sold out", the product changes too. Old posts are not read: use **Paste a list** for them. Check your products often.
 
@@ -46,7 +46,7 @@ New posts with a clear price are saved under **Products**. If you edit such a po
 
 *To check before we send this.*
 
-On **Integrations**, press **Turn on alerts**, then **Open Telegram**, then **Start**. You get a message when a customer needs you or an answer waits for you.
+On **Integrations**, next to **Alerts on your phone**, press **Set up**, then **Turn on in Telegram**, then **Start**. You get a message when a customer needs you or an answer waits for you.
 
 ## 6. Check answers before they are sent
 
@@ -69,10 +69,10 @@ To see drafts for your bot or chat page too, open **Settings**, **Business profi
 ## How to stop
 
 - **One chat:** open it under **Conversations** and press **Pause AI**. This pauses it for 12 hours. Where you use drafts, just press **Skip**.
-- **Your own Telegram:** send **/stop** to our bot, or press **Stop** on **Integrations**. **/stop** also ends your alerts, and the channels you added.
-- **Your shop's bot:** press **Disconnect** on **Integrations**. **/stop** does not stop this bot.
-- **Your channel:** press **Remove** next to it.
-- **Alerts:** press **Turn off**.
+- **Your own Telegram:** send **/stop** to our bot, or press **Manage** and **Stop** on **Integrations**. Both also turn off your alerts. **/stop** also ends the channels you added.
+- **Your shop's bot:** press **Manage** and **Disconnect** on **Integrations**. **/stop** does not stop this bot.
+- **Your channel:** press **Manage** and **Remove** on **Integrations**.
+- **Alerts:** press **Manage** and **Turn off alerts** on **Integrations**.
 - **Everything, including your chat page:** open **Settings**, **Account**, and press **Delete account**. This deletes your shop for good.
 
 Chats saved before stay in Sellumi until you delete them.

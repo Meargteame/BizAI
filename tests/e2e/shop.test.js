@@ -135,10 +135,13 @@ test('Pictures, channels and the Telegram shop in a browser', async (t) => {
   await t.test('the seller allows a waiting channel', async () => {
     await app.db('telegram_channels').insert({ business_id, bot_id: '888000', chat_id: '-1001', title: 'Abeba Fashion', added_by: '999', added_by_name: 'Sara' });
     await seller.goto(`${app.url}/integrations`);
-    await seller.waitForText('waits for your permission');
+    await seller.waitForText('A channel waits for your OK');
+    await fitsTheScreen(seller);
+    await seller.clickSelector('#channel button');
+    await seller.waitForText('Added by Sara');
     await fitsTheScreen(seller);
     await seller.click('Allow');
-    await seller.waitForText('updates your products');
+    await seller.waitForText('Connected: Abeba Fashion');
     assert.ok(!(await seller.hasText('@null')), 'no bot is shown as "@null"');
     assert.ok((await app.db('telegram_channels').first()).approved_at);
     await seller.screenshot('channel');

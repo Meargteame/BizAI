@@ -220,6 +220,7 @@ test('Core journeys in a browser', async (t) => {
     await signIn(owner);
     await owner.waitForPath('/dashboard');
     await owner.click('Integrations');
+    await owner.clickSelector('#bot button');
     await owner.type('input[aria-label="Bot token"]', 'wrong');
     await owner.click('Connect bot');
     await owner.waitForText('does not look like a bot token');
@@ -252,10 +253,13 @@ test('Core journeys in a browser', async (t) => {
     await signIn(owner);
     await owner.waitForPath('/dashboard');
     await owner.click('Integrations');
-    await owner.waitForText('waits for your permission');
+    await owner.waitForText('An account waits for your OK');
+    await owner.clickSelector('#account button');
     await owner.clickSelector('.bz-linked input[type=checkbox]');
     await owner.click('Allow');
-    await owner.waitForText('is connected');
+    await owner.waitForText('Connected: @abeba_t');
+    await owner.clickSelector('dialog [aria-label=Close]');
+    assert.strictEqual(await owner.evaluate('document.activeElement.closest("li")?.id'), 'account', 'the keyboard goes on where it was');
 
     await write('Hello Abeba, how much is a haircut?');
     await openInbox(owner);

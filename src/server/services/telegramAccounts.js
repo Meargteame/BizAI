@@ -81,7 +81,7 @@ export async function listAccounts(businessId, botIds) {
   const rows = await db('telegram_accounts').where({ business_id: businessId }).whereIn('bot_id', botIds).orderBy('created_at');
   return rows
     .filter((a) => a.is_enabled || a.approved_at)
-    .map((a) => ({ id: a.id, name: a.name, username: a.username, approved: !!a.approved_at, enabled: a.is_enabled, can_reply: a.can_reply, added: !!a.connection_id }));
+    .map((a) => ({ id: a.id, name: a.name, username: a.username, approved: !!a.approved_at, enabled: a.is_enabled, can_reply: a.can_reply, added: !!a.connection_id, shared: a.bot_id === telegram.PLATFORM_BOT_ID }));
 }
 
 export async function removeAccount(businessId, id) {
@@ -118,8 +118,8 @@ export async function findAccountProblem(conv) {
   const account = conv.telegram_account_id && await db('telegram_accounts').where({ id: conv.telegram_account_id, business_id: conv.business_id }).first();
   if (!account) return { problem: 'This Telegram account is no longer connected. Answer in your Telegram app.' };
   if (!account.approved_at) return { problem: 'You stopped Sellumi.ai for this Telegram account. Allow it again under Integrations, or answer in your Telegram app.' };
-  if (!account.connection_id) return { problem: 'Add the bot to this Telegram account first, in Telegram under Settings, Chat Automation.' };
-  if (!account.is_enabled) return { problem: 'The bot was removed from this Telegram account. Add it again in Telegram under Settings, Chat Automation.' };
-  if (!account.can_reply) return { problem: 'The bot may read this chat but not answer. Allow replies in Telegram under Settings, Chat Automation.' };
+  if (!account.connection_id) return { problem: 'Add the bot to this Telegram account first, in Telegram under Settings, Edit, Chat Automation.' };
+  if (!account.is_enabled) return { problem: 'The bot was removed from this Telegram account. Add it again in Telegram under Settings, Edit, Chat Automation.' };
+  if (!account.can_reply) return { problem: 'The bot may read this chat but not answer. Allow replies in Telegram under Settings, Edit, Chat Automation.' };
   return { problem: null, account };
 }

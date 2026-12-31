@@ -92,7 +92,7 @@ test('One bot for all shops', async (t) => {
 
     assert.match(await link(first, ABEBA), /Connected to "first shop".*Chat Automation.*@SellumiBot/s);
     const { accounts, alerts, shared_bot } = await status();
-    assert.deepStrictEqual({ ...accounts[0], id: 0 }, { id: 0, name: 'Abeba', username: 'abeba_shop', approved: true, enabled: false, can_reply: false, added: false });
+    assert.deepStrictEqual({ ...accounts[0], id: 0 }, { id: 0, name: 'Abeba', username: 'abeba_shop', approved: true, enabled: false, can_reply: false, added: false, shared: true });
     assert.deepStrictEqual([alerts, shared_bot], [true, 'SellumiBot']);
     assert.deepStrictEqual((await status(second)).accounts, []);
   });

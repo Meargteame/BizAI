@@ -71,9 +71,14 @@ export function Modal({ title, onClose, children }) {
   const titleId = useId();
   useEffect(() => {
     const dialog = ref.current;
+    const opener = document.activeElement;
     dialog.showModal();
     dialog.querySelector('input, select, textarea')?.focus();
-    return () => dialog.close();
+    return () => {
+      dialog.close();
+      // The dialog has left the page by now, so the browser does not do this by itself
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
   }, []);
   return (
     <dialog

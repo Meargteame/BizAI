@@ -2,115 +2,13 @@
 
 import { useState } from 'react';
 import Layout from '@/components/layout/Layout';
-import { BudgetMeter, CopyButton, ListState } from '@/components/ui/parts';
+import { BellIcon, BotIcon, CampaignsIcon, GlobeIcon, MessagesIcon, PhoneIcon, SendIcon } from '@/components/icons/Icons';
+import { CopyButton, ListState, Modal } from '@/components/ui/parts';
 import { useAuth } from '@/contexts/AuthContext';
-import api from '@/lib/api';
 import useLoad from '@/lib/useLoad';
 import usePolling from '@/lib/usePolling';
-import { Alerts, Channels, OwnAccounts, TelegramLink, useAction } from './OwnTelegram';
-
-/** Telegram makes the bot, and it is connected by itself. */
-function NewBot({ onChange }) {
-  const { busy, error, run } = useAction(onChange);
-  return (
-    <>
-      {error && <div className="bz-error-box" role="alert">{error}</div>}
-      <p className="bz-text-secondary">A bot with your shop&apos;s name and picture. It belongs to you, customers write to it, and the AI answers. You need no token.</p>
-      <TelegramLink path="/integrations/telegram/link" body={{ for: 'newbot' }} label="Create my shop's bot" next="Then press Start and Continue." busy={busy} run={run} />
-    </>
-  );
-}
-
-function TelegramBot({ telegram, privacyUrl, onChange }) {
-  const [token, setToken] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  const run = async (action) => {
-    setBusy(true);
-    setError('');
-    try {
-      await action();
-      setToken('');
-      await onChange();
-    } catch (err) {
-      setError(err.response?.data?.error || 'Something went wrong. Please try again.');
-    }
-    setBusy(false);
-  };
-  const connect = (e) => {
-    e.preventDefault();
-    run(() => api.post('/integrations/telegram/connection', { token }));
-  };
-  const disconnect = () => {
-    if (window.confirm('Disconnect this bot? It will stop answering customers.')) {
-      run(() => api.delete('/integrations/telegram/connection'));
-    }
-  };
-
-  const tokenForm = (
-    <form className="bz-stack" style={{ gap: 10 }} onSubmit={connect}>
-      <div className="bz-text-secondary">
-        In Telegram, open @BotFather, send /newbot and follow the steps. Then paste the token it gives you here. Treat it like a password.
-      </div>
-      <div className="bz-row" style={{ gap: 10 }}>
-        <input
-          className="bz-input"
-          style={{ flex: 1 }}
-          type="password"
-          autoComplete="off"
-          value={token}
-          onChange={e => setToken(e.target.value)}
-          placeholder="Bot token"
-          aria-label="Bot token"
-        />
-        <button type="submit" className="bz-btn bz-btn--primary" disabled={busy || !token.trim()}>
-          {busy ? 'Connecting…' : 'Connect bot'}
-        </button>
-      </div>
-    </form>
-  );
-
-  return (
-    <div className="bz-stack" style={{ gap: 12 }}>
-      {error && <div className="bz-error-box" role="alert">{error}</div>}
-      {telegram.bot_username && (
-        <div className="bz-row" style={{ gap: 10, justifyContent: 'space-between', flexWrap: 'wrap' }}>
-          <span className="bz-text-secondary" style={{ flex: '1 1 220px' }}>
-            {telegram.needs_reconnect
-              ? `@${telegram.bot_username} has to be connected again. Paste its token below.`
-              : <>Customers can write to <a className="bz-link" href={`https://t.me/${telegram.bot_username}`} target="_blank" rel="noopener noreferrer">@{telegram.bot_username}</a>. Their chats appear under Conversations.</>}
-          </span>
-          <button type="button" className="bz-btn bz-btn--secondary bz-btn--sm" disabled={busy} onClick={disconnect}>Disconnect</button>
-        </div>
-      )}
-      {(!telegram.bot_username || telegram.needs_reconnect) && (telegram.can_connect ? (
-        telegram.can_make_bot ? (
-          <>
-            {!telegram.bot_username && <NewBot onChange={onChange} />}
-            <details open={telegram.needs_reconnect}>
-              <summary className="bz-link">I already have a bot</summary>
-              <div style={{ marginTop: 10 }}>{tokenForm}</div>
-            </details>
-          </>
-        ) : tokenForm
-      ) : (
-        <div className="bz-alert bz-alert--info">
-          Not available yet. The server administrator needs to set CHANNEL_WEBHOOK_SECRET and PUBLIC_URL first.
-        </div>
-      ))}
-      {telegram.bot_username && privacyUrl && (
-        <div className="bz-stack" style={{ gap: 8 }}>
-          <p className="bz-text-secondary">Telegram wants every bot to have a privacy policy. In @BotFather, open the settings of your bot and set its privacy policy to this address:</p>
-          <div className="bz-copyline">
-            <code>{privacyUrl}</code>
-            <CopyButton text={privacyUrl} />
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+import { Alerts, Channels, OwnAccounts, accountNeeds } from './OwnTelegram';
+import ShopBot from './ShopBot';
 
 function WhatsApp({ whatsapp }) {
   if (whatsapp.linked) {
@@ -123,117 +21,142 @@ function WhatsApp({ whatsapp }) {
   }
   return (
     <p className="bz-text-secondary">
-      You need a phone number for your shop that is not used in a WhatsApp app. We register it with WhatsApp for you.
+      You need a phone number that is not used in a WhatsApp app. We register it for you.
       {whatsapp.contact ? <> To start, write to <a className="bz-link" href={`mailto:${whatsapp.contact}`}>{whatsapp.contact}</a>.</> : ' To start, ask the person who runs Sellumi.ai for you.'}
     </p>
   );
 }
 
-function Section({ title, subtitle, badge, glow, children }) {
+function Website({ code }) {
   return (
-    <section className={`bz-card${glow ? ' bz-card--glow' : ''}`}>
-      <div className="bz-card-header" style={{ alignItems: 'flex-start' }}>
-        <div>
-          <h2 className="bz-card-title">{title}</h2>
-          <div className="bz-card-subtitle">{subtitle}</div>
-        </div>
-        {badge && <span className={`bz-badge bz-badge--${badge[0]}`}>{badge[1]}</span>}
+    <div className="bz-modal-body">
+      <p className="bz-text-secondary">Send this code to the person who made your website. They paste it just before &lt;/body&gt;, and a chat button appears.</p>
+      <div className="bz-copyline"><code>{code}</code><CopyButton text={code} /></div>
+    </div>
+  );
+}
+
+/**
+ * One way to reach the shop: what it does, how it is going, and one button.
+ * `state` is ["on" | "wait" | "off", text], shown instead of the description.
+ */
+function Item({ id, icon: Icon, title, text, state, children }) {
+  return (
+    <li className="bz-connect-item" id={id}>
+      <span className="bz-connect-icon" aria-hidden="true"><Icon size={19} /></span>
+      <div className="bz-connect-text">
+        <h3>{title}</h3>
+        {state ? <span className={`bz-connect-state bz-connect-state--${state[0]}`}>{state[1]}</span> : <span className="bz-text-secondary">{text}</span>}
       </div>
       {children}
+    </li>
+  );
+}
+
+function Group({ title, children }) {
+  return (
+    <section>
+      <h2 className="bz-connect-title">{title}</h2>
+      <ul className="bz-connect-list">{children}</ul>
     </section>
   );
+}
+
+const withAt = (names) => names.map((a) => (a.username ? `@${a.username}` : a.name || a.title));
+const listed = ([first, ...more]) => `Connected: ${first}${more.length ? ` and ${more.length} more` : ''}`;
+
+function accountState(accounts) {
+  const needs = accounts.map(accountNeeds);
+  if (needs.includes('allow')) return ['wait', 'An account waits for your OK'];
+  if (needs.some((n) => n && n !== 'start')) return ['wait', 'One step left'];
+  const working = accounts.filter((a) => !accountNeeds(a));
+  if (working.length) return ['on', listed(withAt(working))];
+  return accounts.length ? ['off', 'Stopped'] : null;
+}
+
+function channelState(channels, bot) {
+  if (channels.some((c) => !c.approved)) return ['wait', 'A channel waits for your OK'];
+  if (channels.length) return ['on', listed(withAt(channels))];
+  return bot ? null : ['off', 'Connect your Telegram first'];
 }
 
 export default function IntegrationsPage() {
   const { business } = useAuth();
   const { data: status, loading, reload } = useLoad('/integrations/status');
-  const widget = status?.web_widget;
-  const privacyUrl = widget && `${new URL(widget.portal_url).origin}/privacy`;
-  const publicUrl = business?.slug ? `${window.location.origin}/c/${business.slug}` : null;
+  const [open, setOpen] = useState(null);
   // Alerts and accounts are switched on in Telegram, so their state changes while this page is open.
-  usePolling(async () => { if (status?.telegram.connected || status?.telegram.shared_bot || status?.telegram.shared_bot_down) await reload(); }, 8000);
-  const connected = (yes) => (yes ? ['success', 'Connected'] : ['muted', 'Not connected']);
-  const { shared_bot: shared, shared_bot_down: sharedDown, connected: ownBot, accounts = [], channels = [] } = status?.telegram || {};
+  usePolling(async () => { if (status?.telegram.connected || status?.telegram.shared_bot || status?.telegram.shared_bot_down) await reload(); }, open ? 4000 : 8000);
+
+  if (!status) return <Layout title="Integrations" subtitle="Where customers can reach you"><ListState loading={loading} onRetry={reload} /></Layout>;
+
+  const { telegram, whatsapp, web_widget: widget, ai } = status;
+  const { shared_bot: shared, shared_bot_down: sharedDown, connected: ownBot, accounts, channels } = telegram;
+  const chatUrl = `${window.location.origin}/c/${business.slug}`;
+  const privacyUrl = `${new URL(widget.portal_url).origin}/privacy`;
   // The shared bot only knows whose channel it is when it knows the person.
-  const knowsMe = accounts.some((a) => a.approved) || (status?.telegram.alerts && status.telegram.alerts_bot === shared);
-  const channelBot = ownBot ? status.telegram.bot_username : shared && knowsMe ? shared : null;
-  const canAnswerPersonally = shared || sharedDown || ownBot || accounts.length > 0;
-  const ownAccount = canAnswerPersonally && (
-    <Section title="Your own Telegram account" subtitle="Answers customers who write to you personally" badge={connected(accounts.some((a) => a.approved && a.enabled))}>
-      {sharedDown ? <p className="bz-text-secondary">Telegram cannot be reached right now. This page tries again by itself.</p> : <OwnAccounts telegram={status.telegram} draftsOnly={business.ai_draft_channels?.includes('telegram_business')} onChange={reload} />}
-    </Section>
-  );
+  const knowsMe = accounts.some((a) => a.approved) || (telegram.alerts && telegram.alerts_bot === shared);
+  const channelBot = ownBot ? telegram.bot_username : shared && knowsMe ? shared : null;
+  const alertsBot = shared && !(telegram.alerts && telegram.alerts_bot !== shared) ? `@${shared}` : 'Your bot';
+
+  const onAccount = accountState(accounts);
+  const onChannel = channelState(channels, channelBot);
+  const onBot = telegram.needs_reconnect ? ['wait', 'Has to be connected again'] : ownBot ? ['on', `Connected: @${telegram.bot_username}`] : null;
+
+  const dialogs = {
+    account: ['Your Telegram account', <OwnAccounts key="account" telegram={telegram} draftsOnly={business.ai_draft_channels?.includes('telegram_business')} onChange={reload} />],
+    bot: ['Your shop\'s bot', <ShopBot key="bot" telegram={telegram} privacyUrl={privacyUrl} onChange={reload} />],
+    channel: ['Your Telegram channel', <Channels key="channel" channels={channels} bot={channelBot} onChange={reload} />],
+    alerts: ['Alerts on your phone', <Alerts key="alerts" on={telegram.alerts} bot={alertsBot} onChange={reload} />],
+    website: ['Chat button on your website', <Website key="website" code={widget.embed_code} />],
+    whatsapp: ['WhatsApp', <WhatsApp key="whatsapp" whatsapp={whatsapp} />],
+  };
+  /** Blue is for what needs the seller now: something that waits, or else the very first step. */
+  const button = (id, state, first = false) => {
+    const label = !state ? 'Set up' : state[0] === 'wait' ? 'Continue' : 'Manage';
+    return <button type="button" className={`bz-btn bz-btn--${state?.[0] === 'wait' || first ? 'primary' : 'secondary'} bz-btn--sm`} aria-label={`${label}: ${dialogs[id][0]}`} onClick={() => setOpen(id)}>{label}</button>;
+  };
+  const showAccount = shared || sharedDown || ownBot || accounts.length > 0;
+  const nothingYet = !accounts.length && !telegram.bot_username;
 
   return (
     <Layout title="Integrations" subtitle="Where customers can reach you">
-      {!status ? <ListState loading={loading} onRetry={reload} /> : (
-        <div className="bz-integrations">
-          <div className="bz-stack">
-            {(shared || sharedDown) && ownAccount}
+      <div className="bz-connect">
+        {!ai.enabled && (
+          <div className="bz-alert bz-alert--warning">AI replies are off, so customers can only leave their contact details. To turn them on, set LLM_API_KEY on the server.</div>
+        )}
 
-            <Section glow title="Chat page" subtitle="A page where customers chat with your AI" badge={['success', 'Active']}>
-              <div className="bz-copyline">
-                <code>{publicUrl}</code>
-                <CopyButton text={publicUrl} />
-              </div>
-              <p className="bz-text-secondary" style={{ margin: '12px 0 16px' }}>
-                Share this link on Instagram, in Telegram groups or on your website. Customers can ask questions, leave their contact details and book appointments.
-              </p>
-              <a href={publicUrl} target="_blank" rel="noopener noreferrer" className="bz-btn bz-btn--secondary bz-btn--sm">Open chat page</a>
-              {widget && (
-                <>
-                  <p className="bz-text-secondary" style={{ margin: '20px 0 12px' }}>
-                    Do you have your own website? Paste this code just before &lt;/body&gt;, or send it to the person who made the website. A chat button then appears on it.
-                  </p>
-                  <div className="bz-copyline">
-                    <code>{widget.embed_code}</code>
-                    <CopyButton text={widget.embed_code} />
-                  </div>
-                </>
-              )}
-            </Section>
+        <Group title="Telegram">
+          {showAccount && (
+            <Item id="account" icon={SendIcon} title="Your Telegram account" text="The AI helps you answer people who write to you" state={sharedDown ? ['off', 'Telegram cannot be reached. Trying again…'] : onAccount}>
+              {!sharedDown && button('account', onAccount, nothingYet)}
+            </Item>
+          )}
+          <Item id="bot" icon={BotIcon} title="Your shop's bot" text="Customers write to it, and the AI answers" state={onBot}>
+            {button('bot', onBot, nothingYet && !showAccount)}
+          </Item>
+          {(shared || ownBot || channels.length > 0) && (
+            <Item id="channel" icon={CampaignsIcon} title="Your channel" text="Your posts update your products and prices" state={onChannel}>
+              {(channelBot || channels.length > 0) && button('channel', onChannel)}
+            </Item>
+          )}
+          {(shared || ownBot) && (
+            <Item id="alerts" icon={BellIcon} title="Alerts on your phone" text="A message when a customer needs you" state={telegram.alerts ? ['on', 'On'] : null}>
+              {button('alerts', telegram.alerts ? ['on'] : null)}
+            </Item>
+          )}
+        </Group>
 
-            <Section title={shared ? 'Your shop\'s own bot' : 'Telegram bot'} subtitle={shared ? 'Customers write to your shop\'s bot, and the AI answers' : 'Answers customers who write to you on Telegram'} badge={connected(status.telegram.connected)}>
-              <TelegramBot telegram={status.telegram} privacyUrl={privacyUrl} onChange={reload} />
-            </Section>
-
-            {!shared && !sharedDown && ownAccount}
-
-            {(shared || ownBot || channels.length > 0) && (
-              <Section title="Your Telegram channel" subtitle="New posts update your products and prices" badge={connected(channels.some((c) => c.approved))}>
-                <Channels channels={channels} bot={channelBot} onChange={reload} />
-              </Section>
-            )}
-          </div>
-
-          <div className="bz-stack">
-            {(shared || ownBot) && (
-              <Section title="Alerts on your phone" subtitle="In Telegram" badge={status.telegram.alerts ? ['success', 'On'] : ['muted', 'Off']}>
-                <Alerts on={status.telegram.alerts} bot={shared && !(status.telegram.alerts && status.telegram.alerts_bot !== shared) ? `@${shared}` : 'your bot'} onChange={reload} />
-              </Section>
-            )}
-
-            <Section title="AI replies" subtitle="Powered by Google Gemini" badge={status.ai.enabled ? ['success', 'On'] : ['warning', 'Off']}>
-              {status.ai.enabled ? (
-                <>
-                  <BudgetMeter budget={status.ai.daily_budget} />
-                  <p className="bz-text-sm bz-text-secondary" style={{ marginTop: 12 }}>
-                    At the limit, AI replies pause until midnight and customers see a notice with your contact details. One visitor can use about {status.ai.daily_budget.visitor_percent}% of it. Replies use {status.ai.model}.
-                  </p>
-                </>
-              ) : (
-                <div className="bz-alert bz-alert--warning">
-                  No API key is set. Customers see a notice and can leave their contact details. To turn AI on, set LLM_API_KEY in the server's .env file and restart it.
-                </div>
-              )}
-            </Section>
-
-            <Section title="WhatsApp" subtitle="Optional. Answers customers who write to your shop's number" badge={connected(status.whatsapp.linked && status.whatsapp.can_reply)}>
-              <WhatsApp whatsapp={status.whatsapp} />
-            </Section>
-          </div>
-        </div>
-      )}
+        <Group title="Other places">
+          <Item id="chat" icon={MessagesIcon} title="Chat page" text={<>A link to share anywhere. <a className="bz-link" href={chatUrl} target="_blank" rel="noopener noreferrer">See it</a></>}>
+            <CopyButton text={chatUrl} label="Copy link" />
+          </Item>
+          <Item id="website" icon={GlobeIcon} title="Your website" text="Add a chat button to it">{button('website')}</Item>
+          <Item id="whatsapp" icon={PhoneIcon} title="WhatsApp" text="Optional, for customers who prefer it" state={whatsapp.linked ? (whatsapp.can_reply ? ['on', `Connected${whatsapp.number ? `: ${whatsapp.number}` : ''}`] : ['off', 'Cannot reply yet']) : null}>
+            {button('whatsapp', whatsapp.linked ? ['on'] : null)}
+          </Item>
+        </Group>
+      </div>
+      {open && <Modal title={dialogs[open][0]} onClose={() => setOpen(null)}>{dialogs[open][1]}</Modal>}
     </Layout>
   );
 }
