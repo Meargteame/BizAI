@@ -47,7 +47,7 @@ const FAQS = [
 ];
 
 const Logo = () => (
-  <Link href="/" className="lp-logo"><span className="lp-logo-mark">S</span>Sellumi.ai</Link>
+  <Link href="/" className="lp-logo"><img className="lp-logo-mark" src="/icon.svg" alt="" width="32" height="32" />Sellumi.ai</Link>
 );
 
 const Pill = ({ icon: Icon, glow, children }) => (

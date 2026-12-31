@@ -12,7 +12,7 @@ export default function AuthLayout({ title, subtitle, error, notice, footer, pan
     <div className="lp au">
       <main className="au-main">
         <header className="au-top">
-          <Link href="/" className="lp-logo"><span className="lp-logo-mark">S</span>Sellumi.ai</Link>
+          <Link href="/" className="lp-logo"><img className="lp-logo-mark" src="/icon.svg" alt="" width="32" height="32" />Sellumi.ai</Link>
           <Link href="/" className="au-back"><ArrowLeftIcon size={15} />Home</Link>
         </header>
         <div className="au-body">

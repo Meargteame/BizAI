@@ -11,7 +11,7 @@ export default async function TermsPage() {
   return (
     <div className="lp">
       <header className="lp-nav lp-wrap">
-        <Link href="/" className="lp-logo"><span className="lp-logo-mark">S</span>Sellumi.ai</Link>
+        <Link href="/" className="lp-logo"><img className="lp-logo-mark" src="/icon.svg" alt="" width="32" height="32" />Sellumi.ai</Link>
       </header>
       <main className="lp-wrap lp-legal">
         <h1>Terms of Service</h1>

@@ -292,7 +292,7 @@ export default function OnboardingPage() {
     <div className="lp au ob">
       <main className="au-main">
         <header className="au-top">
-          <span className="lp-logo"><span className="lp-logo-mark">S</span>Sellumi.ai</span>
+          <span className="lp-logo"><img className="lp-logo-mark" src="/icon.svg" alt="" width="32" height="32" />Sellumi.ai</span>
           <button type="button" className="au-back ob-logout" onClick={logout}>Log out</button>
         </header>
         <div className="au-body">
