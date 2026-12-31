@@ -67,9 +67,14 @@ function resolveProxyHops() {
   return 0;
 }
 
-/** Where the internet reaches this server. Telegram only delivers to https. */
+/**
+ * Where the internet reaches this server. Telegram only delivers to https.
+ * Vercel tells us the address itself; a test deployment there must not take
+ * over the bots of the real one.
+ */
 function resolvePublicUrl() {
-  const raw = (process.env.PUBLIC_URL || '').trim();
+  const { VERCEL_ENV, VERCEL_PROJECT_PRODUCTION_URL: onVercel } = process.env;
+  const raw = (process.env.PUBLIC_URL || '').trim() || (VERCEL_ENV === 'production' && onVercel ? `https://${onVercel}` : '');
   if (!raw) return '';
   try {
     const url = new URL(raw);

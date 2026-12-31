@@ -119,7 +119,7 @@ npm run seed
 npm run dev
 ```
 
-**To put it on the internet, follow [docs/deploy.md](docs/deploy.md).** It covers https, daily backups and problem alerts. To only try the production version on your computer:
+**To put it on the internet, follow [docs/vercel.md](docs/vercel.md).** To run everything on your own server instead, follow [docs/deploy.md](docs/deploy.md). It covers https, daily backups and problem alerts. To only try the production version on your computer:
 
 ```bash
 npm run build

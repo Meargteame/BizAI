@@ -1,0 +1,41 @@
+# Put BizAI on Vercel
+
+Vercel runs the app and Neon holds the data. No server and no domain are needed: the address is `https://<project>.vercel.app`.
+
+## 1. Settings
+
+These go into Vercel under Settings, Environment Variables, **only for Production**. Test deployments of other branches then cannot reach real customers' data.
+
+| Setting | Value |
+| :--- | :--- |
+| `DATABASE_URL` | the pooled address from Neon (it has `-pooler` in it) |
+| `JWT_SECRET` | a new secret: `openssl rand -hex 32` |
+| `CHANNEL_WEBHOOK_SECRET` | another new secret. If it changes, every shop must connect its bot again |
+| `LLM_API_KEY` | a Gemini key **with billing turned on** before real customers use it |
+| `SMTP_URL`, `MAIL_FROM`, `ALERT_EMAIL`, `CONTACT_EMAIL` | optional: email, problem alerts and the privacy page |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TELEGRAM_LOGIN_CLIENT_ID`, `TELEGRAM_LOGIN_CLIENT_SECRET` | optional: sign-in; `.env.example` says how |
+
+Do not set `TRUST_PROXY_HOPS`: Vercel passes on each visitor's real address itself. `PUBLIC_URL` is only needed if the app should use another address than the one Vercel gives it.
+
+## 2. Create the project
+
+1. In Vercel choose Add New, Project, and import the GitHub repository.
+2. Add the settings above. Pasting the contents of an `.env` file fills them all in at once.
+3. Deploy. [vercel.json](../vercel.json) sets the rest: the region next to the database, and the build.
+4. Under Settings, Environment Variables, check that access to System Environment Variables is on, and under Settings, Git, that the production branch is the right one.
+
+Every push to the production branch is then built, updates the database and goes online. If a setting is missing or the database cannot be updated, the deployment fails with the reason in its log, and the site before it stays online. The database is updated just before the new version starts, so a change must also work with the version before it.
+
+## 3. Check that it works
+
+- `/api/health` says `"status":"healthy"`.
+- Register, add two products and ask about a price on your customer page.
+- Connect a test bot under Integrations and write to it from another Telegram account.
+
+## Good to know
+
+- The free Hobby plan is only for personal, non-commercial use by Vercel's terms. Move to Pro before sellers pay.
+- Vercel keeps logs for an hour on Hobby and a day on Pro. Set `ALERT_EMAIL` so that problems reach you.
+- The region in `vercel.json` (`cle1`, Ohio) must match the database's. If one moves, move the other.
+- Neon makes the backups. How far back you can go depends on its plan; check it before you have real customers.
+- WhatsApp: follow [deploy.md](deploy.md#whatsapp-optional). Run the command in step 5 on your computer, with `DATABASE_URL` set to the Neon address.

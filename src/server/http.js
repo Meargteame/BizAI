@@ -3,7 +3,7 @@
 import { reportProblem } from './lib/alerts.js';
 import { clientAddress } from './lib/clientAddress.js';
 
-const MAX_BODY_BYTES = 10 * 1024 * 1024;
+const MAX_BODY_BYTES = 4 * 1024 * 1024; // Vercel refuses more than 4.5 MB itself
 
 export const ok = (data, status = 200) => Response.json({ success: true, data }, { status });
 export const fail = (status, error, extra = {}) => Response.json({ success: false, error, ...extra }, { status });
@@ -74,7 +74,7 @@ export function route(...args) {
       query: Object.fromEntries(url.searchParams),
       body: {},
       rawBody: null,
-      finished: [], // called with the response
+      finished: [], // called with the response, before it is sent
     };
     const respond = async () => {
       if (!['GET', 'HEAD'].includes(request.method)) {
@@ -100,7 +100,8 @@ export function route(...args) {
       }
     }
     if (!response.headers.has('Cache-Control')) response.headers.set('Cache-Control', 'no-store'); // answers are personal
-    req.finished.forEach((task) => task(response));
+    await Promise.all(req.finished.map((task) => task(response)))
+      .catch((err) => reportProblem(`${request.method} ${nameOf(url.pathname)}`, err));
     return response;
   };
 }

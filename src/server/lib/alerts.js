@@ -5,6 +5,7 @@
  */
 import config from '../config.js';
 import { isMailConfigured, sendMail } from '../services/mail.js';
+import { later } from './later.js';
 
 const HOUR = 60 * 60 * 1000;
 const MAX_PER_HOUR = 5;
@@ -43,10 +44,10 @@ export function reportProblem(where, err) {
   if (!mayAlert(kind)) return;
   const repeats = state.repeats.get(kind) || 0;
   state.repeats.delete(kind);
-  sendMail({
+  later(() => sendMail({
     to: config.alertEmail,
     subject: `BizAI problem: ${where}`,
     text: `${where}\n${new Date().toISOString()}\n\n${describe(err)}\n${repeats ? `\nThis happened ${repeats} more time(s) since the last email about it.\n` : ''}
 The server's log has the details. You get at most one email an hour about the same problem.`,
-  }).catch((mailError) => console.error('The alert email could not be sent:', mailError.message));
+  }).catch((mailError) => console.error('The alert email could not be sent:', mailError.message)));
 }

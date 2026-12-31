@@ -14,6 +14,7 @@
     "predev": "node scripts/migrate.js --check",
     "dev": "next dev -p 5180",
     "build": "next build",
+    "build:vercel": "next build && node scripts/migrate.js --deploy",
     "start": "node server.js",
     "lint": "oxlint",
     "migrate": "node scripts/migrate.js",

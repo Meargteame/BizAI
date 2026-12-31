@@ -1,4 +1,6 @@
-# Put BizAI on the internet
+# Put BizAI on your own server
+
+The simpler way is [Vercel](vercel.md). This is for running everything yourself.
 
 One server runs everything: the app, the database, https and a daily backup. Plan about an hour for the first time.
 
@@ -91,7 +93,6 @@ Visitors see an error for a few seconds while the app restarts. To go back, chec
 
 ## Limits to know about
 
-- Run **one** app container. Rate limits are counted in its memory.
 - Behind Cloudflare's proxy, every visitor would look the same to the rate limits. Turn that proxy off (grey cloud), or set Caddy's `trusted_proxies` first.
 - Use a server whose disk is encrypted, or turn that on when you order it. The database holds customers' names, phone numbers and chats. Bot tokens are also encrypted by the app itself.
 - Telegram requires bots that handle personal chats to have a privacy policy. BizAI has one at `https://your-domain/privacy`: set that address for your bot in @BotFather. It describes what the code does; have the text checked by a lawyer.
