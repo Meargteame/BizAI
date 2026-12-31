@@ -14,7 +14,10 @@
 | Channel | What works |
 | :--- | :--- |
 | Chat page (`/c/your-shop`) | The AI answers by itself |
-| Telegram bot | The AI answers by itself. The owner connects a bot under Integrations |
+| Telegram bot | The AI answers by itself, with the product's picture and buttons to order, see prices or talk to the shop. The answer appears while it is being written, but only sentences whose prices are checked. The owner connects a bot under Integrations |
+| Shop inside Telegram (`/shop/your-shop`) | Customers look through the products without leaving Telegram. "Order" starts a chat with the shop; nothing is ordered or paid there |
+| Any Telegram chat | A seller types `@SellumiBot` and a product's name, and sends the product with its picture and price. The same works for everybody with a shop's own bot |
+| The seller's Telegram channel | New and edited posts update products, prices and photos. An unclear price is never guessed; the owner is told instead |
 | The seller's own Telegram account | The AI writes drafts for people who write to the seller personally. The seller sends, changes or skips them on the Conversations page or in Telegram |
 | WhatsApp (optional) | The AI answers by itself, within 24 hours of the customer's last message. An administrator links the shop's number. Tested only against a stand-in for WhatsApp so far |
 
@@ -187,11 +190,16 @@ It needs `LLM_API_KEY` in `.env` and costs a few cents. It checks amounts, facts
 | `/api/conversations/:id/ai` | `PUT` | Pause or resume the AI in one chat |
 | `/api/integrations/status` | `GET` | What is connected, and today's AI spending |
 | `/api/integrations/telegram/connection` | `POST`, `DELETE` | Connect or disconnect the Telegram bot |
-| `/api/integrations/telegram/accounts/:id` | `PUT` | Allow or stop a seller's own Telegram account |
+| `/api/integrations/telegram/link` | `POST` | A link that connects the seller's own Telegram account through the shared bot, or lets them make a bot for the shop |
+| `/api/integrations/telegram/accounts/:id` | `PUT`, `DELETE` | Allow, stop or remove a seller's own Telegram account |
+| `/api/integrations/telegram/channels/:id` | `PUT`, `DELETE` | Allow or remove a channel whose posts update the products |
 | `/api/integrations/telegram/alerts` | `POST`, `DELETE` | Turn alerts in Telegram on or off |
 | `/api/ai/chat` | `POST` | Owner AI co-pilot chat |
 | `/api/ai/follow-up` | `POST` | Generate grounded follow-up message |
 | `/api/ai/generate-promotion`| `POST` | Generate Telegram/Instagram promo |
 | `/api/public/business/:slug` | `GET` | Public business profile for customers |
+| `/api/products/:id/image` | `POST`, `DELETE` | Save a product's picture (a JPEG of at most 1 MB as the body) or remove it |
+| `/api/public/images/:id` | `GET` | A product's picture |
+| `/api/public/shop/:slug/order` | `POST` | "Order" in the shop inside Telegram |
 | `/api/public/chat/:slug` | `POST` | Public AI chat & inquiry interaction |
 | `/api/public/appointments/:slug`| `POST` | Public customer appointment booking |

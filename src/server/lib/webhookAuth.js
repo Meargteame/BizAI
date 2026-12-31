@@ -51,7 +51,8 @@ const ABANDONED_AFTER_SECONDS = 120 + (2 * config.llmTimeoutMs) / 1000; // see A
  *   "claimed"  it is ours; call completeEvent or releaseEvent afterwards
  *   "done"     it was already handled
  *   "busy"     another request is handling it; ask the platform to retry
- * `scope` is the business ID for Telegram (update IDs are per bot) and
+ * `scope` is the business ID for a shop's own Telegram bot, "bot:ID" for the
+ * platform's (update IDs are per bot) and
  * "global" for WhatsApp (message IDs are globally unique).
  */
 async function claimEvent({ channel, scope, eventId, businessId }) {

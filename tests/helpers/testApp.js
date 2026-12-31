@@ -49,6 +49,7 @@ async function startTestApp({ seed = false, env = {}, realServer = REAL_SERVER }
     GOOGLE_CLIENT_ID: '',
     TELEGRAM_LOGIN_CLIENT_ID: '',
     CHANNEL_WEBHOOK_SECRET: crypto.randomBytes(32).toString('hex'),
+    TELEGRAM_BOT_TOKEN: '',
     WHATSAPP_APP_SECRET: 'test-app-secret',
     WHATSAPP_VERIFY_TOKEN: 'test-verify-token',
     WHATSAPP_ACCESS_TOKEN: '',
@@ -89,7 +90,7 @@ async function startTestApp({ seed = false, env = {}, realServer = REAL_SERVER }
     // Intercept AI calls; everything else uses the network normally.
     const realFetch = globalThis.fetch;
     const ai = { calls: [], handler: null };
-    const telegram = { calls: [], handler: () => ({ ok: true, result: true }) };
+    const telegram = { calls: [], handler: () => ({ ok: true, result: true }), file: null };
     globalThis.fetch = async (input, init) => {
       const target = String(input?.url || input);
       const bot = target.match(/^https:\/\/api\.telegram\.org\/bot([^/]+)\/(\w+)$/);
@@ -99,6 +100,7 @@ async function startTestApp({ seed = false, env = {}, realServer = REAL_SERVER }
         const body = await telegram.handler(call);
         return new Response(JSON.stringify(body), { status: body.error_code || 200 });
       }
+      if (target.startsWith('https://api.telegram.org/file/')) return new Response(telegram.file, { status: telegram.file ? 200 : 404 });
       if (!target.includes(AI_HOST)) return realFetch(input, init);
       const call = { url: target, headers: init.headers, body: JSON.parse(init.body), signal: init.signal };
       ai.calls.push(call);
@@ -149,6 +151,19 @@ async function startTestApp({ seed = false, env = {}, realServer = REAL_SERVER }
 /** A successful Gemini-shaped reply. */
 const aiReply = (text) => aiTurn([{ text }]);
 
+/** The same, in pieces. `wait` runs before each piece after the first. */
+const aiStream = (pieces, { wait = () => {}, finishReason = 'STOP' } = {}) => new Response(new ReadableStream({
+  async start(controller) {
+    for (const [i, text] of pieces.entries()) {
+      if (i) await wait();
+      const last = i === pieces.length - 1;
+      const data = { candidates: [{ content: { role: 'model', parts: [{ text }] }, ...(last && { finishReason }) }], usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 30 } };
+      controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(data)}\r\n\r\n`));
+    }
+    controller.close();
+  },
+}), { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+
 /** The AI asks for actions first: aiAsks(['save_contact', { phone: '0911…' }]) */
 const aiAsks = (...calls) => aiTurn(calls.map(([name, args], i) => (
   { functionCall: { id: `call-${i}`, name, args }, ...(i === 0 && { thoughtSignature: 'signed' }) }
@@ -180,4 +195,4 @@ async function allAtOnce(ai, count, send) {
   }
 }
 
-export { startTestApp, aiReply, aiAsks, allAtOnce, ROOT };
+export { startTestApp, aiReply, aiStream, aiAsks, allAtOnce, ROOT };

@@ -27,13 +27,13 @@ test('Owners can connect their own Telegram bot', async (t) => {
     const res = await connect(first, ` ${tokenOf(11111)} `);
     assert.strictEqual(res.status, 201);
     assert.strictEqual(res.body.data.bot_username, 'bot_11111');
-    assert.deepStrictEqual(telegram.calls.at(-1), {
+    assert.deepStrictEqual(telegram.calls.find((c) => c.method === 'setWebhook'), {
       token: tokenOf(11111),
       method: 'setWebhook',
       params: {
         url: `https://bizai.example/api/integrations/telegram/webhook?business_id=${first.business.id}&bot_id=11111`,
         secret_token: telegramSecretFor(first.business.id, '11111'),
-        allowed_updates: ['message', 'callback_query', 'business_connection', 'business_message', 'edited_business_message', 'deleted_business_messages'],
+        allowed_updates: ['message', 'callback_query', 'inline_query', 'business_connection', 'business_message', 'edited_business_message', 'deleted_business_messages', 'my_chat_member', 'channel_post', 'edited_channel_post'],
       },
     });
     const s = await status(first);
@@ -127,7 +127,7 @@ test('Owners can connect their own Telegram bot', async (t) => {
   await t.test('switching to another bot releases the old one', async () => {
     assert.strictEqual((await connect(first, tokenOf(44444))).status, 201);
     assert.deepStrictEqual(await linked(first), ['44444']);
-    assert.deepStrictEqual(telegram.calls.at(-1), { token: tokenOf(11111), method: 'deleteWebhook', params: {} });
+    assert.deepStrictEqual(telegram.calls.find((c) => c.method === 'deleteWebhook'), { token: tokenOf(11111), method: 'deleteWebhook', params: {} });
     assert.strictEqual((await message('11111')).status, 401, 'even if Telegram kept its webhook');
     assert.strictEqual((await message('44444')).body.method, 'sendMessage');
   });

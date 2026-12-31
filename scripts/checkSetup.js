@@ -56,6 +56,21 @@ function telegramSignIn() {
   return clientId && clientSecret ? todo('set, but only trying the button shows whether it works') : bad('the ID or the secret is missing');
 }
 
+/** The bot that sellers connect their account to. */
+async function telegramBot() {
+  if (!config.telegramBotToken) return process.env.TELEGRAM_BOT_TOKEN ? bad('TELEGRAM_BOT_TOKEN is not a whole token') : todo('TELEGRAM_BOT_TOKEN is empty, so every seller needs a bot of their own');
+  const ask = async (method) => (await get(`https://api.telegram.org/bot${config.telegramBotToken}/${method}`)).json();
+  const me = await ask('getMe');
+  if (!me.ok) return bad('Telegram does not accept the token');
+  const name = `@${me.result.username}`;
+  if (!me.result.can_connect_to_business) return bad(`${name}: turn on Secretary Mode in @BotFather`);
+  if (!me.result.can_manage_bots) return bad(`${name}: turn on Bot Management Mode in @BotFather, so that it can make bots for shops`);
+  const { result: hook } = await ask('getWebhookInfo');
+  if (!hook?.url) return bad(`${name} is not connected to the site yet. Redeploy, or run: npm run bot:connect`);
+  if (site && !hook.url.startsWith(`${site}/`)) return bad(`${name} sends its messages to another address`);
+  return ok(`${name} is connected to ${new URL(hook.url).host}`);
+}
+
 /** Offers a made-up code. Google's answer says whether the ID and secret belong together. */
 async function googleSignIn() {
   const login = config.googleLogin;
@@ -113,6 +128,7 @@ const checks = {
   'Gemini AI': gemini,
   'Live site': liveSite,
   'Google sign-in': googleSignIn,
+  'Telegram bot': telegramBot,
   'Telegram sign-in': telegramSignIn,
   Email: email,
   WhatsApp: whatsapp,

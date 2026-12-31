@@ -7,6 +7,7 @@ import db from '../db/connection.js';
 import { later } from '../lib/later.js';
 import { reportProblem } from '../lib/alerts.js';
 import { alertWaiting } from './ownerAlerts.js';
+import { publicPicture } from './productImages.js';
 
 /** Shops with more products than this do not send the whole list with every question. */
 export const MAX_LISTED_PRODUCTS = 60;
@@ -42,6 +43,7 @@ function findProduct({ products, business }, { query }) {
       name: p.name,
       price: p.price === null ? 'unknown, the customer must ask the shop' : `${Number(p.price)} ${p.currency || business.currency || 'ETB'}`,
       available: p.is_available,
+      ...(p.is_available && publicPicture(p.image_url) && { has_picture: true }),
       ...(p.description && { description: p.description }),
     })),
   };

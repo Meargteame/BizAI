@@ -3,6 +3,7 @@ import db from '../db/connection.js';
 import { UserError } from '../http.js';
 import { findOrCreateContact, findOrCreateConversation } from '../lib/channels.js';
 import { later } from '../lib/later.js';
+import { isUuid } from '../lib/tenant.js';
 import { telegramText } from '../lib/telegramText.js';
 import { telegramVisitor } from '../lib/visitor.js';
 import * as webhookAuth from '../lib/webhookAuth.js';
@@ -12,6 +13,7 @@ import { clearDraft, isDraftMode } from './drafts.js';
 import { sendDraft } from './inbox.js';
 import * as telegram from './telegram.js';
 import { findByConnection, isActive, saveConnection } from './telegramAccounts.js';
+import { handleShopButton, isShopButton } from './telegramShop.js';
 
 const CHANNEL = 'telegram_business';
 
@@ -70,13 +72,14 @@ export async function handleBusinessMessage(business, botId, updateId, message) 
   if (text === null || !Number.isSafeInteger(message.from?.id) || message.chat?.type !== 'private') return null;
   if (message.sender_business_bot || message.from.is_bot) return null; // our own answers come back here too
   const account = await findByConnection(business.id, botId, message.business_connection_id);
+  if (account === 'busy') return 'busy';
   if (!isActive(account)) return null;
   if (String(message.from.id) === account.user_id) {
     await storeOwnersMessage(business, message, text);
     return null;
   }
 
-  const event = { channel: 'telegram', scope: business.id, eventId: updateId, businessId: business.id };
+  const event = { channel: 'telegram', scope: botId === telegram.PLATFORM_BOT_ID ? `bot:${botId}` : business.id, eventId: updateId, businessId: business.id };
   const state = await webhookAuth.claimEvent(event);
   if (state !== 'claimed') return state === 'busy' ? 'busy' : null;
   try {
@@ -114,11 +117,16 @@ export const handleConnection = (business, botId, connection) => (
   Number.isSafeInteger(connection?.user?.id) && typeof connection.id === 'string' ? saveConnection(business.id, botId, connection) : null
 );
 
-/** The owner pressed "Send" or "Skip" under a draft in Telegram. */
-export async function handleButton(business, query) {
-  const answer = (text, isProblem = false) => telegram.callBot(business.id, 'answerCallbackQuery', { callback_query_id: query.id, text: text.slice(0, 200), show_alert: isProblem });
+/** A customer pressed a button of the shop, or the owner "Send" or "Skip" under a draft. */
+export async function handleButton(business, botId, query) {
+  if (business.id && botId !== telegram.PLATFORM_BOT_ID && isShopButton(query)) return handleShopButton(business, botId, query);
+  return handleDraftButton(business, botId, query);
+}
+
+async function handleDraftButton(business, botId, query) {
+  const answer = (text, isProblem = false) => telegram.callBot(business.id, botId, 'answerCallbackQuery', { callback_query_id: query.id, text: text.slice(0, 200), show_alert: isProblem });
   const [, action, messageId] = String(query.data).match(/^(send|skip):([0-9a-f-]{36})$/) || [];
-  if (!action || !business.owner_chat_id || String(query.from?.id) !== business.owner_chat_id) {
+  if (!isUuid(messageId) || !business.owner_chat_id || String(query.from?.id) !== business.owner_chat_id) {
     await answer('This button does not work any more.', true);
     return;
   }
@@ -139,7 +147,7 @@ export async function handleButton(business, query) {
   }
   await answer(result);
   if (query.message?.text) {
-    await telegram.callBot(business.id, 'editMessageText', {
+    await telegram.callBot(business.id, botId, 'editMessageText', {
       chat_id: query.message.chat.id, message_id: query.message.message_id, text: telegram.fit(`${query.message.text}\n\n${result}`),
     });
   }

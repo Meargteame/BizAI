@@ -8,6 +8,7 @@ import { actionsFor, matchProducts, MAX_LISTED_PRODUCTS } from './actions.js';
 import { isDraftMode, saveDraft } from './drafts.js';
 import { alertDraft, alertWaiting } from './ownerAlerts.js';
 import { findWrongAmounts } from './priceCheck.js';
+import { describePictures, extrasFor } from './telegramShop.js';
 
 /**
  * How long the AI stays quiet after a person steps in. It ends by itself, so
@@ -37,13 +38,19 @@ async function findOutdatedAmounts(businessId, messages, answer) {
   return findWrongAmounts(answer, (await loadFacts(businessId, messages)).facts);
 }
 
+/** What is finished of a text that is still being written. "1." can become "1.50". */
+const wholeSentences = (text) => text.match(/^[\s\S]*[.!?።፧](?=\s)/)?.[0] || '';
+
 /**
  * Has the AI write an answer and checks its amounts. Like generate(), plus
  * status "unverified" when it twice named an amount the shop never wrote; then
  * `content` is that text and `wrongAmounts` what is wrong with it. An answer
  * with a word in an unrelated alphabet gets one more attempt as well.
+ *
+ * `onText` gets the sentences that are finished while the AI is writing. They
+ * have passed the same checks, so no customer sees a wrong price even briefly.
  */
-async function writeAnswer({ business, conversationId, channel, history, text, ...request }) {
+async function writeAnswer({ business, conversationId, channel, history, text, onText = null, ...request }) {
   const messages = [...history, { role: 'user', from: 'user', content: text }];
   const { shop, knowledge, facts } = await loadFacts(business.id, messages);
   const listed = shop.products.length > MAX_LISTED_PRODUCTS
@@ -52,7 +59,12 @@ async function writeAnswer({ business, conversationId, channel, history, text, .
   if (knowledge.length > 0) context += `\n\nKnowledge Base:\n${knowledge.join('\n---\n')}`;
 
   const actions = actionsFor({ business, products: shop.products, conversationId, asked: facts.asked, question: text, draftsOnly: isDraftMode(business, channel) });
-  const systemPrompt = buildSystemPrompt(context, true, business);
+  const systemPrompt = buildSystemPrompt(context, true, business) + (['telegram', 'telegram_business'].includes(channel) ? describePictures(shop.products, listed) : '');
+  const isStrange = (answer) => hasStrangeLetters(answer, context, ...messages.map((m) => m.content));
+  const showChecked = onText && ((unfinished) => {
+    const part = wholeSentences(unfinished);
+    if (part && !findWrongAmounts(part, facts).length && !isStrange(part)) onText(part);
+  });
 
   // Only now, so that a slow database does not use up the time for the answer.
   const deadline = Date.now() + ANSWER_TIMEOUT_MS;
@@ -61,12 +73,12 @@ async function writeAnswer({ business, conversationId, channel, history, text, .
   for (let attempt = 1; attempt === 1 || (attempt === 2 && Date.now() < deadline); attempt++) {
     const correction = garbled ? '\n\nCORRECTION: your last answer was not sent, because it had letters of another alphabet in it. Answer again, only in Amharic script or English.' : refused ? `\n\nCORRECTION: your last answer was not sent, because the shop never wrote these amounts: ${refused.wrongAmounts.join(', ')}. Answer again. Use only amounts from the business context, or say that you do not know the price.` : '';
     const result = await generate({
-      ...request, businessId: business.id, messages, systemPrompt: systemPrompt + correction, actions, deadline,
+      ...request, businessId: business.id, messages, systemPrompt: systemPrompt + correction, actions, deadline, onText: showChecked,
     });
     if (result.status !== 'ok') return garbled || refused || result;
     const wrongAmounts = findWrongAmounts(result.content, facts);
     if (!wrongAmounts.length) {
-      if (attempt === 2 || !hasStrangeLetters(result.content, context, ...messages.map((m) => m.content))) return result;
+      if (attempt === 2 || !isStrange(result.content)) return result;
       garbled = result;
       continue;
     }
@@ -91,12 +103,16 @@ const WAITING_REASONS = {
  * is handling the conversation, and with "draft", because the owner decides.
  *
  * `messageId` is the customer's stored message; drafts and alerts need it.
+ * `onText` shows the customer an answer that is still being written, first with
+ * an empty text. It is not called when the owner has to see the answer first.
  */
-async function answerCustomer({ business, conversationId, channel, messageId = null, history = [], text, type, visitor = null, userId = null }) {
+async function answerCustomer({ business, conversationId, channel, messageId = null, history = [], text, type, visitor = null, userId = null, onText = null }) {
   const paused = { status: 'paused', role: null, content: null };
   if (await isPaused(conversationId)) return paused;
 
-  const result = await writeAnswer({ business, conversationId, channel, history, text, type, visitor, userId });
+  const show = isDraftMode(business, channel) ? null : onText;
+  show?.('');
+  const result = await writeAnswer({ business, conversationId, channel, history, text, type, visitor, userId, onText: show });
 
   // The owner may have replied while the AI was writing. Theirs counts.
   if (await isPaused(conversationId)) return paused;
@@ -104,7 +120,11 @@ async function answerCustomer({ business, conversationId, channel, messageId = n
   if (messageId && isDraftMode(business, channel) && result.content !== null) {
     const draft = { messageId, text: result.content, warnings: result.wrongAmounts || [] };
     if (await saveDraft(conversationId, draft)) {
-      later(() => alertDraft(business, conversationId, { ...draft, question: text }).catch(logAlertError));
+      const tell = async () => {
+        const { photo } = await extrasFor(await db('conversations').where({ id: conversationId }).first(), draft.text);
+        await alertDraft(business, conversationId, { ...draft, question: text, photo });
+      };
+      later(() => tell().catch(logAlertError));
     }
     return { status: 'draft', role: null, content: null };
   }

@@ -58,7 +58,7 @@ test("Answering in the seller's own Telegram account", async (t) => {
   await t.test('nothing is read before the owner allows it', async () => {
     assert.strictEqual((await connection()).status, 200);
     const [account] = await accounts();
-    assert.deepStrictEqual({ ...account, id: null }, { id: null, name: 'Abeba', username: 'abeba_shop', approved: false, enabled: true, can_reply: true });
+    assert.deepStrictEqual({ ...account, id: null }, { id: null, name: 'Abeba', username: 'abeba_shop', approved: false, enabled: true, can_reply: true, added: true });
     assert.strictEqual((await write('Hello, how much?')).status, 200);
     await settled();
     assert.strictEqual(await conversation(), undefined);

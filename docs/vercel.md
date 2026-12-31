@@ -14,6 +14,7 @@ These go into Vercel under Settings, Environment Variables, **only for Productio
 | `JWT_SECRET` | a new secret: `openssl rand -hex 32` |
 | `CHANNEL_WEBHOOK_SECRET` | another new secret. If it changes, every shop must connect its bot again |
 | `LLM_API_KEY` | a Gemini key **with billing turned on** before real customers use it |
+| `TELEGRAM_BOT_TOKEN` | the token of the bot that all sellers share, from @BotFather. Each deployment connects it to the site |
 | `SMTP_URL`, `MAIL_FROM`, `ALERT_EMAIL`, `CONTACT_EMAIL` | optional: email, problem alerts and the privacy page |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TELEGRAM_LOGIN_CLIENT_ID`, `TELEGRAM_LOGIN_CLIENT_SECRET` | optional: sign-in; `.env.example` says how |
 

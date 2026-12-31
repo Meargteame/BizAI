@@ -1,0 +1,53 @@
+/* The shop inside Telegram. Telegram's theme colours, with our blue design where there are none. */
+.sh {
+  --sh-bg: var(--tg-theme-bg-color, #020309);
+  --sh-card: var(--tg-theme-secondary-bg-color, #0c1224);
+  --sh-text: var(--tg-theme-text-color, #f5f7ff);
+  --sh-dim: var(--tg-theme-hint-color, #9ba6c2);
+  --sh-blue: var(--tg-theme-button-color, #1f4bff);
+  --sh-on-blue: var(--tg-theme-button-text-color, #fff);
+  min-height: 100vh; min-height: 100dvh; padding: 0 12px calc(20px + env(safe-area-inset-bottom));
+  background: var(--sh-bg); color: var(--sh-text);
+  font-family: 'Inter Tight', 'Noto Sans Ethiopic', system-ui, sans-serif;
+}
+.sh > * { max-width: 760px; margin-left: auto; margin-right: auto; }
+.sh h1, .sh h2 { font-family: inherit; color: inherit; margin: 0; line-height: 1.25; overflow-wrap: anywhere; }
+.sh h1 { font-size: 21px; font-weight: 600; }
+.sh h2 { font-size: 19px; font-weight: 600; }
+.sh p { margin: 0; line-height: 1.55; color: inherit; overflow-wrap: anywhere; }
+.sh button { font-family: inherit; }
+.sh :focus-visible { outline: 2px solid var(--sh-blue); outline-offset: 2px; }
+
+.sh-head { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px 0 10px; background: var(--sh-bg); }
+/* 16px, so that phones do not zoom in when the box is tapped */
+.sh-head input { width: 100%; min-height: 44px; padding: 0 14px; font: inherit; font-size: 16px; color: var(--sh-text); background: var(--sh-card); border: 1px solid transparent; border-radius: 12px; }
+.sh-head input::placeholder { color: var(--sh-dim); }
+.sh-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 3px; margin: -3px; }
+.sh-chips button { flex: none; min-height: 36px; padding: 0 14px; font-size: 14px; color: var(--sh-text); background: var(--sh-card); border: 0; border-radius: 999px; cursor: pointer; }
+.sh-chips button[aria-pressed='true'] { background: var(--sh-blue); color: var(--sh-on-blue); }
+
+.sh-grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.sh-grid li { min-width: 0; display: grid; }
+.sh-card { display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 12px; text-align: left; color: var(--sh-text); background: var(--sh-card); border: 0; border-radius: 16px; cursor: pointer; }
+.sh-card b { font-size: 14.5px; font-weight: 500; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.sh-price { margin-top: auto; font-size: 15px; font-weight: 700; }
+.sh-picture { width: 100%; aspect-ratio: 1; border-radius: 10px; object-fit: cover; display: grid; place-items: center; font-size: 40px; font-weight: 600; color: var(--sh-dim); background: rgba(128, 140, 180, .18); }
+.sh-empty { padding: 48px 12px; text-align: center; color: var(--sh-dim); }
+
+.sh-sheet { width: 100%; max-width: 520px; max-height: 92dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 20px 20px 0 0; background: var(--sh-bg); color: var(--sh-text); overflow-y: auto; }
+.sh-sheet::backdrop { background: rgba(0, 0, 0, .6); }
+.sh-sheet-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+.sh-sheet .sh-picture { max-height: 46dvh; object-fit: contain; }
+.sh-sheet p { white-space: pre-line; }
+.sh-close { justify-self: end; width: 36px; height: 36px; border: 0; border-radius: 50%; font-size: 22px; line-height: 1; color: var(--sh-text); background: var(--sh-card); cursor: pointer; }
+.sh-error { color: var(--tg-theme-destructive-text-color, #ff8a8a); }
+.sh-note { padding: 12px 14px; border-radius: 12px; background: var(--sh-card); }
+/* Stays in sight under a long description */
+.sh-actions { position: sticky; bottom: 0; display: grid; gap: 8px; padding-top: 8px; background: var(--sh-bg); }
+.sh-btn { display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 20px; font-size: 16px; font-weight: 600; text-decoration: none; color: var(--sh-on-blue); background: var(--sh-blue); border: 0; border-radius: 12px; cursor: pointer; }
+.sh-btn:disabled { opacity: .6; cursor: default; }
+.sh-btn--quiet { color: var(--sh-text); background: var(--sh-card); }
+
+.sh-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+.sh-spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--sh-card); border-top-color: var(--sh-blue); animation: sh-spin .8s linear infinite; }
+@keyframes sh-spin { to { transform: rotate(360deg); } }

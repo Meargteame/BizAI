@@ -4,9 +4,9 @@ import { PHASE_DEVELOPMENT_SERVER } from 'next/constants.js';
  * What pages may load and who may show them in a frame. Inline scripts stay
  * allowed: Next.js needs them on pages that are built in advance.
  */
-const contentPolicy = (frameAncestors) => [
+const contentPolicy = (frameAncestors, moreScripts = '') => [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
+  `script-src 'self' 'unsafe-inline'${moreScripts}`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data: blob: https:",
@@ -26,7 +26,9 @@ const securityHeaders = async () => [
   ] },
   // widget.js shows the customer chat inside the shop's own website.
   { source: '/c/:path*', headers: [{ key: 'Content-Security-Policy', value: contentPolicy('*') }] },
-  { source: '/((?!c/).*)', headers: [{ key: 'Content-Security-Policy', value: contentPolicy("'self'") }] },
+  // The shop inside Telegram, which shows it in a frame on the web
+  { source: '/shop/:path*', headers: [{ key: 'Content-Security-Policy', value: contentPolicy("'self' https://web.telegram.org", ' https://telegram.org') }] },
+  { source: '/((?!c/|shop/).*)', headers: [{ key: 'Content-Security-Policy', value: contentPolicy("'self'") }] },
 ];
 
 export default (phase) => ({

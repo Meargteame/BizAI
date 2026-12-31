@@ -95,6 +95,7 @@ Visitors see an error for a few seconds while the app restarts. To go back, chec
 
 - Behind Cloudflare's proxy, every visitor would look the same to the rate limits. Turn that proxy off (grey cloud), or set Caddy's `trusted_proxies` first.
 - Use a server whose disk is encrypted, or turn that on when you order it. The database holds customers' names, phone numbers and chats. Bot tokens are also encrypted by the app itself.
+- `TELEGRAM_BOT_TOKEN` is the bot that all sellers share, with Secretary Mode and Bot Management Mode turned on in @BotFather. Starting the app connects it to your `PUBLIC_URL`; `npm run bot:connect` does it by hand.
 - Telegram requires bots that handle personal chats to have a privacy policy. Sellumi.ai has one at `https://your-domain/privacy`: set that address for your bot in @BotFather. It describes what the code does; have the text checked by a lawyer.
 - Before real customers write to it: have the privacy text and the storage of personal data outside Ethiopia checked by an Ethiopian lawyer.
 

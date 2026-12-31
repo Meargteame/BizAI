@@ -6,6 +6,7 @@ import { answerCustomer, findOutdatedAmounts, pauseEnd } from './assistant.js';
 import { isDraftMode, clearDraft, restoreDraft } from './drafts.js';
 import * as telegram from './telegram.js';
 import { findAccountProblem } from './telegramAccounts.js';
+import { extrasFor } from './telegramShop.js';
 import * as whatsapp from './whatsapp.js';
 
 export const MAX_REPLY_LENGTH = 4000; // Telegram accepts 4096
@@ -23,30 +24,32 @@ export async function findReplyProblem(conv) {
   if (conv.channel === 'web_widget') return null;
   if (['telegram', 'telegram_business'].includes(conv.channel)) {
     if (!conv.external_chat_id) return 'This conversation is a test or was saved before replies were possible.';
-    const bot = await telegram.getConnection(conv.business_id);
-    if (!bot?.token) return 'Connect your Telegram bot under Integrations to reply here.';
-    return conv.channel === 'telegram' ? null : (await findAccountProblem(conv)).problem;
+    const { problem = null, account = null } = conv.channel === 'telegram_business' ? await findAccountProblem(conv) : {};
+    if (problem) return problem;
+    return await telegram.tokenFor(conv.business_id, account?.bot_id) ? null : 'Connect your Telegram bot under Integrations to reply here.';
   }
   if (conv.channel === 'whatsapp') return whatsapp.findProblem(conv);
   return 'Sellumi.ai cannot send messages on this channel yet.';
 }
 
-/** Sends a text and stores it. Throws a UserError when it was certainly not sent. */
+/** Sends a text and stores it. An answer of the AI can get a picture and buttons. Throws a UserError when it was certainly not sent. */
 export async function sendToCustomer(conv, role, text) {
   let confirmed = true; // the chat page fetches new messages itself
   let externalId = null;
+  const { image_url: imageUrl, ...extras } = role === 'assistant' ? await extrasFor(conv, text) : {};
+  let withPhoto = false;
   if (conv.channel === 'telegram') {
-    confirmed = await telegram.sendMessage(conv.business_id, conv.external_chat_id, text);
+    ({ confirmed, withPhoto } = await telegram.sendMessage(conv.business_id, conv.external_chat_id, text, extras));
   } else if (conv.channel === 'telegram_business') {
     const { problem, account } = await findAccountProblem(conv);
     if (problem) throw new UserError(409, problem);
-    confirmed = await telegram.sendMessage(conv.business_id, conv.external_chat_id, text, account.connection_id);
+    ({ confirmed, withPhoto } = await telegram.sendMessage(conv.business_id, conv.external_chat_id, text, { ...extras, account }));
   } else if (conv.channel === 'whatsapp') {
     externalId = await whatsapp.sendMessage(conv.external_chat_id, text);
     confirmed = !!externalId;
   }
   const [message] = await db('messages')
-    .insert({ conversation_id: conv.id, role, content: text, external_id: externalId, delivery: confirmed ? null : 'unconfirmed' })
+    .insert({ conversation_id: conv.id, role, content: text, external_id: externalId, image_url: withPhoto ? imageUrl : null, delivery: confirmed ? null : 'unconfirmed' })
     .returning('*');
   await db('conversations').where({ id: conv.id }).update({ updated_at: new Date() });
   return { message, warning: confirmed ? null : notConfirmed(conv.channel === 'whatsapp' ? 'WhatsApp' : 'Telegram') };

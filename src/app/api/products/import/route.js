@@ -1,7 +1,8 @@
 import db from '#server/db/connection.js';
 import { member } from '#server/auth.js';
 import { fail, ok, route } from '#server/http.js';
-import { MAX_PRODUCTS, sameName } from '#server/services/productImport.js';
+import { MAX_PRODUCTS } from '#server/services/productImport.js';
+import { saveProducts } from '#server/services/productSave.js';
 
 const MAX_PRICE = 9_999_999_999;
 
@@ -22,28 +23,6 @@ export const POST = route(member, async (req) => {
   const problem = products.map(problemWith).find(Boolean);
   if (problem) return fail(422, problem);
 
-  const result = await db.transaction(async (trx) => {
-    // One import at a time for each shop, so that pressing twice adds nothing twice
-    await trx('businesses').where({ id: req.businessId }).forUpdate().first('id');
-    const known = await trx('products').where({ business_id: req.businessId }).select('id', 'name');
-    let added = 0;
-    let updated = 0;
-    for (const p of products) {
-      const is_available = p.is_available !== false;
-      const existing = known.find((k) => sameName(k.name, p.name));
-      if (existing) {
-        await trx('products').where({ id: existing.id, business_id: req.businessId })
-          .update({ is_available, updated_at: new Date(), ...(p.price !== null && { price: p.price, currency: p.currency }) });
-        updated++;
-      } else {
-        const [row] = await trx('products').insert({
-          business_id: req.businessId, name: p.name.trim(), description: p.description?.trim() || null, price: p.price, currency: p.currency, is_available,
-        }).returning(['id', 'name']);
-        known.push(row);
-        added++;
-      }
-    }
-    return { added, updated };
-  });
-  return ok(result, 201);
+  const { added, updated } = await db.transaction((trx) => saveProducts(trx, req.businessId, products));
+  return ok({ added: added.length, updated: updated.length }, 201);
 }, 'The products could not be saved. Please try again.');

@@ -160,7 +160,8 @@ test('Owners can take over a conversation', async (t) => {
     const conv = await telegramConversation();
     app.ai.handler = () => aiReply('Yes, how can I help?');
     assert.strictEqual((await as(first, 'PUT', `/${conv.id}/ai`, { paused: false })).status, 200);
-    assert.deepStrictEqual(app.telegram.calls.at(-1).params, { chat_id: '8', text: 'Yes, how can I help?' });
+    const { chat_id, text } = app.telegram.calls.at(-1).params;
+    assert.deepStrictEqual({ chat_id, text }, { chat_id: '8', text: 'Yes, how can I help?' });
     assert.deepStrictEqual((await said(conv.id)).slice(-2), [['user', 'Are you there?'], ['assistant', 'Yes, how can I help?']]);
     assert.strictEqual(app.ai.calls.at(-1).body.contents.at(-1).parts[0].text, 'Are you there?');
     assert.strictEqual(app.ai.calls.at(-1).body.contents.filter((c) => c.parts[0].text === 'Are you there?').length, 1);

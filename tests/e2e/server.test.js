@@ -73,6 +73,10 @@ test('The production server', async (t) => {
   await t.test('only the customer chat may be shown inside another website', async () => {
     const policy = async (page) => (await request('GET', page)).headers.get('content-security-policy');
     for (const page of ['/', '/login', '/dashboard', '/api/health']) assert.match(await policy(page), /frame-ancestors 'self'$/, page);
+    const shop = await policy(`/shop/${owner.business.slug}`);
+    assert.match(shop, /frame-ancestors 'self' https:\/\/web\.telegram\.org$/, 'only Telegram may show the shop');
+    assert.match(shop, /script-src 'self' 'unsafe-inline' https:\/\/telegram\.org;/);
+    assert.doesNotMatch(await policy('/login'), /telegram/);
     assert.match(await policy(`/c/${owner.business.slug}?widget=1`), /frame-ancestors \*$/);
     assert.strictEqual((await request('GET', '/login')).headers.get('x-content-type-options'), 'nosniff');
   });

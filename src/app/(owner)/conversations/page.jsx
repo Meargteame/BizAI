@@ -19,10 +19,11 @@ const senderLabel = (role, ownChat) => ({
 const hasDraft = (conv) => !!conv.ai_draft && conv.ai_draft_for === conv.last_message?.id;
 const PREVIEW_PREFIX = { assistant: 'AI: ', owner: 'You: ' };
 
-function AiDraft({ text, warnings, busy, onSend, onEdit, onSkip }) {
+function AiDraft({ text, image, warnings, busy, onSend, onEdit, onSkip }) {
   return (
     <div className="bz-draft">
       <div className="bz-draft-label"><SparklesIcon size={13} /> Draft by the AI. Not sent yet.</div>
+      {image && <img className="bz-msg-image" src={image} alt="Picture that is sent with this answer" onError={(e) => { e.currentTarget.hidden = true; }} />}
       <div className="bz-draft-text">{text}</div>
       {warnings?.length > 0 && <div className="bz-alert bz-alert--warning">Check first: {warnings.join(', ')} is not in your price list.</div>}
       <div className="bz-row" style={{ gap: 8 }}>
@@ -135,6 +136,7 @@ function Thread({ conv, draft, setDraft, onBack, onChanged }) {
           : messages.length === 0 ? <Empty title="No messages" />
             : messages.map((m) => (
               <div key={m.id} className={`bz-msg bz-msg--${m.role}${(m.role === 'user') === own ? ' bz-msg--ours' : ''}`}>
+                {m.image_url && <img className="bz-msg-image" src={m.image_url} alt="Picture sent with this answer" loading="lazy" onError={(e) => { e.currentTarget.hidden = true; }} />}
                 <div className="bz-msg-text">{m.content}</div>
                 <div className="bz-msg-meta">{senderLabel(m.role, own)} · {fullTime(m.created_at)}{m.delivery === 'unconfirmed' && ' · not confirmed'}{m.delivery === 'failed' && ' · not delivered'}</div>
               </div>
@@ -168,7 +170,7 @@ function Thread({ conv, draft, setDraft, onBack, onChanged }) {
               </button>
             </div>
           )}
-          {showDraft && <AiDraft text={detail.ai_draft} warnings={detail.ai_draft_warnings} busy={busy} onSend={sendDraft} onEdit={editDraft} onSkip={skipDraft} />}
+          {showDraft && <AiDraft text={detail.ai_draft} image={detail.ai_draft_image} warnings={detail.ai_draft_warnings} busy={busy} onSend={sendDraft} onEdit={editDraft} onSkip={skipDraft} />}
           {detail.reply_problem ? (
             <div className="bz-alert bz-alert--info">{detail.reply_problem}</div>
           ) : (

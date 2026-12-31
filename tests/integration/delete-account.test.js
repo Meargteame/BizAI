@@ -15,7 +15,8 @@ test('Owners can delete their account', async (t) => {
     const add = async (table, row) => (await db(table).insert({ business_id, ...row }).returning('*'))[0];
     const { id: customer_id } = await add('customers', { name: 'Hana', phone: '0911223344' });
     const { id: lead_id } = await add('leads', { customer_id, name: 'Hana' });
-    const account = await add('telegram_accounts', { bot_id: '1', user_id: '2', connection_id: 'c' });
+    const account = await add('telegram_accounts', { bot_id: `1${business_id}`, user_id: '2', connection_id: 'c' });
+    await add('telegram_bot_requests', { user_id: business_id });
     const chat = await add('conversations', { customer_id, lead_id, telegram_account_id: account.id });
     await db('messages').insert({ conversation_id: chat.id, role: 'user', content: 'Hello' });
     await add('appointments', { customer_id, date: '2027-01-05' });
@@ -23,7 +24,10 @@ test('Owners can delete their account', async (t) => {
     await add('channel_connections', { channel: 'whatsapp', external_id: `wa-${business_id}` });
     const document = await add('knowledge_documents', { title: 'Notes' });
     await add('knowledge_chunks', { document_id: document.id, content: 'Text' });
-    await add('products', { name: 'Coffee' });
+    const product = await add('products', { name: 'Coffee' });
+    await add('product_images', { product_id: product.id, data: Buffer.from('x') });
+    const channel = await add('telegram_channels', { bot_id: '1', chat_id: business_id, title: 'Shop', added_by: '2' });
+    await db('telegram_channel_posts').insert({ channel_id: channel.id, message_id: 1, found: '[]' });
     await add('faqs', { question: 'Q', answer: 'A' });
     await add('business_policies', { title: 'T', content: 'C' });
     await add('ai_generations', { user_id });
@@ -70,7 +74,7 @@ test('Owners can delete their account', async (t) => {
     await fill(owner);
     await connectBot(owner, 111111);
     assert.strictEqual((await remove(owner, { password: owner.password })).status, 200);
-    assert.deepStrictEqual(telegram.calls.at(-1).method, 'deleteWebhook');
+    assert.ok(telegram.calls.slice(-3).some((c) => c.method === 'deleteWebhook'));
     assert.deepStrictEqual(await counts(), before);
     assert.strictEqual((await request('GET', '/api/auth/me', { token: owner.token })).status, 401);
     assert.strictEqual((await request('GET', '/api/auth/me', { token: staying.token })).body.data.business.id, staying.business.id);

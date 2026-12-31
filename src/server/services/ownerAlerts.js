@@ -1,4 +1,4 @@
-/** Messages from the shop's bot to its owner: a draft to approve, or a customer who needs them. */
+/** Messages from the platform's or the shop's bot to its owner: a draft to approve, or a customer who needs them. */
 import crypto from 'node:crypto';
 import config from '../config.js';
 import db from '../db/connection.js';
@@ -27,18 +27,18 @@ export async function acceptAlertLink(businessId, botId, payload, message) {
   const [, expires, sent] = payload.match(/^alerts_([0-9a-z]{1,10})_([0-9a-f]{32})$/) || [];
   if (!expires || parseInt(expires, 36) < Date.now() / 60000 || !safeEqual(sent, signature(businessId, botId, expires))) return false;
   if (message.chat.type !== 'private' || message.chat.id !== message.from.id) return false; // never into a group
-  await db('businesses').where({ id: businessId }).update({ owner_chat_id: String(message.chat.id) });
+  await db('businesses').where({ id: businessId }).update({ owner_chat_id: String(message.chat.id), owner_bot_id: botId });
   return true;
 }
 
 /** Resolves to whether it was delivered. Never throws: an alert is only an extra. */
 async function tellOwner(business, text, buttons) {
   if (!business.owner_chat_id) return false;
-  const { ok, code } = await telegram.callBot(business.id, 'sendMessage', {
+  const { ok, code } = await telegram.callBot(business.id, business.owner_bot_id, 'sendMessage', {
     chat_id: business.owner_chat_id, text: telegram.fit(text), reply_markup: { inline_keyboard: buttons },
   });
   // The owner blocked the bot, or the shop has another bot now.
-  if (code === 403) await db('businesses').where({ id: business.id, owner_chat_id: business.owner_chat_id }).update({ owner_chat_id: null });
+  if (code === 403) await db('businesses').where({ id: business.id, owner_chat_id: business.owner_chat_id }).update({ owner_chat_id: null, owner_bot_id: null });
   return ok;
 }
 
@@ -49,11 +49,11 @@ async function heading(conv) {
   return `${customer?.name || 'A customer'} (${CHANNEL_NAMES[conv.channel] || conv.channel})`;
 }
 
-export async function alertDraft(business, conversationId, { messageId, question, text, warnings }) {
+export async function alertDraft(business, conversationId, { messageId, question, text, warnings, photo = null }) {
   if (!business.owner_chat_id) return;
   const conv = await db('conversations').where({ id: conversationId, business_id: business.id }).first();
   const check = warnings.length ? `\n\n⚠️ Check first: ${warnings.join(', ')} is not in your price list.` : '';
-  await tellOwner(business, `${await heading(conv)}:\n${cut(question, 800)}\n\nDraft answer:\n${cut(text, 2500)}${check}`, [
+  await tellOwner(business, `${await heading(conv)}:\n${cut(question, 800)}\n\nDraft answer:\n${cut(text, 2500)}${photo ? `\n\n🖼 With this picture: ${photo}` : ''}${check}`, [
     [{ text: '✅ Send', callback_data: `send:${messageId}` }, { text: 'Skip', callback_data: `skip:${messageId}` }],
     [openButton(conv, '✏️ Edit in Sellumi.ai')],
   ]);
@@ -78,6 +78,22 @@ const formLimit = rateLimit({
 async function alertForm(business, lines, button) {
   if (!business.owner_chat_id || await formLimit({ businessId: business.id, finished: [] })) return;
   await tellOwner(business, lines.filter(Boolean).join('\n'), [[button]]);
+}
+
+const amount = ({ price, currency }) => (price === null ? 'no price' : `${Number(price).toLocaleString('en-US')} ${currency}`);
+const state = (p) => `${amount(p)}${p.is_available ? '' : ', sold out'}`;
+
+/** What a post in the shop's channel has changed, see telegramChannels.js. */
+export async function alertPost(business, channelTitle, { added, updated, unclear, unread = false }) {
+  const changed = updated.filter((p) => state(p) !== state(p.before));
+  if (!added.length && !changed.length && !unclear.length && !unread) return;
+  const list = (title, lines) => (lines.length ? `\n\n${title}\n${lines.slice(0, 20).join('\n')}${lines.length > 20 ? `\nand ${lines.length - 20} more` : ''}` : '');
+  await tellOwner(business, `📢 From your channel "${channelTitle}":${
+    list('New products:', added.map((p) => `• ${cut(p.name, 80)}: ${state(p)}`))}${
+    list('Changed:', changed.map((p) => `• ${cut(p.name, 80)}: ${state(p.before)} → ${state(p)}`))}${
+    list('Not saved, because the price is not clear:', unclear.map((p) => `• ${cut(p.name, 80)} (${p.note})`))}${
+    unread ? '\n\nI could not read a post, so nothing was changed. You can paste it under Products.' : ''}`,
+  [[{ text: 'Open products', url: `${config.publicUrl}/products` }]]);
 }
 
 const notesLine = (notes) => notes && `Notes: ${cut(notes, 1000)}`;

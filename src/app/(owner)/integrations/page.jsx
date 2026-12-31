@@ -7,7 +7,19 @@ import { useAuth } from '@/contexts/AuthContext';
 import api from '@/lib/api';
 import useLoad from '@/lib/useLoad';
 import usePolling from '@/lib/usePolling';
-import { Alerts, OwnAccounts } from './OwnTelegram';
+import { Alerts, Channels, OwnAccounts, TelegramLink, useAction } from './OwnTelegram';
+
+/** Telegram makes the bot, and it is connected by itself. */
+function NewBot({ onChange }) {
+  const { busy, error, run } = useAction(onChange);
+  return (
+    <>
+      {error && <div className="bz-error-box" role="alert">{error}</div>}
+      <p className="bz-text-secondary">A bot with your shop&apos;s name and picture. It belongs to you, customers write to it, and the AI answers. You need no token.</p>
+      <TelegramLink path="/integrations/telegram/link" body={{ for: 'newbot' }} label="Create my shop's bot" next="Then press Start and Continue." busy={busy} run={run} />
+    </>
+  );
+}
 
 function TelegramBot({ telegram, privacyUrl, onChange }) {
   const [token, setToken] = useState('');
@@ -36,6 +48,29 @@ function TelegramBot({ telegram, privacyUrl, onChange }) {
     }
   };
 
+  const tokenForm = (
+    <form className="bz-stack" style={{ gap: 10 }} onSubmit={connect}>
+      <div className="bz-text-secondary">
+        In Telegram, open @BotFather, send /newbot and follow the steps. Then paste the token it gives you here. Treat it like a password.
+      </div>
+      <div className="bz-row" style={{ gap: 10 }}>
+        <input
+          className="bz-input"
+          style={{ flex: 1 }}
+          type="password"
+          autoComplete="off"
+          value={token}
+          onChange={e => setToken(e.target.value)}
+          placeholder="Bot token"
+          aria-label="Bot token"
+        />
+        <button type="submit" className="bz-btn bz-btn--primary" disabled={busy || !token.trim()}>
+          {busy ? 'Connecting…' : 'Connect bot'}
+        </button>
+      </div>
+    </form>
+  );
+
   return (
     <div className="bz-stack" style={{ gap: 12 }}>
       {error && <div className="bz-error-box" role="alert">{error}</div>}
@@ -50,26 +85,15 @@ function TelegramBot({ telegram, privacyUrl, onChange }) {
         </div>
       )}
       {(!telegram.bot_username || telegram.needs_reconnect) && (telegram.can_connect ? (
-        <form className="bz-stack" style={{ gap: 10 }} onSubmit={connect}>
-          <div className="bz-text-secondary">
-            In Telegram, open @BotFather, send /newbot and follow the steps. Then paste the token it gives you here. Treat it like a password.
-          </div>
-          <div className="bz-row" style={{ gap: 10 }}>
-            <input
-              className="bz-input"
-              style={{ flex: 1 }}
-              type="password"
-              autoComplete="off"
-              value={token}
-              onChange={e => setToken(e.target.value)}
-              placeholder="Bot token"
-              aria-label="Bot token"
-            />
-            <button type="submit" className="bz-btn bz-btn--primary" disabled={busy || !token.trim()}>
-              {busy ? 'Connecting…' : 'Connect bot'}
-            </button>
-          </div>
-        </form>
+        telegram.can_make_bot ? (
+          <>
+            {!telegram.bot_username && <NewBot onChange={onChange} />}
+            <details open={telegram.needs_reconnect}>
+              <summary className="bz-link">I already have a bot</summary>
+              <div style={{ marginTop: 10 }}>{tokenForm}</div>
+            </details>
+          </>
+        ) : tokenForm
       ) : (
         <div className="bz-alert bz-alert--info">
           Not available yet. The server administrator needs to set CHANNEL_WEBHOOK_SECRET and PUBLIC_URL first.
@@ -127,14 +151,26 @@ export default function IntegrationsPage() {
   const privacyUrl = widget && `${new URL(widget.portal_url).origin}/privacy`;
   const publicUrl = business?.slug ? `${window.location.origin}/c/${business.slug}` : null;
   // Alerts and accounts are switched on in Telegram, so their state changes while this page is open.
-  usePolling(async () => { if (status?.telegram.connected) await reload(); }, 8000);
+  usePolling(async () => { if (status?.telegram.connected || status?.telegram.shared_bot || status?.telegram.shared_bot_down) await reload(); }, 8000);
   const connected = (yes) => (yes ? ['success', 'Connected'] : ['muted', 'Not connected']);
+  const { shared_bot: shared, shared_bot_down: sharedDown, connected: ownBot, accounts = [], channels = [] } = status?.telegram || {};
+  // The shared bot only knows whose channel it is when it knows the person.
+  const knowsMe = accounts.some((a) => a.approved) || (status?.telegram.alerts && status.telegram.alerts_bot === shared);
+  const channelBot = ownBot ? status.telegram.bot_username : shared && knowsMe ? shared : null;
+  const canAnswerPersonally = shared || sharedDown || ownBot || accounts.length > 0;
+  const ownAccount = canAnswerPersonally && (
+    <Section title="Your own Telegram account" subtitle="Answers customers who write to you personally" badge={connected(accounts.some((a) => a.approved && a.enabled))}>
+      {sharedDown ? <p className="bz-text-secondary">Telegram cannot be reached right now. This page tries again by itself.</p> : <OwnAccounts telegram={status.telegram} draftsOnly={business.ai_draft_channels?.includes('telegram_business')} onChange={reload} />}
+    </Section>
+  );
 
   return (
     <Layout title="Integrations" subtitle="Where customers can reach you">
       {!status ? <ListState loading={loading} onRetry={reload} /> : (
         <div className="bz-integrations">
           <div className="bz-stack">
+            {(shared || sharedDown) && ownAccount}
+
             <Section glow title="Chat page" subtitle="A page where customers chat with your AI" badge={['success', 'Active']}>
               <div className="bz-copyline">
                 <code>{publicUrl}</code>
@@ -157,21 +193,23 @@ export default function IntegrationsPage() {
               )}
             </Section>
 
-            <Section title="Telegram bot" subtitle="Answers customers who write to you on Telegram" badge={connected(status.telegram.connected)}>
+            <Section title={shared ? 'Your shop\'s own bot' : 'Telegram bot'} subtitle={shared ? 'Customers write to your shop\'s bot, and the AI answers' : 'Answers customers who write to you on Telegram'} badge={connected(status.telegram.connected)}>
               <TelegramBot telegram={status.telegram} privacyUrl={privacyUrl} onChange={reload} />
             </Section>
 
-            {status.telegram.connected && (
-              <Section title="Your own Telegram account" subtitle="Answers customers who write to you personally" badge={connected(status.telegram.accounts.some((a) => a.approved && a.enabled))}>
-                <OwnAccounts telegram={status.telegram} draftsOnly={business.ai_draft_channels?.includes('telegram_business')} onChange={reload} />
+            {!shared && !sharedDown && ownAccount}
+
+            {(shared || ownBot || channels.length > 0) && (
+              <Section title="Your Telegram channel" subtitle="New posts update your products and prices" badge={connected(channels.some((c) => c.approved))}>
+                <Channels channels={channels} bot={channelBot} onChange={reload} />
               </Section>
             )}
           </div>
 
           <div className="bz-stack">
-            {status.telegram.connected && (
-              <Section title="Alerts on your phone" subtitle="In Telegram, from your bot" badge={status.telegram.alerts ? ['success', 'On'] : ['muted', 'Off']}>
-                <Alerts on={status.telegram.alerts} onChange={reload} />
+            {(shared || ownBot) && (
+              <Section title="Alerts on your phone" subtitle="In Telegram" badge={status.telegram.alerts ? ['success', 'On'] : ['muted', 'Off']}>
+                <Alerts on={status.telegram.alerts} bot={shared && !(status.telegram.alerts && status.telegram.alerts_bot !== shared) ? `@${shared}` : 'your bot'} onChange={reload} />
               </Section>
             )}
 

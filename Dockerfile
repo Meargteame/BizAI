@@ -21,4 +21,4 @@ USER node
 EXPOSE 5180
 HEALTHCHECK --interval=15s --timeout=10s --start-period=60s --retries=4 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:5180/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
-CMD ["sh", "-c", "node scripts/migrate.js && exec node server.js"]
+CMD ["sh", "-c", "node scripts/migrate.js && { node scripts/connectBot.js & exec node server.js; }"]

@@ -25,7 +25,7 @@ api.interceptors.response.use(
     // The first check of an old session must not leave a public page, such as
     // a password reset link. Protected pages go to the login by themselves.
     const isLogin = ['/auth/login', '/auth/me'].includes(err.config?.url);
-    const isPublicPage = window.location.pathname.startsWith('/c/');
+    const isPublicPage = /^\/(c|shop)\//.test(window.location.pathname);
     if (err.response?.status === 401 && !isLogin && !isPublicPage) {
       localStorage.removeItem('bizai_token');
       rememberPlace();

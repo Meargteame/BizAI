@@ -712,3 +712,11 @@ h1, h2, h3, h4, h5 { font-family: var(--font-heading); font-weight: 600; line-he
   .bz-thread-back { display: inline-flex; margin-left: -8px; }
   .bz-msg { max-width: 88%; }
 }
+
+/* Product pictures */
+.bz-thumb { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; object-fit: cover; border-radius: var(--radius-sm); background: var(--bg-elevated); color: var(--text-muted); }
+.bz-thumb--large { width: 72px; height: 72px; }
+/* A fixed box, so the chat does not jump when the picture arrives */
+.bz-msg-image { display: block; width: 220px; max-width: 100%; aspect-ratio: 1; object-fit: contain; margin-bottom: 4px; border-radius: 12px; background: var(--bg-elevated); }
+.bz-msg-image[hidden] { display: none; }
+.bz-msg--ours .bz-msg-image { margin-left: auto; }

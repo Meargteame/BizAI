@@ -64,7 +64,7 @@ export default function ImportModal({ onClose, onSaved }) {
       setError('No products found. Write each product with its price, as in the example.');
       return;
     }
-    setRows(data.data.map((p, i) => ({ ...p, id: i, price: p.price ?? '', chosen: !p.existing })));
+    setRows(data.data.map((p, i) => ({ ...p, id: i, price: p.price ?? '', chosen: !p.existing && !p.note?.startsWith('May not') })));
   });
 
   const save = (e) => run(e, async () => {

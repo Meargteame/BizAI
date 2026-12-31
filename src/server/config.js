@@ -84,6 +84,14 @@ function resolvePublicUrl() {
   return '';
 }
 
+/** The platform's own Telegram bot. The number before the colon is its ID. */
+function resolveBotToken() {
+  const raw = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+  if (!raw || /^\d{5,20}:[A-Za-z0-9_-]{30,100}$/.test(raw)) return raw;
+  console.warn('TELEGRAM_BOT_TOKEN does not look like a token from @BotFather. Ignoring it.');
+  return '';
+}
+
 const publicUrl = resolvePublicUrl();
 const port = parseInt(process.env.PORT || '5180', 10);
 
@@ -107,6 +115,7 @@ const config = {
 
   // Inbound channel webhooks. Each stays disabled until its secret is set.
   channelWebhookSecret: process.env.CHANNEL_WEBHOOK_SECRET || '',
+  telegramBotToken: resolveBotToken(), // the bot that sellers connect their own account to
   whatsappAppSecret: process.env.WHATSAPP_APP_SECRET || '',
   whatsappAccessToken: process.env.WHATSAPP_ACCESS_TOKEN || '', // without it, WhatsApp messages are only stored
   whatsappVerifyToken: process.env.WHATSAPP_VERIFY_TOKEN || '',

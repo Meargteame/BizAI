@@ -196,10 +196,12 @@ const bytesOf = (contents) => contents.flatMap((c) => c.parts)
  * Resolves like callLLM, plus status "limited" when a budget is used up.
  *
  * With `actions` (see actions.js) the AI may first ask for some; their results
- * go back to it until it answers in words.
+ * go back to it until it answers in words. `onText` gets the text so far while
+ * it is being written, unchecked: see assistant.js. With `schema` the answer is
+ * JSON of that shape, though what is in it can still be wrong.
  */
 async function generate({
-  businessId, userId = null, visitor = null, type, messages, systemPrompt, actions = null, deadline = Date.now() + config.llmTimeoutMs,
+  businessId, userId = null, visitor = null, type, messages, systemPrompt, actions = null, deadline = Date.now() + config.llmTimeoutMs, onText = null, schema = null,
 }) {
   if (!isAIEnabled()) return failure('disabled', 'no_api_key');
 
@@ -218,12 +220,12 @@ async function generate({
       system_instruction: { parts: [{ text: systemPrompt }] },
       contents,
       // No temperature: current Gemini models ignore it.
-      generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS },
+      generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS, ...(schema && { responseMimeType: 'application/json', responseJsonSchema: schema }) },
       ...(actions && {
         tools: [{ functionDeclarations: actions.declarations }],
         toolConfig: { functionCallingConfig: { mode: round < MAX_ACTION_ROUNDS ? 'AUTO' : 'NONE' } },
       }),
-    }, Math.min(config.llmTimeoutMs, Math.max(1, deadline - Date.now())));
+    }, Math.min(config.llmTimeoutMs, Math.max(1, deadline - Date.now())), onText);
     if (result.status === 'ok') {
       // Without a token count the real cost is unknown, so keep the reserved amount.
       if (result.outputTokens > 0) await budget.settle(reservation, budget.costOf(result));
@@ -258,6 +260,35 @@ async function fetchTwice(url, { signal, ...request }) {
   return fetch(url, { ...request, signal });
 }
 
+/** Reads an answer that comes in pieces, and puts it together like one that comes at once. */
+async function readStream(response, onText) {
+  const whole = { parts: [], finishReason: null };
+  let data = {};
+  let waiting = '';
+  const read = (line) => {
+    if (!line.startsWith('data:')) return;
+    const piece = JSON.parse(line.slice(5));
+    if (piece.error) throw new Error('The answer broke off');
+    const candidate = piece.candidates?.[0];
+    data = { ...data, ...piece };
+    whole.parts.push(...(candidate?.content?.parts || []));
+    whole.finishReason = candidate?.finishReason || whole.finishReason;
+    if (candidate) onText(textIn(whole.parts));
+  };
+  const decoder = new TextDecoder();
+  for await (const bytes of response.body) {
+    const lines = (waiting + decoder.decode(bytes, { stream: true })).split(/\r?\n/);
+    waiting = lines.pop();
+    lines.forEach(read);
+  }
+  read(waiting);
+  // Half an answer must not count as a whole one.
+  if (!whole.finishReason && !data.promptFeedback?.blockReason) throw new Error('The answer broke off');
+  return { ...data, candidates: [{ content: { role: 'model', parts: whole.parts }, finishReason: whole.finishReason }] };
+}
+
+const textIn = (parts) => parts.filter((part) => !part.thought && part.text).map((part) => part.text).join('').trim();
+
 /**
  * Call the LLM API (Gemini).
  *
@@ -269,12 +300,12 @@ async function fetchTwice(url, { signal, ...request }) {
  * `content` is null unless status is "ok", so a failure can never be shown,
  * stored or billed as if the AI had answered.
  */
-async function callLLM(body, timeoutMs) {
+async function callLLM(body, timeoutMs, onText = null) {
   if (!isAIEnabled()) return failure('disabled', 'no_api_key');
 
   try {
     const response = await fetchTwice(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.llmModel)}:generateContent`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.llmModel)}:${onText ? 'streamGenerateContent?alt=sse' : 'generateContent'}`,
       {
         method: 'POST',
         // The key goes in a header; URLs end up in logs.
@@ -290,10 +321,11 @@ async function callLLM(body, timeoutMs) {
       return failure('error', `http_${response.status}`);
     }
 
-    const data = await response.json();
+    const inPieces = onText && response.headers.get('content-type')?.includes('event-stream');
+    const data = inPieces ? await readStream(response, onText) : await response.json();
     const candidate = data.candidates?.[0];
     const parts = candidate?.content?.parts || [];
-    const text = parts.filter((part) => !part.thought && part.text).map((part) => part.text).join('').trim();
+    const text = textIn(parts);
     const calls = parts.filter((part) => part.functionCall?.name).map((part) => part.functionCall);
     if (!text && !calls.length) {
       const reason = candidate?.finishReason || data.promptFeedback?.blockReason || 'unknown';

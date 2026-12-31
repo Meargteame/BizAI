@@ -38,11 +38,17 @@ They are in `.env.vercel`. Keep a copy in a password manager.
 
 It can take from five minutes to a few hours to work.
 
-## 6. Telegram sign-in
+## 6. Telegram: the Sellumi bot
 
-1. In @BotFather make one bot for Sellumi.ai itself, not for a shop. People see its name and picture when they sign in.
-2. Open the @BotFather mini app, choose the bot, then **Login Widget**. Add these allowed URLs: `https://PROJECT.vercel.app` and `https://PROJECT.vercel.app/api/auth/telegram/callback`. Keep the signing algorithm at RS256.
-3. Set `TELEGRAM_LOGIN_CLIENT_ID` and `TELEGRAM_LOGIN_CLIENT_SECRET` from the same page. The secret is not the bot's token.
+One bot serves all shops. Sellers connect their own Telegram account to it, and sign in with it. If they want a bot with their shop's name, it makes one for them. They never need a token.
+
+1. In @BotFather make one bot for Sellumi.ai itself, not for a shop. People see its name and picture.
+2. In its settings set its privacy policy to `https://PROJECT.vercel.app/privacy`.
+3. Set `TELEGRAM_BOT_TOKEN` to its token. Every deployment then connects the bot to the site and turns on Secretary Mode (sellers' own accounts), Bot Management Mode (bots for shops) and Inline Mode (sharing products). If one stays off, the deployment log says so; turn it on in @BotFather. Never paste this token under Integrations.
+4. For signing in, open the @BotFather mini app, choose the bot, then **Login Widget**. Add these allowed URLs: `https://PROJECT.vercel.app` and `https://PROJECT.vercel.app/api/auth/telegram/callback`. Keep the signing algorithm at RS256.
+5. Set `TELEGRAM_LOGIN_CLIENT_ID` and `TELEGRAM_LOGIN_CLIENT_SECRET` from the same page. The secret is not the bot's token.
+6. Redeploy, then try it: under Integrations press **Connect my Telegram**, and let a friend write to you. Then press **Create my shop's bot**.
+7. Try the new bot from another Telegram account: ask for a price, press each button, and open **Shop** next to the text box. Then press **Add to my channel** and post a product with a price and a photo.
 
 ## 7. Email
 

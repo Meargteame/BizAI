@@ -8,7 +8,11 @@ import { telegramVisitor } from '#server/lib/visitor.js';
 import { loadHistory } from '#server/services/ai.js';
 import { answerCustomer } from '#server/services/assistant.js';
 import { acceptAlertLink } from '#server/services/ownerAlerts.js';
+import { liveText } from '#server/services/liveText.js';
 import * as telegram from '#server/services/telegram.js';
+import * as channels from '#server/services/telegramChannels.js';
+import { handleInlineQuery } from '#server/services/telegramInline.js';
+import { extrasFor, shopButtons } from '#server/services/telegramShop.js';
 import * as updates from '#server/services/telegramUpdates.js';
 import { telegramText } from '#server/lib/telegramText.js';
 import * as webhookAuth from '#server/lib/webhookAuth.js';
@@ -26,7 +30,11 @@ async function handleOther(businessId, botId, update) {
     }
     if (update.edited_business_message) await updates.handleEditedMessage(business, botId, update.edited_business_message);
     if (update.deleted_business_messages) await updates.handleDeletedMessages(business, update.deleted_business_messages);
-    if (update.callback_query) await updates.handleButton(business, update.callback_query);
+    if (update.inline_query) await handleInlineQuery(business, botId, update.inline_query);
+    if (update.my_chat_member) await channels.handleMembership(business, botId, update.my_chat_member);
+    if (update.channel_post) await channels.handlePost(botId, update.channel_post);
+    if (update.edited_channel_post) await channels.handlePost(botId, update.edited_channel_post, { edited: true });
+    if (update.callback_query) await updates.handleButton(business, botId, update.callback_query);
     return empty(200);
   } catch (err) {
     reportProblem('Telegram webhook', err);
@@ -37,13 +45,20 @@ async function handleOther(businessId, botId, update) {
 /** What the bot says when someone opens it, or opens it through a link from Sellumi. */
 async function welcome(business, botId, payload, message) {
   if (payload?.startsWith('alerts_') && botId) {
-    return await acceptAlertLink(business.id, botId, payload, message)
+    const text = await acceptAlertLink(business.id, botId, payload, message)
       ? `Done! I will tell you here when a customer of ${business.name} needs you or an answer waits for your OK.`
       : 'This link does not work any more. Make a new one in Sellumi under Integrations.';
+    return { text };
   }
   // "Manage bot" above a chat in the owner's own account
-  if (payload?.startsWith('bizChat')) return `Your chats are at ${config.publicUrl}/conversations`;
-  return `Welcome to ${business.name}! Write your question here.`;
+  if (payload?.startsWith('bizChat')) return { text: `Your chats are at ${config.publicUrl}/conversations` };
+  // "Ask the shop" under a product that someone shared, see telegramInline.js
+  const productId = payload?.match(/^p_([0-9a-f-]{36})$/)?.[1];
+  const product = isUuid(productId) && await db('products').where({ id: productId, business_id: business.id, is_available: true }).first('id', 'name');
+  return {
+    text: `Welcome to ${business.name}! ${product ? `What would you like to know about ${product.name}?` : 'Write your question here.'}`,
+    ...(botId && message.chat.type === 'private' && { reply_markup: shopButtons(business, product || null) }),
+  };
 }
 
 // Real incoming Telegram Bot Webhook
@@ -62,6 +77,7 @@ export const POST = route(async (req) => {
   const update = req.body;
   if (!Number.isSafeInteger(update?.update_id)) return empty(400);
   if (!update.message) return handleOther(businessId, botId, update);
+  if (botId && String(update.message.via_bot?.id) === botId) return empty(200); // a product someone shared here, not a question
   const text = telegramText(update.message);
   if (text === null || !update.message.chat) {
     return empty(200); // authentic, but nothing written
@@ -71,6 +87,7 @@ export const POST = route(async (req) => {
 
   let claim = null;
   let exchange = null;
+  let live = null; // what a private chat sees while the answer is being written
   try {
     // A bot that was disconnected or replaced must not go on answering.
     if (botId && !(await telegram.isConnectedBot(businessId, botId))) return empty(401);
@@ -92,7 +109,7 @@ export const POST = route(async (req) => {
       return Response.json({
         method: 'sendMessage',
         chat_id: chat.id,
-        text: await welcome(business, botId, start[1], update.message),
+        ...await welcome(business, botId, start[1], update.message),
       });
     }
 
@@ -124,12 +141,16 @@ export const POST = route(async (req) => {
     const [asked] = await db('messages').insert({ ...exchange, role: 'user', content: text }).returning('id');
     await db('conversations').where({ id: conversationId, business_id: business.id }).update({ updated_at: new Date() });
 
+    if (botId && chat.type === 'private') live = liveText(await telegram.draftSender(business.id, botId, chat.id, update.update_id || 1));
     const answer = await answerCustomer({
       business, conversationId, channel: 'telegram', messageId: asked.id, history, text,
-      type: 'telegram_webhook', visitor: telegramVisitor(senderId, business.id),
+      type: 'telegram_webhook', visitor: telegramVisitor(senderId, business.id), onText: live?.show,
     });
+    await live?.end();
     // Store exactly what is sent.
     const reply = answer.content === null ? null : telegram.fit(answer.content);
+    const { photo, image_url, reply_markup } = botId && answer.role === 'assistant'
+      ? await extrasFor({ id: conversationId, business_id: business.id, channel: 'telegram', external_chat_id: String(chat.id) }, reply) : {};
     if (reply !== null) await db('messages').insert({ ...exchange, role: answer.role, content: reply });
 
     await db('analytics_events').insert({
@@ -140,8 +161,18 @@ export const POST = route(async (req) => {
     await webhookAuth.completeEvent(event);
 
     if (reply === null) return empty(200); // a person decides what this customer is told
-    return Response.json({ method: 'sendMessage', chat_id: chat.id, text: reply });
+    // Telegram does not tell whether it could load a photo from an answer to
+    // this request, so that needs a call. Without it, the text goes out alone.
+    const sent = photo
+      && await telegram.callBot(business.id, botId, 'sendPhoto', { chat_id: chat.id, photo, caption: reply, reply_markup });
+    if (sent && (sent.ok || sent.code === null)) { // without an answer it may have arrived, and must not come twice
+      await db('messages').where({ ...exchange, role: 'assistant' }).update({ image_url, delivery: sent.ok ? null : 'unconfirmed' })
+        .catch((err) => reportProblem('Telegram webhook', err));
+      return empty(200);
+    }
+    return Response.json({ method: 'sendMessage', chat_id: chat.id, text: reply, reply_markup });
   } catch (err) {
+    await live?.end();
     reportProblem('Telegram webhook', err);
     // Telegram will send this message again; do not keep it twice.
     if (exchange) await db('messages').where(exchange).del().catch(() => {});

@@ -74,9 +74,12 @@ const summary = ({ messages, ...conv }) => ({ ...conv, last_message: messages.at
 const waiting = () => data.conversations.filter((c) => c.handoff_at || c.messages.at(-1).role === 'user').length;
 const say = (conv, role, content) => conv.messages.push({ id: id(), role, content, created_at: ago(0) });
 
-const telegram = { connected: true, bot_username: 'lucy_coffee_bot', can_connect: true, needs_reconnect: false, alerts: false, accounts: [
-  { id: 'a1', name: 'Sara Kebede', username: 'sara_lucy', approved: true, enabled: true, can_reply: true },
-  { id: 'a2', name: 'Yonas', username: null, approved: false, enabled: true, can_reply: true },
+const telegram = { shared_bot: 'SellumiBot', can_make_bot: true, connected: true, bot_username: 'lucy_coffee_bot', can_connect: true, needs_reconnect: false, alerts: false, accounts: [
+  { id: 'a1', name: 'Sara Kebede', username: 'sara_lucy', approved: true, enabled: true, can_reply: true, added: true },
+  { id: 'a2', name: 'Yonas', username: null, approved: false, enabled: true, can_reply: true, added: true },
+], channels: [
+  { id: 'c1', title: 'Lucy Coffee', username: 'lucycoffee', approved: true },
+  { id: 'c2', title: 'Best deals', username: null, added_by: 'Yonas @yonas_b', approved: false },
 ] };
 const CHATS = [5, 8, 6, 11, 9, 14, 12];
 const LEADS = [1, 3, 2, 4, 2, 5, 4];
@@ -110,8 +113,17 @@ function answer(method, path, query, body) {
     telegram.alerts = method === 'post';
     return { url: 'https://t.me/' };
   }
+  telegram.alerts_bot = 'SellumiBot';
+  if (area === 'integrations' && action === 'link') return { url: 'https://t.me/' };
   if (area === 'integrations' && action === 'accounts') {
+    if (method === 'delete') { telegram.accounts = telegram.accounts.filter((a) => a.id !== path.split('/').at(-1)); return {}; }
     telegram.accounts.find((a) => a.id === path.split('/').at(-1)).approved = body.approved;
+    return {};
+  }
+  if (area === 'integrations' && action === 'channels') {
+    const channelId = path.split('/').at(-1);
+    if (method === 'delete') telegram.channels = telegram.channels.filter((c) => c.id !== channelId);
+    else telegram.channels.find((c) => c.id === channelId).approved = true;
     return {};
   }
   if (area === 'integrations') {
@@ -156,6 +168,11 @@ function answer(method, path, query, body) {
     body.products.filter(same).forEach((p) => Object.assign(same(p), { price: p.price ?? same(p).price }));
     data.products.unshift(...added.map((p) => ({ id: id(), created_at: ago(0), ...p })));
     return { added: added.length, updated: body.products.length - added.length };
+  }
+  if (area === 'products' && action === 'image') {
+    const image_url = method === 'post' ? URL.createObjectURL(body) : null;
+    data.products.find((p) => p.id === key).image_url = image_url;
+    return { image_url };
   }
 
   // Products, leads, appointments and FAQs all work the same way

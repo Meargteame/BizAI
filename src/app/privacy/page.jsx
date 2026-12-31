@@ -32,7 +32,9 @@ export default async function PrivacyPage() {
           <li><strong>What is saved:</strong> your name, email, a scrambled form of your password, your shop&apos;s information, and your customers&apos; chats, contacts and bookings.</li>
           <li><strong>If you sign in with Google or Telegram:</strong> your name, your account number there, and your Google email or Telegram username. We cannot see your password, emails or chats there.</li>
           <li><strong>Your Telegram bot:</strong> its token is saved encrypted.</li>
-          <li><strong>Your own Telegram account:</strong> nothing is read until you allow it. Then the chats you share with the bot in Telegram are saved and sent to Gemini to write drafts. You choose the chats in Telegram, and can stop this at any time under Integrations. What was saved before stays until you ask us to delete it.</li>
+          <li><strong>Your Telegram channel:</strong> if you add the bot to it, new posts are sent to Gemini to find products, and the products, prices and photos are saved. Remove the bot from the channel to stop this.</li>
+          <li><strong>Pictures of products:</strong> everybody who has the link can see them, like the rest of your price list.</li>
+          <li><strong>Your own Telegram account:</strong> nothing is read until you allow it. Then the chats you share with the bot in Telegram are saved and sent to Gemini to write drafts. You choose the chats in Telegram, and can stop this at any time under Integrations or by sending /stop to our bot. What was saved before stays until you ask us to delete it.</li>
           <li>Tell your customers that an AI helps you to answer, and only add contacts who agree to it.</li>
         </ul>
 

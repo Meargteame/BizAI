@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import ImportModal from './ImportModal';
+import ProductPicture, { Thumb } from './ProductPicture';
 import Layout from '@/components/layout/Layout';
 import { Chips, Empty, Field, ListState, Modal, SearchBox } from '@/components/ui/parts';
 import api from '@/lib/api';
@@ -9,7 +10,11 @@ import useLoad from '@/lib/useLoad';
 import { PlusIcon, EditIcon, TrashIcon, PackageIcon } from '@/components/icons/Icons';
 
 function ProductModal({ product, onClose, onSaved }) {
-  const editing = !!product?.id;
+  const [savedId, setSavedId] = useState(product?.id);
+  const editing = !!savedId;
+  const stored = useRef(false); // saved, even if its picture was not
+  const [picture, setPicture] = useState(); // see ProductPicture
+  const [reading, setReading] = useState(false);
   const [form, setForm] = useState({
     name: product?.name || '',
     price: product?.price || '',
@@ -27,23 +32,37 @@ function ProductModal({ product, onClose, onSaved }) {
     e.preventDefault();
     if (!form.name.trim()) { setError('Name is required'); return; }
     setLoading(true);
+    setError('');
+    let id = savedId;
     try {
       const payload = { ...form, price: form.price === '' ? null : Number(form.price) };
-      if (editing) {
-        await api.put(`/products/${product.id}`, payload);
+      if (id) {
+        await api.put(`/products/${id}`, payload);
       } else {
-        await api.post('/products', payload);
+        const { data } = await api.post('/products', payload);
+        id = data.data.id;
+        setSavedId(id); // pressing Save again must not add it twice
       }
-      onSaved();
+      stored.current = true;
     } catch (err) {
       setError(err.response?.data?.error || 'Failed to save product');
-    } finally {
+      setLoading(false);
+      return;
+    }
+    try {
+      if (picture) await api.post(`/products/${id}/image`, picture.blob, { headers: { 'Content-Type': 'image/jpeg' } });
+      else if (picture === null) await api.delete(`/products/${id}/image`);
+      onSaved();
+    } catch (err) {
+      setError(`The product is saved, but the picture was not. ${err.response?.data?.error || 'Press Save to try again.'}`);
       setLoading(false);
     }
   };
 
+  const close = () => (stored.current ? onSaved() : onClose()); // the list must show what was saved
+
   return (
-    <Modal title={editing ? 'Edit product' : 'Add product'} onClose={onClose}>
+    <Modal title={editing ? 'Edit product' : 'Add product'} onClose={close}>
         {error && <div className="bz-error-box" role="alert" style={{ marginBottom: 16 }}>{error}</div>}
 
         <form onSubmit={submit}>
@@ -73,6 +92,8 @@ function ProductModal({ product, onClose, onSaved }) {
               <textarea className="bz-textarea" rows={3} value={form.description} onChange={e => handle('description', e.target.value)} placeholder="What is it? Who is it for?" />
             </Field>
 
+            <ProductPicture current={product?.image_url} picture={picture} onChange={setPicture} onBusy={setReading} />
+
             <label className="bz-checkbox-row">
               <input type="checkbox" checked={form.is_available} onChange={e => handle('is_available', e.target.checked)} />
               <span className="bz-text-sm">Available for sale</span>
@@ -80,8 +101,8 @@ function ProductModal({ product, onClose, onSaved }) {
           </div>
 
           <div className="bz-modal-footer">
-            <button type="button" className="bz-btn bz-btn--ghost" onClick={onClose}>Cancel</button>
-            <button type="submit" className="bz-btn bz-btn--primary" disabled={loading}>
+            <button type="button" className="bz-btn bz-btn--ghost" onClick={close}>Cancel</button>
+            <button type="submit" className="bz-btn bz-btn--primary" disabled={loading || reading}>
               {loading ? <span className="bz-spinner" /> : null}
               {loading ? 'Saving…' : editing ? 'Save changes' : 'Add product'}
             </button>
@@ -158,8 +179,13 @@ export default function ProductsPage() {
               {visible.map(p => (
                 <tr key={p.id}>
                   <td className="bz-cell-wide" style={{ width: '50%' }}>
-                    <div style={{ fontWeight: 500 }}>{p.name}</div>
-                    {p.description && <div className="bz-text-sm bz-text-secondary bz-clip" title={p.description}>{p.description}</div>}
+                    <div className="bz-row">
+                      <Thumb key={p.image_url} url={p.image_url} />
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 500 }}>{p.name}</div>
+                        {p.description && <div className="bz-text-sm bz-text-secondary bz-clip" title={p.description}>{p.description}</div>}
+                      </div>
+                    </div>
                   </td>
                   <td className={`bz-text-secondary ${p.category ? 'bz-cell-wide' : 'bz-cell-blank'}`}>{p.category || '—'}</td>
                   <td className="bz-num" style={{ fontWeight: 600 }}>{Number(p.price) ? `${Number(p.price).toLocaleString()} ${p.currency || 'ETB'}` : '—'}</td>

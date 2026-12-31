@@ -1,0 +1,193 @@
+/**
+ * What an answer in Telegram has besides its text: the product's picture and,
+ * in the shop's own bot, buttons. Also what happens when a button is pressed,
+ * here or in the shop that opens inside Telegram (a Mini App).
+ *
+ * "Order" only starts a chat with the shop. Nothing is ordered or paid here.
+ */
+import crypto from 'node:crypto';
+import config from '../config.js';
+import db from '../db/connection.js';
+import { UserError } from '../http.js';
+import { findOrCreateContact, findOrCreateConversation } from '../lib/channels.js';
+import { later } from '../lib/later.js';
+import { isUuid } from '../lib/tenant.js';
+import { safeEqual } from '../lib/webhookAuth.js';
+import { clearDraft } from './drafts.js';
+import { alertWaiting } from './ownerAlerts.js';
+import { publicPicture } from './productImages.js';
+import { keyOf } from './productImport.js';
+import * as telegram from './telegram.js';
+
+const TWICE_MINUTES = 10; // the same button again is only another press, not another request
+const ASKS_FOR_PICTURE = /photo|picture|image|(?<![a-z])(?:pics?|foto|sil)(?![a-z])|ፎቶ|ምስል|ስዕል|ሥዕል/i;
+
+/** The products whose full names are in a text. "Galaxy S23" is not in "Galaxy S23 Ultra". */
+function namedIn(products, text) {
+  // Amharic endings are written right behind an English name: "Leather shoesን"
+  let rest = ` ${keyOf(text.replace(/(?<=[a-z\d])(?=[\u1200-\u137F])/gi, ' '))} `;
+  return [...products].sort((a, b) => b.name.length - a.name.length).filter((product) => {
+    const name = ` ${keyOf(product.name)} `;
+    if (!rest.includes(name)) return false;
+    rest = rest.replaceAll(name, ' | ');
+    return true;
+  });
+}
+
+/** The one product an answer is about, or null. */
+export function productIn(products, answer, question) {
+  const inAnswer = namedIn(products, answer);
+  const found = inAnswer.length ? inAnswer : namedIn(products, question);
+  return found.length === 1 ? found[0] : null;
+}
+
+/** The buttons under what the shop's bot says. */
+export function shopButtons(business, product = null) {
+  const canOpen = config.publicUrl.startsWith('https://'); // Telegram opens nothing else
+  return { inline_keyboard: [
+    [
+      { text: '🛒 Order', callback_data: product ? `order:${product.id}` : 'order' },
+      ...(canOpen ? [{ text: '🛍 See prices', web_app: { url: telegram.shopUrl(business.slug) } }] : []),
+    ],
+    [{ text: '💬 Talk to the shop', callback_data: 'talk' }],
+  ] };
+}
+
+/**
+ * { image_url, photo, reply_markup } for the AI's answer in `conv`. Any of them
+ * can be missing. A picture comes once in a chat, or when the customer asks.
+ */
+export async function extrasFor(conv, answer) {
+  if (!['telegram', 'telegram_business'].includes(conv.channel)) return {};
+  const [business, products, asked] = await Promise.all([
+    db('businesses').where({ id: conv.business_id }).first('id', 'slug'),
+    db('products').where({ business_id: conv.business_id, }).select('id', 'name', 'image_url', 'is_available'),
+    db('messages').where({ conversation_id: conv.id, role: 'user' }).orderBy('created_at', 'desc').first('content'),
+  ]);
+  const question = asked?.content || '';
+  // Among all products, so that an answer about a sold out "S23 Ultra" is not taken for the "S23"
+  const about = productIn(products, answer, question);
+  const product = about?.is_available ? about : null;
+  // Telegram only opens the shop from a private chat, and in the owner's own
+  // account buttons would look odd. A group's number is negative.
+  const isBotChat = conv.channel === 'telegram' && !String(conv.external_chat_id).startsWith('-');
+  const extras = isBotChat ? { reply_markup: shopButtons(business, product) } : {};
+
+  const photo = publicPicture(product?.image_url);
+  if (!photo || !telegram.canBeCaption(answer)) return extras;
+  const seen = !ASKS_FOR_PICTURE.test(question) && await db('messages').where({ conversation_id: conv.id, image_url: product.image_url }).first('id');
+  return seen ? extras : { ...extras, photo, image_url: product.image_url };
+}
+
+export const hasPicture = (product) => product.is_available && !!publicPicture(product.image_url);
+
+/** For the AI, which cannot see or send pictures itself. `listed` are the products it is told about. */
+export function describePictures(products, listed) {
+  if (!products.some(hasPicture)) return '';
+  const names = listed.filter(hasPicture).map((p) => p.name);
+  const others = listed.length < products.length
+    ? 'For any other product, look with find_product first: it says whether there is a picture.' : 'For other products, say that you have no picture.';
+  return `\n\nPICTURES: A picture is sent together with your answer by itself when the answer is about only one product and has its name exactly as in the list. ${names.length ? `There are pictures of: ${names.join('; ')}. ` : ''}When a customer asks for a picture of such a product, answer in one sentence with that name, and do not say that you cannot send pictures. ${others}`;
+}
+
+/**
+ * A customer wants to order or to talk to the shop. The shop is told, and the
+ * bot says what to write next. `person` is Telegram's data about the customer,
+ * whose private chat with the bot has the same number. Resolves to whether the
+ * bot could write to them.
+ */
+async function startRequest(business, person, kind, product = null) {
+  const [asks, reply, reason] = kind === 'talk' ? [
+    'I want to talk to the shop',
+    `${business.name} can see that you would like to talk. Write here what it is about, and they will answer in this chat.`,
+    'wants to talk to the shop',
+  ] : [
+    product ? `I want to order: ${product.name}` : 'I want to order something',
+    `${product ? `You would like ${product.name}.` : 'What would you like to order?'} Please write how many, and your phone number. ${business.name} will answer in this chat. Nothing is ordered until they confirm it.`,
+    `wants to order${product ? `: ${product.name}` : ''}`,
+  ];
+  const { customerId, leadId } = await findOrCreateContact({
+    businessId: business.id, channel: 'telegram', externalId: String(person.id),
+    name: [person.first_name, person.last_name].filter(Boolean).join(' ').slice(0, 255) || person.username || 'Telegram Contact',
+    notes: person.username ? `Telegram handle: @${person.username}` : null,
+    interest: asks.slice(0, 160), captureLead: business.ai_can_capture_leads,
+  });
+  const conversationId = await findOrCreateConversation({
+    businessId: business.id, channel: 'telegram', chatId: String(person.id), customerId, leadId, title: asks.slice(0, 80),
+  });
+
+  const stored = await db.transaction(async (trx) => {
+    const { handoff_at } = await trx('conversations').where({ id: conversationId }).forUpdate().first('handoff_at');
+    const last = await trx('messages').where({ conversation_id: conversationId }).orderBy('created_at', 'desc')
+      .first('role', 'content', trx.raw('created_at > now() - make_interval(mins => ?) as is_recent', [TWICE_MINUTES]));
+    if (handoff_at && last?.role === 'system' && last.content === reply && last.is_recent) return null; // pressed twice
+    const add = async (role, content) => (await trx('messages')
+      .insert({ conversation_id: conversationId, role, content, created_at: trx.raw('clock_timestamp()') }).returning('id'))[0].id;
+    await add('user', asks);
+    const id = await add('system', reply);
+    await trx('conversations').where({ id: conversationId }).update({ handoff_at: trx.fn.now(), handoff_reason: `The customer ${reason}`, updated_at: new Date() });
+    await trx('analytics_events').insert({
+      business_id: business.id, event_type: 'customer_inquiry', event_data: JSON.stringify({ channel: 'telegram', conversation_id: conversationId }),
+    });
+    return id;
+  });
+  if (!stored) return true;
+  await clearDraft(conversationId); // it answers what came before
+  later(() => alertWaiting(business, conversationId, { question: asks, reason: `passed this on to you: the customer ${reason}` })
+    .catch((err) => console.error('Owner alert error:', err.message)));
+  try {
+    const { confirmed } = await telegram.sendMessage(business.id, String(person.id), reply);
+    if (!confirmed) await db('messages').where({ id: stored }).update({ delivery: 'unconfirmed' });
+    return true;
+  } catch (err) {
+    if (!(err instanceof UserError)) throw err;
+    await db('messages').where({ id: stored }).del(); // they never got it
+    return false;
+  }
+}
+
+/** The customer's order from the Mini App, or null when the product is not sold (any more). */
+export async function order(business, person, productId) {
+  const product = isUuid(productId) && await db('products').where({ id: productId, business_id: business.id, is_available: true }).first('id', 'name');
+  return product ? { sent: await startRequest(business, person, 'order', product) } : null;
+}
+
+const BUTTON = /^(?:(talk|order)|order:([0-9a-f-]{36}))$/;
+export const isShopButton = (query) => BUTTON.test(query.data);
+
+/** Someone pressed a button of shopButtons(). */
+export async function handleShopButton(business, botId, query) {
+  const answer = (text, isProblem = false) => telegram.callBot(business.id, botId, 'answerCallbackQuery', { callback_query_id: query.id, text, show_alert: isProblem });
+  const { from, message } = query;
+  if (!Number.isSafeInteger(from?.id) || message?.chat?.id !== from.id) return answer('Please write to the bot directly.', true);
+  const [, kind, productId] = query.data.match(BUTTON);
+  if (productId) {
+    const result = await order(business, from, productId);
+    return result ? answer('The shop can see it') : answer('This product is not available any more.', true);
+  }
+  await startRequest(business, from, kind);
+  return answer('The shop can see it');
+}
+
+const MAX_AGE_HOURS = 24;
+
+/**
+ * The person using the Mini App, or null. Telegram signs `initData` with the
+ * token of the bot that opened it, so it cannot come from another shop's bot.
+ */
+export function readInitData(initData, token) {
+  if (typeof initData !== 'string' || initData.length > 8000) return null;
+  const fields = new URLSearchParams(initData);
+  const hash = fields.get('hash');
+  fields.delete('hash');
+  const signed = [...fields].map(([key, value]) => `${key}=${value}`).sort().join('\n');
+  const key = crypto.createHmac('sha256', 'WebAppData').update(token).digest();
+  if (!hash || !safeEqual(hash, crypto.createHmac('sha256', key).update(signed).digest('hex'))) return null;
+  if (!(Number(fields.get('auth_date')) > Date.now() / 1000 - MAX_AGE_HOURS * 3600)) return null;
+  try {
+    const user = JSON.parse(fields.get('user'));
+    return Number.isSafeInteger(user?.id) && !user.is_bot ? user : null;
+  } catch {
+    return null;
+  }
+}

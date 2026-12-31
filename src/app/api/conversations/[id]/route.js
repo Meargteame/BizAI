@@ -6,6 +6,7 @@ import { isAIEnabled } from '#server/services/ai.js';
 import { isDraftMode } from '#server/services/drafts.js';
 import { eraseChat } from '#server/services/eraseChat.js';
 import { findReplyProblem } from '#server/services/inbox.js';
+import { extrasFor } from '#server/services/telegramShop.js';
 
 export const GET = route(member, async (req) => {
   const conv = await db('conversations')
@@ -29,6 +30,7 @@ export const GET = route(member, async (req) => {
   conv.ai_enabled = isAIEnabled();
   conv.drafts_only = isDraftMode(req.business, conv.channel);
   if (conv.ai_draft_for !== messages.at(-1)?.id) conv.ai_draft = null; // something was written since
+  conv.ai_draft_image = conv.ai_draft ? (await extrasFor(conv, conv.ai_draft)).image_url || null : null;
 
   return ok(conv);
 });
