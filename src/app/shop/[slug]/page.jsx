@@ -36,11 +36,12 @@ function Sheet({ product, slug, telegram, onClose }) {
     return () => { back.offClick(onClose); back.hide(); };
   }, [telegram, onClose]);
 
-  const order = async () => {
+  /** `action` is "order" or "ask". The bot goes on in the chat. */
+  const send = async (action) => {
     setSending(true);
     setError('');
     try {
-      const { data } = await api.post(`/public/shop/${slug}/order`, { init_data: telegram.initData, product_id: product.id });
+      const { data } = await api.post(`/public/shop/${slug}/${action}`, { init_data: telegram.initData, product_id: product.id });
       if (data.data.sent) {
         telegram.close();
         return;
@@ -64,12 +65,12 @@ function Sheet({ product, slug, telegram, onClose }) {
         {waiting && <p className="sh-note" role="status">The shop has your request. Press Start in the chat so that it can answer you.</p>}
         {telegram && (telegram.initData ? (
           <div className="sh-actions">
-            {!waiting && <button type="button" className="sh-btn" onClick={order} disabled={sending}>{sending ? 'Sending…' : 'Order'}</button>}
-            <button type="button" className={waiting ? 'sh-btn' : 'sh-btn sh-btn--quiet'} onClick={() => telegram.close()}>{waiting ? 'Back to the chat' : 'Ask a question'}</button>
+            {!waiting && <button type="button" className="sh-btn" onClick={() => send('order')} disabled={sending}>{sending ? 'Sending…' : 'Order'}</button>}
+            <button type="button" className={waiting ? 'sh-btn' : 'sh-btn sh-btn--quiet'} disabled={sending} onClick={() => (waiting ? telegram.close() : send('ask'))}>{waiting ? 'Back to the chat' : 'Ask a question'}</button>
           </div>
         ) : (
           <div className="sh-actions">
-            <Link className="sh-btn" href={`/c/${slug}`}>Chat with the shop</Link>
+            <Link className="sh-btn" href={`/c/${slug}?product=${product.id}`}>Chat with the shop</Link>
           </div>
         ))}
       </div>

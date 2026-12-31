@@ -25,6 +25,8 @@ test('Owners can delete their account', async (t) => {
     const document = await add('knowledge_documents', { title: 'Notes' });
     await add('knowledge_chunks', { document_id: document.id, content: 'Text' });
     const product = await add('products', { name: 'Coffee' });
+    await add('telegram_visits', { user_id: '5', product_id: product.id });
+    await add('owner_alerts', { bot_id: '1', chat_id: business_id, message_id: 1, conversation_id: chat.id });
     await add('product_images', { product_id: product.id, data: Buffer.from('x') });
     const channel = await add('telegram_channels', { bot_id: '1', chat_id: business_id, title: 'Shop', added_by: '2' });
     await db('telegram_channel_posts').insert({ channel_id: channel.id, message_id: 1, found: '[]' });

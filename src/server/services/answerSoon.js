@@ -5,6 +5,7 @@ import { reportProblem } from '../lib/alerts.js';
 import { later } from '../lib/later.js';
 import { telegramVisitor, whatsappVisitor } from '../lib/visitor.js';
 import { completeEvent } from '../lib/webhookAuth.js';
+import { withAbout } from './ai.js';
 import { ANSWER_TIMEOUT_MS } from './assistant.js';
 import { answerWaitingCustomer, lastMessage } from './inbox.js';
 import { alertWaiting } from './ownerAlerts.js';
@@ -60,14 +61,14 @@ function optionsFor({ channel, business_id: businessId, external_chat_id: chatId
 
 async function answerForgotten(conv) {
   const message = await db('messages').where({ conversation_id: conv.id }).orderBy('created_at', 'desc')
-    .first('id', 'content', db.raw('created_at < now() - make_interval(mins => ?) as is_old', [TOO_LATE_MINUTES]));
+    .first('id', 'content', 'about', db.raw('created_at < now() - make_interval(mins => ?) as is_old', [TOO_LATE_MINUTES]));
   if (message?.id !== conv.answer_due_for) return;
   if (!message.is_old) {
     await answerWaitingCustomer(conv, optionsFor(conv));
     return;
   }
   const business = await db('businesses').where({ id: conv.business_id }).first();
-  await alertWaiting(business, conv.id, { question: message.content, reason: 'was interrupted and has not answered' });
+  await alertWaiting(business, conv.id, { question: withAbout(message), reason: 'was interrupted and has not answered' });
 }
 
 /** Answers what a stopped server has left behind, of all shops. Each message gets one more attempt. */

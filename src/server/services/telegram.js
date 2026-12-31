@@ -26,17 +26,27 @@ function fit(text) {
   return `${text.slice(0, MAX_LENGTH - 1).replace(/[\uD800-\uDBFF]$/, '')}…`;
 }
 
+/** Telegram takes files only in a form, where everything that is not text is JSON. */
+function formOf(params) {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null) continue;
+    form.append(key, value instanceof Blob || typeof value === 'string' ? value : JSON.stringify(value));
+  }
+  return form;
+}
+
 /**
  * Resolves to { ok, result, code }. `code` is Telegram's error code, or null
  * when there was no answer, in which case the call may still have worked.
  * The token is part of the URL, so neither may ever be logged.
  */
 async function call(token, method, params = {}, timeoutMs = 10000) {
+  const hasFile = Object.values(params).some((value) => value instanceof Blob);
   try {
     const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
+      ...(hasFile ? { body: formOf(params) } : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params) }),
       signal: AbortSignal.timeout(timeoutMs),
     });
     const body = await response.json();
@@ -236,9 +246,9 @@ async function disconnect(businessId) {
 }
 
 /** Any Bot API method, with the bot that tokenFor() finds. Resolves like call(). */
-async function callBot(businessId, botId, method, params) {
+async function callBot(businessId, botId, method, params, timeoutMs) {
   const token = await tokenFor(businessId, botId);
-  return token ? call(token, method, params) : { ok: false, code: null };
+  return token ? call(token, method, params, timeoutMs) : { ok: false, code: null };
 }
 
 /** Shows a private chat an answer that is still being written; an empty text shows "Thinking…". */
@@ -254,10 +264,10 @@ async function draftSender(businessId, botId, chatId, draftId) {
 }
 
 /** A file that someone sent, or null when it cannot be loaded. The address has the token in it, so it may never be logged. */
-async function download(businessId, botId, fileId) {
+async function download(businessId, botId, fileId, maxBytes = MAX_DOWNLOAD) {
   const token = await tokenFor(businessId, botId);
   const { result } = token ? await call(token, 'getFile', { file_id: fileId }) : {};
-  if (!result?.file_path || result.file_size > MAX_DOWNLOAD) return null;
+  if (!result?.file_path || result.file_size > maxBytes) return null;
   try {
     const response = await fetch(`https://api.telegram.org/file/bot${token}/${result.file_path}`, { signal: AbortSignal.timeout(15000) });
     return response.ok ? Buffer.from(await response.arrayBuffer()) : null;

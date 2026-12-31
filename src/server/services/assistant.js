@@ -1,12 +1,12 @@
 /** How Sellumi.ai answers a customer, the same way on every channel. */
 import db from '../db/connection.js';
 import config from '../config.js';
-import { loadShop, describeShop, factsOf, searchKnowledge, buildSystemPrompt, generate, unavailableNotice } from './ai.js';
+import { loadShop, describeShop, factsOf, searchKnowledge, buildSystemPrompt, generate, unavailableNotice, withAbout } from './ai.js';
 import { later } from '../lib/later.js';
 import { hasStrangeLetters } from '../lib/strangeLetters.js';
 import { actionsFor, matchProducts, MAX_LISTED_PRODUCTS } from './actions.js';
 import { isDraftMode, saveDraft } from './drafts.js';
-import { alertDraft, alertWaiting } from './ownerAlerts.js';
+import { alertDraft, alertMessage, alertWaiting } from './ownerAlerts.js';
 import { findWrongAmounts } from './priceCheck.js';
 import { describePictures, extrasFor } from './telegramShop.js';
 
@@ -28,7 +28,7 @@ export const ANSWER_TIMEOUT_MS = config.llmTimeoutMs * 2;
 
 /** The shop, and what an answer to the last of `messages` may be based on. */
 async function loadFacts(businessId, messages) {
-  const [shop, knowledge] = await Promise.all([loadShop(businessId), searchKnowledge(businessId, messages.at(-1).content)]);
+  const [shop, knowledge] = await Promise.all([loadShop(businessId), searchKnowledge(businessId, withAbout(messages.at(-1)))]);
   const saidBy = (who) => messages.filter((m) => m.from === who).map((m) => m.content);
   return { shop, knowledge, facts: { ...factsOf(shop, knowledge), ownerSaid: saidBy('owner'), asked: saidBy('user').join('\n') } };
 }
@@ -41,6 +41,8 @@ async function findOutdatedAmounts(businessId, messages, answer) {
 /** What is finished of a text that is still being written. "1." can become "1.50". */
 const wholeSentences = (text) => text.match(/^[\s\S]*[.!?።፧](?=\s)/)?.[0] || '';
 
+const FILE_NOTE = '\n\nThe customer\'s last message has a file. You cannot see or hear it, but the shop has just received it: say that the shop will look at it. Do not say what may be in it, and never that a payment has arrived. Answer whatever else you can.';
+
 /**
  * Has the AI write an answer and checks its amounts. Like generate(), plus
  * status "unverified" when it twice named an amount the shop never wrote; then
@@ -50,16 +52,17 @@ const wholeSentences = (text) => text.match(/^[\s\S]*[.!?።፧](?=\s)/)?.[0] ||
  * `onText` gets the sentences that are finished while the AI is writing. They
  * have passed the same checks, so no customer sees a wrong price even briefly.
  */
-async function writeAnswer({ business, conversationId, channel, history, text, onText = null, ...request }) {
-  const messages = [...history, { role: 'user', from: 'user', content: text }];
+async function writeAnswer({ business, conversationId, channel, history, text, about = null, hasFile = false, onText = null, ...request }) {
+  const messages = [...history, { role: 'user', from: 'user', content: text, about }];
+  const question = withAbout({ content: text, about });
   const { shop, knowledge, facts } = await loadFacts(business.id, messages);
   const listed = shop.products.length > MAX_LISTED_PRODUCTS
-    ? matchProducts(shop.products, text).slice(0, MAX_LISTED_PRODUCTS / 2) : shop.products;
+    ? matchProducts(shop.products, question).slice(0, MAX_LISTED_PRODUCTS / 2) : shop.products;
   let context = describeShop(shop, listed);
   if (knowledge.length > 0) context += `\n\nKnowledge Base:\n${knowledge.join('\n---\n')}`;
 
-  const actions = actionsFor({ business, products: shop.products, conversationId, asked: facts.asked, question: text, draftsOnly: isDraftMode(business, channel) });
-  const systemPrompt = buildSystemPrompt(context, true, business) + (['telegram', 'telegram_business'].includes(channel) ? describePictures(shop.products, listed) : '');
+  const actions = actionsFor({ business, products: shop.products, conversationId, asked: facts.asked, question, draftsOnly: isDraftMode(business, channel) });
+  const systemPrompt = buildSystemPrompt(context, true, business) + (['telegram', 'telegram_business'].includes(channel) ? describePictures(shop.products, listed) : '') + (hasFile ? FILE_NOTE : '');
   const isStrange = (answer) => hasStrangeLetters(answer, context, ...messages.map((m) => m.content));
   const showChecked = onText && ((unfinished) => {
     const part = wholeSentences(unfinished);
@@ -103,16 +106,31 @@ const WAITING_REASONS = {
  * is handling the conversation, and with "draft", because the owner decides.
  *
  * `messageId` is the customer's stored message; drafts and alerts need it.
+ * `about` is what it refers to, see telegramAbout.js.
  * `onText` shows the customer an answer that is still being written, first with
  * an empty text. It is not called when the owner has to see the answer first.
  */
-async function answerCustomer({ business, conversationId, channel, messageId = null, history = [], text, type, visitor = null, userId = null, onText = null }) {
+async function answerCustomer({ business, conversationId, channel, messageId = null, history = [], text, about = null, type, visitor = null, userId = null, onText = null }) {
   const paused = { status: 'paused', role: null, content: null };
-  if (await isPaused(conversationId)) return paused;
+  const question = withAbout({ content: text, about });
+  const { attachment: file = null } = (messageId && await db('messages').where({ id: messageId }).first('attachment')) || {};
+  const isNew = messageId && type !== 'resumed_chat'; // the owner has heard of an older one already
+  if (await isPaused(conversationId)) {
+    // Nobody else tells the owner that the customer has written back. In their own account, Telegram does.
+    if (isNew && channel !== 'telegram_business') later(() => alertMessage(business, conversationId, { question, file }).catch(logAlertError));
+    return paused;
+  }
+
+  // A receipt or a voice message needs a person. With drafts, a person reads everything.
+  const passOn = isNew && !!file && !isDraftMode(business, channel);
+  if (passOn) {
+    await db('conversations').where({ id: conversationId }).update({ handoff_at: db.fn.now(), handoff_reason: 'The customer sent a file' });
+    later(() => alertWaiting(business, conversationId, { question, reason: 'cannot see or hear this', file, always: true }).catch(logAlertError));
+  }
 
   const show = isDraftMode(business, channel) ? null : onText;
   show?.('');
-  const result = await writeAnswer({ business, conversationId, channel, history, text, type, visitor, userId, onText: show });
+  const result = await writeAnswer({ business, conversationId, channel, history, text, about, hasFile: passOn, type, visitor, userId, onText: show });
 
   // The owner may have replied while the AI was writing. Theirs counts.
   if (await isPaused(conversationId)) return paused;
@@ -122,14 +140,14 @@ async function answerCustomer({ business, conversationId, channel, messageId = n
     if (await saveDraft(conversationId, draft)) {
       const tell = async () => {
         const { photo } = await extrasFor(await db('conversations').where({ id: conversationId }).first(), draft.text);
-        await alertDraft(business, conversationId, { ...draft, question: text, photo });
+        await alertDraft(business, conversationId, { ...draft, question, photo, file });
       };
       later(() => tell().catch(logAlertError));
     }
     return { status: 'draft', role: null, content: null };
   }
   if (messageId && result.status !== 'ok') {
-    later(() => alertWaiting(business, conversationId, { question: text, reason: WAITING_REASONS[result.status] }).catch(logAlertError));
+    later(() => alertWaiting(business, conversationId, { question, reason: WAITING_REASONS[result.status] }).catch(logAlertError));
   }
   // In a person's own account, an automatic notice would look like their own
   // words. With drafts, nothing goes out that the owner has not seen.

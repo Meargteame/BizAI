@@ -52,6 +52,8 @@ function BusinessTab({ business, refreshBusiness }) {
     phone: business?.phone || '',
     email: business?.email || '',
     website: business?.website || '',
+    delivery_info: business?.delivery_info || '',
+    payment_info: business?.payment_info || '',
     ai_tone: business?.ai_tone || 'professional',
     ai_language_preference: business?.ai_language_preference || 'auto',
     ai_can_capture_leads: business?.ai_can_capture_leads !== false,
@@ -118,6 +120,21 @@ function BusinessTab({ business, refreshBusiness }) {
 
       <div className="bz-settings-section">
         <div>
+          <h2 className="bz-settings-section-title">Delivery and payment</h2>
+          <p className="bz-settings-section-desc">Customers ask about these first, and the AI answers them in your words.</p>
+        </div>
+        <div className="bz-card bz-stack">
+          <Field label="Delivery">
+            <textarea className="bz-textarea" rows={3} maxLength={1000} value={form.delivery_info} onChange={e => h('delivery_info', e.target.value)} placeholder="e.g. We deliver in Addis Ababa for 150 Birr, usually the same day. You can also pick it up in Bole." />
+          </Field>
+          <Field label="How customers pay">
+            <textarea className="bz-textarea" rows={3} maxLength={1000} value={form.payment_info} onChange={e => h('payment_info', e.target.value)} placeholder="e.g. Telebirr 0911 22 33 44 (Abeba Kebede), or cash on delivery." />
+          </Field>
+        </div>
+      </div>
+
+      <div className="bz-settings-section">
+        <div>
           <h2 className="bz-settings-section-title">AI behavior</h2>
           <p className="bz-settings-section-desc">How the AI talks to your customers, and what it may do.</p>
         </div>
@@ -148,8 +165,8 @@ function BusinessTab({ business, refreshBusiness }) {
           <label className="bz-checkbox-row">
             <input type="checkbox" checked={form.ai_can_create_appointments} onChange={e => h('ai_can_create_appointments', e.target.checked)} />
             <div>
-              <div style={{ fontWeight: 500 }}>AI can book appointments</div>
-              <div className="bz-text-sm bz-text-secondary">AI will offer appointment booking to customers automatically</div>
+              <div style={{ fontWeight: 500 }}>Customers can ask for an appointment</div>
+              <div className="bz-text-sm bz-text-secondary">Shows a booking form on your chat page</div>
             </div>
           </label>
           <fieldset className="bz-fieldset">

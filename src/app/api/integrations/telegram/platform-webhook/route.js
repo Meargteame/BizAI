@@ -14,7 +14,8 @@ export const POST = route(async (req) => {
   lookForForgotten();
   try {
     if (update.message) {
-      const answer = await handleMessage(update.message);
+      const answer = await handleMessage(update.message, update.update_id);
+      if (answer === 'busy') return empty(503);
       return answer ? Response.json({ method: 'sendMessage', chat_id: update.message.chat.id, ...answer }) : empty(200);
     }
     return empty(await handleUpdate(update) === 'busy' ? 503 : 200);

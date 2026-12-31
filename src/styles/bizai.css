@@ -726,4 +726,7 @@ h1, h2, h3, h4, h5 { font-family: var(--font-heading); font-weight: 600; line-he
 /* A fixed box, so the chat does not jump when the picture arrives */
 .bz-msg-image { display: block; width: 220px; max-width: 100%; aspect-ratio: 1; object-fit: contain; margin-bottom: 4px; border-radius: 12px; background: var(--bg-elevated); }
 .bz-msg-image[hidden] { display: none; }
+.bz-msg-media { display: block; max-width: 100%; max-height: 320px; margin-bottom: 4px; border-radius: 12px; }
+.bz-msg-file { margin-bottom: 4px; }
+.bz-msg-about { margin-bottom: 4px; padding-left: 10px; border-left: 2px solid var(--border-hover); font-size: 13px; color: var(--text-secondary); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .bz-msg--ours .bz-msg-image { margin-left: auto; }

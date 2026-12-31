@@ -9,13 +9,15 @@ import { loadHistory } from '#server/services/ai.js';
 import { lookForForgotten } from '#server/services/answerSoon.js';
 import { answerCustomer } from '#server/services/assistant.js';
 import { acceptAlertLink } from '#server/services/ownerAlerts.js';
+import { handleOwnerReply } from '#server/services/ownerReplies.js';
 import { liveText } from '#server/services/liveText.js';
 import * as telegram from '#server/services/telegram.js';
+import { aboutOf, findProduct, rememberVisit, takeVisit } from '#server/services/telegramAbout.js';
 import * as channels from '#server/services/telegramChannels.js';
 import { handleInlineQuery } from '#server/services/telegramInline.js';
-import { extrasFor, shopButtons } from '#server/services/telegramShop.js';
+import { askAbout, extrasFor, shopButtons } from '#server/services/telegramShop.js';
 import * as updates from '#server/services/telegramUpdates.js';
-import { telegramText } from '#server/lib/telegramText.js';
+import { telegramFile, telegramText } from '#server/lib/telegramText.js';
 import * as webhookAuth from '#server/lib/webhookAuth.js';
 
 /** Everything but messages to the bot itself. Only bots connected under Integrations send these. */
@@ -55,10 +57,11 @@ async function welcome(business, botId, payload, message) {
   if (payload?.startsWith('bizChat')) return { text: `Your chats are at ${config.publicUrl}/conversations` };
   // "Ask the shop" under a product that someone shared, see telegramInline.js
   const productId = payload?.match(/^p_([0-9a-f-]{36})$/)?.[1];
-  const product = isUuid(productId) && await db('products').where({ id: productId, business_id: business.id, is_available: true }).first('id', 'name');
+  const product = productId ? await findProduct(business.id, productId) : null;
+  if (product) await rememberVisit(business.id, message.from.id, product.id);
   return {
-    text: `Welcome to ${business.name}! ${product ? `What would you like to know about ${product.name}?` : 'Write your question here.'}`,
-    ...(botId && message.chat.type === 'private' && { reply_markup: shopButtons(business, product || null) }),
+    text: `Welcome to ${business.name}! ${product ? askAbout(product) : 'Write your question here.'}`,
+    ...(botId && message.chat.type === 'private' && { reply_markup: shopButtons(business, product) }),
   };
 }
 
@@ -97,6 +100,9 @@ export const POST = route(async (req) => {
     const { chat, from } = update.message;
     const business = await db('businesses').where({ id: businessId }).first();
     if (!business) return empty(401);
+
+    const answered = await handleOwnerReply(botId, update.update_id, update.message);
+    if (answered) return empty(answered === 'busy' ? 503 : 200);
 
     const event = { channel: 'telegram', scope: business.id, eventId: update.update_id, businessId: business.id };
     const state = await webhookAuth.claimEvent(event);
@@ -140,12 +146,14 @@ export const POST = route(async (req) => {
     exchange = { conversation_id: conversationId, external_id: String(update.update_id) };
     await db('messages').where(exchange).del();
     const history = await loadHistory(conversationId, 16);
-    const [asked] = await db('messages').insert({ ...exchange, role: 'user', content: text }).returning('id');
+    const visited = await takeVisit(business.id, senderId);
+    const about = await aboutOf(business.id, update.message) || visited;
+    const [asked] = await db('messages').insert({ ...exchange, role: 'user', content: text, about, attachment: telegramFile(update.message, botId) }).returning('id');
     await db('conversations').where({ id: conversationId, business_id: business.id }).update({ updated_at: new Date() });
 
     if (botId && chat.type === 'private') live = liveText(await telegram.draftSender(business.id, botId, chat.id, update.update_id || 1));
     const answer = await answerCustomer({
-      business, conversationId, channel: 'telegram', messageId: asked.id, history, text,
+      business, conversationId, channel: 'telegram', messageId: asked.id, history, text, about,
       type: 'telegram_webhook', visitor: telegramVisitor(senderId, business.id), onText: live?.show,
     });
     // Store exactly what is sent.

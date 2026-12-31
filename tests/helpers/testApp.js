@@ -95,7 +95,7 @@ async function startTestApp({ seed = false, env = {}, realServer = REAL_SERVER }
       const target = String(input?.url || input);
       const bot = target.match(/^https:\/\/api\.telegram\.org\/bot([^/]+)\/(\w+)$/);
       if (bot) {
-        const call = { token: bot[1], method: bot[2], params: JSON.parse(init.body) };
+        const call = { token: bot[1], method: bot[2], params: init.body instanceof FormData ? Object.fromEntries(init.body) : JSON.parse(init.body) };
         telegram.calls.push(call);
         const body = await telegram.handler(call);
         return new Response(JSON.stringify(body), { status: body.error_code || 200 });

@@ -8,6 +8,7 @@ import api from '@/lib/api';
 import { channelLabel, customerName, fullTime, isOwnChat, needsReply, shortTime } from '@/lib/format';
 import usePolling from '@/lib/usePolling';
 import { setWaiting } from '@/lib/useWaiting';
+import Attachment from './Attachment';
 import { ArrowLeftIcon, MessagesIcon, PhoneIcon, SendIcon, SparklesIcon, TrashIcon } from '@/components/icons/Icons';
 
 const isPaused = (conv) => !!conv?.ai_paused_until && new Date(conv.ai_paused_until) > new Date();
@@ -137,6 +138,8 @@ function Thread({ conv, draft, setDraft, onBack, onChanged }) {
             : messages.map((m) => (
               <div key={m.id} className={`bz-msg bz-msg--${m.role}${(m.role === 'user') === own ? ' bz-msg--ours' : ''}`}>
                 {m.image_url && <img className="bz-msg-image" src={m.image_url} alt="Picture sent with this answer" loading="lazy" onError={(e) => { e.currentTarget.hidden = true; }} />}
+                {m.attachment && <Attachment conversationId={conv.id} messageId={m.id} attachment={m.attachment} />}
+                {m.about && <div className="bz-msg-about">{m.about}</div>}
                 <div className="bz-msg-text">{m.content}</div>
                 <div className="bz-msg-meta">{senderLabel(m.role, own)} · {fullTime(m.created_at)}{m.delivery === 'unconfirmed' && ' · not confirmed'}{m.delivery === 'failed' && ' · not delivered'}</div>
               </div>

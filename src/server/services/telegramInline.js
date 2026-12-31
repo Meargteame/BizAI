@@ -19,7 +19,7 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max - 1).repla
 
 /** Where "Ask the shop" leads: its own bot, which then knows the product, or its chat page. */
 const askLink = (business, bot, product) => (bot?.token
-  ? `https://t.me/${bot.username}?start=p_${product.id}` : `${config.publicUrl}/c/${business.slug}`);
+  ? `https://t.me/${bot.username}?start=p_${product.id}` : `${config.publicUrl}/c/${business.slug}?product=${product.id}`);
 
 function card(business, bot, product) {
   const photo = publicPicture(product.image_url);

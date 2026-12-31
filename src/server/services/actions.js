@@ -65,7 +65,7 @@ async function saveContact({ business, conversationId, asked }, args) {
   const name = text(args.name, 255);
   const interest = text(args.interest, 500);
 
-  await db.transaction(async (trx) => {
+  const isNewPhone = await db.transaction(async (trx) => {
     const conv = await trx('conversations').where({ id: conversationId, business_id: business.id }).forUpdate().first();
     let customer = conv.customer_id && await trx('customers').where({ id: conv.customer_id, business_id: business.id }).first();
     if (!customer) {
@@ -74,7 +74,8 @@ async function saveContact({ business, conversationId, asked }, args) {
     } else if (!customer.phone) {
       await trx('customers').where({ id: customer.id }).update({ phone, updated_at: new Date() });
     }
-    let lead = await trx('leads').where({ business_id: business.id, customer_id: customer.id }).orderBy('created_at', 'desc').first('id');
+    let lead = await trx('leads').where({ business_id: business.id, customer_id: customer.id }).orderBy('created_at', 'desc').first('id', 'phone');
+    const isNew = lead?.phone !== phone;
     if (lead) {
       await trx('leads').where({ id: lead.id }).update({ phone, updated_at: new Date(), ...(interest && { interest }) });
     } else {
@@ -86,8 +87,9 @@ async function saveContact({ business, conversationId, asked }, args) {
       });
     }
     await trx('conversations').where({ id: conv.id }).update({ customer_id: customer.id, lead_id: lead.id });
+    return isNew;
   });
-  return { saved: true, phone, alert: `saved their phone number: ${phone}` };
+  return { saved: true, phone, always: isNewPhone, alert: `saved their phone number: ${phone}` };
 }
 
 async function requestHandoff({ business, conversationId }, args) {
@@ -137,9 +139,9 @@ export function actionsFor({ business, products, conversationId, asked, question
     async run(name, args) {
       if (!names.includes(name)) return { error: 'There is no such function.' };
       try {
-        const { alert, ...result } = await ACTIONS[name].run({ business, products, conversationId, asked }, args || {});
+        const { alert, always = false, ...result } = await ACTIONS[name].run({ business, products, conversationId, asked }, args || {});
         if (alert) {
-          later(() => alertWaiting(business, conversationId, { question, reason: alert }).catch((err) => console.error('Owner alert error:', err.message)));
+          later(() => alertWaiting(business, conversationId, { question, reason: alert, always }).catch((err) => console.error('Owner alert error:', err.message)));
         }
         return result;
       } catch (err) {

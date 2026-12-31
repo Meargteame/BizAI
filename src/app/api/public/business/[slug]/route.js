@@ -4,7 +4,7 @@ import { isAIEnabled } from '#server/services/ai.js';
 import { pageLimit } from '#server/lib/publicApi.js';
 import { findBusinessByUsername } from '#server/services/usernames.js';
 
-const PUBLIC = ['name', 'slug', 'business_type', 'description', 'location', 'phone', 'email', 'website', 'opening_hours', 'currency', 'ai_tone', 'ai_can_capture_leads', 'ai_can_create_appointments'];
+const PUBLIC = ['name', 'slug', 'business_type', 'description', 'location', 'phone', 'email', 'website', 'opening_hours', 'delivery_info', 'payment_info', 'currency', 'ai_tone', 'ai_can_capture_leads', 'ai_can_create_appointments'];
 
 // Get public business profile, catalog, FAQs, policies
 export const GET = route(pageLimit, async (req) => {

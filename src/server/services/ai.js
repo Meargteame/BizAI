@@ -39,6 +39,8 @@ function describeShop({ business, products, faqs, policies }, listed = products)
   if (business.email) context += `Email: ${business.email}\n`;
   if (business.website) context += `Website: ${business.website}\n`;
   if (business.currency) context += `Currency: ${business.currency}\n`;
+  if (business.delivery_info) context += `Delivery: ${business.delivery_info}\n`;
+  if (business.payment_info) context += `How to pay: ${business.payment_info}\n`;
 
   if (business.opening_hours) {
     context += `\nOpening Hours:\n`;
@@ -96,6 +98,7 @@ function factsOf({ business, products, faqs, policies }, moreTexts = []) {
     currency: business.currency || 'ETB',
     texts: [
       business.description, business.location,
+      business.delivery_info && `Delivery: ${business.delivery_info}`, business.payment_info && `How to pay: ${business.payment_info}`,
       ...faqs.map((f) => `${f.question.replace(/[?.።፧\s]+$/, '')}: ${f.answer}`), // one sentence, so both stay together
       ...policies.map((p) => `${p.title}: ${p.content}`),
       ...moreTexts,
@@ -140,7 +143,8 @@ const CUSTOMER_RULES = `
 15. Keep it short, usually one to three sentences, in plain text without Markdown.
 16. [Photo], [Voice message] and similar marks stand for something you cannot see or hear. Say so, and ask the customer to write what they would like to know.
 17. If the customer asks for a kind of product that is not listed above, first say clearly that the shop does not have it. Only if a listed product serves the same purpose, add the closest one or two with their price, such as Leather Shoes for someone who wants boots. Otherwise stop there and name no other product: nobody who asks for a phone, a watch or perfume wants clothes instead. Never answer with a different product as if it were the one they asked for.
-18. If a question fits several products, answer it for each of them instead of asking which one is meant.`;
+18. If a question fits several products, answer it for each of them instead of asking which one is meant.
+19. A first line in square brackets, such as [Replying to: "…"] or [Came from the product: …], was added by the app. It says what the customer's message is about, such as which product "this" is. A price in it can be old: only the prices listed above count.`;
 
 /**
  * Build the system prompt for the AI assistant. What changes from one message
@@ -182,6 +186,9 @@ function failure(status, reason) {
   return { status, reason, content: null, inputTokens: 0, outputTokens: 0 };
 }
 
+/** A message as the AI and the owner read it: with what it is about, see telegramAbout.js. */
+const withAbout = ({ about, content }) => (about ? `[${about}]\n${content}` : content);
+
 /** How often the AI may ask for actions before it has to answer. */
 const MAX_ACTION_ROUNDS = 3;
 
@@ -205,7 +212,7 @@ async function generate({
 }) {
   if (!isAIEnabled()) return failure('disabled', 'no_api_key');
 
-  const contents = messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+  const contents = messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: withAbout(m) }] }));
   const extraBytes = actions ? Buffer.byteLength(JSON.stringify(actions.declarations)) : 0;
 
   for (let round = 0; ; round++) {
@@ -390,7 +397,7 @@ async function loadHistory(conversationId, limit) {
     .where((q) => q.whereIn('role', ['user', 'assistant', 'owner']).orWhere({ role: 'system', external_id: BUTTON_REPLY }))
     .orderBy('created_at', 'desc')
     .limit(limit);
-  const history = rows.reverse().map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', from: m.role, content: m.content }));
+  const history = rows.reverse().map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', from: m.role, content: m.content, about: m.about }));
   while (history[0]?.role === 'assistant') history.shift(); // dialogue starts with the user
   return history;
 }
@@ -427,5 +434,6 @@ export {
   generate,
   unavailableNotice,
   loadHistory,
+  withAbout,
   BUTTON_REPLY,
 };

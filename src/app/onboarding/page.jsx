@@ -30,8 +30,8 @@ const DEFAULT_HOURS = {
 const DAYS = Object.keys(DEFAULT_HOURS);
 const dayName = (day) => day[0].toUpperCase() + day.slice(1);
 
-const STEPS = ['Your business', 'Opening hours', 'First product'];
-const DONE = 4;
+const STEPS = ['Your business', 'Opening hours', 'Delivery and payment', 'First product'];
+const DONE = 5;
 const BUSINESS_FIELDS = ['name', 'business_type', 'description', 'location', 'phone'];
 
 function TextArea({ label, hint, ...props }) {
@@ -134,6 +134,18 @@ function HoursStep({ hours, setHours, loading, onSubmit, onSkip }) {
   );
 }
 
+function SellingStep({ selling, setSelling, loading, onSubmit, onSkip }) {
+  const field = (key) => ({ value: selling[key], onChange: (e) => setSelling(s => ({ ...s, [key]: e.target.value })), rows: 3, maxLength: 1000 });
+  return (
+    <form onSubmit={onSubmit}>
+      <TextArea label="Do you deliver? Where, and for how much?" {...field('delivery_info')} placeholder="e.g. We deliver in Addis Ababa for 150 Birr, usually the same day." />
+      <TextArea label="How do customers pay?" hint="Your assistant tells customers this, so only write what everybody may see." {...field('payment_info')} placeholder="e.g. Telebirr 0911 22 33 44 (Abeba Kebede), or cash on delivery." />
+      <AuthSubmit loading={loading} loadingText="Saving…">Continue</AuthSubmit>
+      <button type="button" className="ob-skip" disabled={loading} onClick={onSkip}>Skip for now</button>
+    </form>
+  );
+}
+
 function ProductStep({ businessType, product, setProduct, loading, onSubmit, onSkip }) {
   const { names, categories } = suggestionsFor(businessType);
   const field = (key) => ({ value: product[key], onChange: (value) => setProduct(p => ({ ...p, [key]: value })) });
@@ -151,7 +163,7 @@ function ProductStep({ businessType, product, setProduct, loading, onSubmit, onS
   );
 }
 
-function DoneStep({ onDashboard }) {
+function DoneStep({ onTelegram, onDashboard }) {
   const username = useUsername();
   const start = `${window.location.origin}/c/`;
   const url = start + username.current;
@@ -169,6 +181,8 @@ function DoneStep({ onDashboard }) {
   };
   return (
     <div className="ob-done">
+      <button type="button" className="lp-btn lp-btn--blue au-submit" onClick={onTelegram}>Connect Telegram</button>
+      <h2>Your chat page is ready too</h2>
       {editing ? (
         <form className="ob-username" onSubmit={save}>
           <label htmlFor="username">Username</label>
@@ -190,7 +204,7 @@ function DoneStep({ onDashboard }) {
         <a href={`https://t.me/share/url?url=${encodeURIComponent(url)}`} target="_blank" rel="noopener noreferrer"><SendIcon size={16} />Share on Telegram</a>
         <a href={url} target="_blank" rel="noopener noreferrer">Open chat page</a>
       </div>
-      <button type="button" className="lp-btn lp-btn--blue au-submit" onClick={onDashboard}>Go to dashboard</button>
+      <button type="button" className="ob-skip" onClick={onDashboard}>Go to dashboard</button>
     </div>
   );
 }
@@ -198,8 +212,9 @@ function DoneStep({ onDashboard }) {
 const TEXT = {
   1: ['Tell us about your business', 'Only the name is required. You can change everything later.'],
   2: ['When are you open?', 'Customers often ask this first.'],
-  3: ['Add something you sell', 'One is enough to start. Later you can paste your whole price list under Products.'],
-  [DONE]: ['Your chat page is ready', 'Send this link to customers, or put it on your social media pages.'],
+  3: ['Delivery and payment', 'Almost every customer asks about these.'],
+  4: ['Add something you sell', 'One is enough to start. Later you can paste your whole price list under Products.'],
+  [DONE]: ['Your shop is ready', 'One more thing: connect Telegram, so that your assistant answers where your customers write.'],
 };
 
 export default function OnboardingPage() {
@@ -214,6 +229,7 @@ export default function OnboardingPage() {
 
   const [biz, setBiz] = useState(() => Object.fromEntries(BUSINESS_FIELDS.map(k => [k, existing?.[k] || ''])));
   const [hours, setHours] = useState(() => ({ ...DEFAULT_HOURS, ...existing?.opening_hours }));
+  const [selling, setSelling] = useState({ delivery_info: existing?.delivery_info || '', payment_info: existing?.payment_info || '' });
   const [product, setProduct] = useState({ name: '', price: '', description: '', category: '' });
   const productSaved = useRef(false); // a retry must not add it twice
   const headingRef = useRef(null);
@@ -263,6 +279,14 @@ export default function OnboardingPage() {
     }, 3, 'The hours could not be saved. Please try again.');
   };
 
+  const saveSelling = (e) => {
+    e.preventDefault();
+    save(async () => {
+      await api.put('/business', selling);
+      await refreshBusiness();
+    }, 4, 'This could not be saved. Please try again.');
+  };
+
   const finish = (withProduct) => save(async () => {
     if (withProduct && !productSaved.current) {
       await api.post('/products', {
@@ -303,7 +327,7 @@ export default function OnboardingPage() {
               </li>
             ))}
           </ol>
-          {(step === 2 || step === 3) && (
+          {step > 1 && step < DONE && (
             <button type="button" className="ob-text-btn ob-prev" disabled={loading} onClick={() => goTo(step - 1)}><ArrowLeftIcon size={15} />Back</button>
           )}
           <h1 ref={headingRef} tabIndex={-1}>{title}</h1>
@@ -311,8 +335,9 @@ export default function OnboardingPage() {
           <div role="alert">{error && <div className="au-error">{error}</div>}</div>
           {step === 1 && <BusinessStep biz={biz} setBiz={setBiz} loading={loading} onSubmit={saveBusiness} />}
           {step === 2 && <HoursStep hours={hours} setHours={setHours} loading={loading} onSubmit={saveHours} onSkip={() => goTo(3)} />}
-          {step === 3 && <ProductStep businessType={biz.business_type} product={product} setProduct={setProduct} loading={loading} onSubmit={saveProduct} onSkip={() => finish(false)} />}
-          {step === DONE && <DoneStep onDashboard={() => router.push('/dashboard')} />}
+          {step === 3 && <SellingStep selling={selling} setSelling={setSelling} loading={loading} onSubmit={saveSelling} onSkip={() => goTo(4)} />}
+          {step === 4 && <ProductStep businessType={biz.business_type} product={product} setProduct={setProduct} loading={loading} onSubmit={saveProduct} onSkip={() => finish(false)} />}
+          {step === DONE && <DoneStep onTelegram={() => router.push('/integrations')} onDashboard={() => router.push('/dashboard')} />}
         </div>
       </main>
       <aside className="au-side">

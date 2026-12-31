@@ -179,6 +179,8 @@ function ShopInfo({ business, products, onAsk, onClose }) {
           {business.phone && <li><PhoneIcon size={17} /><a href={`tel:${business.phone.replace(/[^+\d]/g, '')}`}>{business.phone}</a></li>}
         </ul>
       )}
+      {business.delivery_info && <section><h2>Delivery</h2><p>{business.delivery_info}</p></section>}
+      {business.payment_info && <section><h2>How to pay</h2><p>{business.payment_info}</p></section>}
       {days.length > 0 && (
         <details className="ct-hours">
           <summary><ClockIcon size={17} /><span>Opening hours{now && <small>Today: {hoursText(now)}</small>}</span></summary>
@@ -202,7 +204,8 @@ function ShopInfo({ business, products, onAsk, onClose }) {
 
 export default function PublicWidgetPage() {
   const { slug } = useParams();
-  const embedded = useSearchParams().get('widget') === '1'; // inside widget.js on another website
+  const params = useSearchParams();
+  const embedded = params.get('widget') === '1'; // inside widget.js on another website
   const [business, setBusiness] = useState(null);
   const [aiEnabled, setAiEnabled] = useState(false);
   const [bizLoading, setBizLoading] = useState(true);
@@ -223,6 +226,7 @@ export default function PublicWidgetPage() {
   const listRef = useRef(null);
   const shown = useRef(new Set()); // IDs of messages already on the page
   const sendingRef = useRef(false);
+  const [cameFor, setCameFor] = useState(params.get('product')); // from "Ask the shop" under a product, until the first message
 
   // Kept for this browser tab only, so a reload does not lose the chat.
   const storageKey = `bizai_chat_${slug}`;
@@ -289,6 +293,8 @@ export default function PublicWidgetPage() {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages, sending, showLeadForm, showApptForm]);
 
+  const asksAbout = products.find(p => p.id === cameFor);
+
   const send = async (text) => {
     const msg = text || input.trim();
     if (!msg || sending) return;
@@ -304,8 +310,10 @@ export default function PublicWidgetPage() {
       const { data } = await api.post(`/public/chat/${slug}`, {
         message: msg,
         conversation_id: convId,
+        ...(asksAbout && { product_id: asksAbout.id }),
       });
       if (data.success) {
+        setCameFor(null);
         const reply = data.data;
         if (reply.conversation_id !== convId) {
           setConvId(reply.conversation_id);
@@ -402,7 +410,7 @@ export default function PublicWidgetPage() {
             )}
           </div>
 
-          {start && <Welcome business={business} initial={initial} text={messages[0]?.content} questions={questions} products={products} onAsk={send} />}
+          {start && <Welcome business={business} initial={initial} text={asksAbout ? `What would you like to know about ${asksAbout.name}?` : messages[0]?.content} questions={questions} products={products} onAsk={send} />}
 
           {showLeadForm && !leadCaptured && <LeadForm onCapture={captureLead} onClose={() => setShowLeadForm(false)} />}
           {showApptForm && !apptBooked && (

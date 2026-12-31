@@ -18,6 +18,7 @@ import { UserError } from '../http.js';
 import { safeEqual } from '../lib/webhookAuth.js';
 import { isUuid } from '../lib/tenant.js';
 import { telegramText } from '../lib/telegramText.js';
+import { handleOwnerReply } from './ownerReplies.js';
 import * as telegram from './telegram.js';
 import { findLinkedAccount, fullName, saveLinkedConnection } from './telegramAccounts.js';
 import * as channels from './telegramChannels.js';
@@ -188,16 +189,21 @@ async function disconnectAccount(from) {
     : 'Nothing is connected here.';
 }
 
-/** Someone writes to the bot itself. Resolves to the answer, or null. */
-export async function handleMessage(message) {
+/** Someone writes to the bot itself. Resolves to the answer, "busy" when Telegram should send it again later, or null. */
+export async function handleMessage(message, updateId) {
   const { chat, from } = message;
   const text = telegramText(message);
   if (text === null || chat?.type !== 'private' || !Number.isSafeInteger(from?.id) || chat.id !== from.id || from.is_bot) return null;
+  const answered = await handleOwnerReply(BOT, updateId, message);
+  if (answered) return answered === 'busy' ? 'busy' : null;
 
   if (/^\/stop(@\w+)?\s*$/.test(text)) return { text: await disconnectAccount(from) };
   const [, kind, code] = text.match(/^\/start(?:@\w+)?\s+(connect|alerts|newbot)_(\S+)\s*$/) || [];
   if (!kind) {
     if (/^\/start(@\w+)?\s+bizChat/.test(text)) return { text: `Your chats are at ${config.publicUrl}/conversations` };
+    if (!text.startsWith('/') && await db('businesses').where({ owner_bot_id: BOT, owner_chat_id: String(from.id) }).first('id')) {
+      return { text: 'To answer a customer, reply to my message about them: hold it, or swipe it to the left, and choose Reply.' };
+    }
     return { text: `I help shops answer their customers on Telegram. To use me for your shop, sign in at ${config.publicUrl} and open Integrations.\n\nIf you want to ask a shop something, please write to the shop itself.` };
   }
   const business = await readCode(kind, code);
@@ -220,10 +226,10 @@ async function handleButton(query) {
     if (query.message) await telegram.callBot(null, BOT, 'editMessageText', { chat_id: query.message.chat.id, message_id: query.message.message_id, ...answer });
     return;
   }
-  // "Send" or "Skip" under a draft. One person can get the alerts of several shops.
+  // "Send" or "Skip" under a draft, or "Let the AI answer" with the ID of the chat. One person can get the alerts of several shops.
   const [, messageId] = String(query.data).match(/^\w+:([0-9a-f-]{36})$/) || [];
   const mine = () => db('businesses').where({ owner_bot_id: BOT, owner_chat_id: String(query.from.id) });
-  const business = (isUuid(messageId) && await mine().whereIn('id', db('conversations').where({ ai_draft_for: messageId }).select('business_id')).first()) || await mine().first();
+  const business = (isUuid(messageId) && await mine().whereIn('id', db('conversations').where({ ai_draft_for: messageId }).orWhere({ id: messageId }).select('business_id')).first()) || await mine().first();
   await updates.handleButton(business || {}, BOT, query);
 }
 

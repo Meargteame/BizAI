@@ -384,7 +384,7 @@ test('A shop inside Telegram', async (t) => {
     await sendShared(inline('lamp', { id: 4321, first_name: 'Seller' }));
     assert.deepStrictEqual(answer().results.map((r) => r.title), ['Lamp'], 'only their own shop');
     assert.strictEqual(answer().is_personal, true);
-    assert.strictEqual(answer().results[0].reply_markup.inline_keyboard[0][0].url, `https://bizai.example/c/${other.business.slug}`);
+    assert.strictEqual(answer().results[0].reply_markup.inline_keyboard[0][0].url, `https://bizai.example/c/${other.business.slug}?product=${theirs.id}`);
   });
 
   await t.test('stopping someone also stops the channels they added', async () => {

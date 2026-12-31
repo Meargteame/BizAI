@@ -11,14 +11,14 @@ import db from '../db/connection.js';
 import { UserError } from '../http.js';
 import { findOrCreateContact, findOrCreateConversation } from '../lib/channels.js';
 import { later } from '../lib/later.js';
-import { isUuid } from '../lib/tenant.js';
 import { safeEqual } from '../lib/webhookAuth.js';
-import { BUTTON_REPLY } from './ai.js';
+import { BUTTON_REPLY, withAbout } from './ai.js';
 import { clearDraft } from './drafts.js';
 import { alertWaiting } from './ownerAlerts.js';
 import { publicPicture } from './productImages.js';
 import { keyOf } from './productImport.js';
 import * as telegram from './telegram.js';
+import { findProduct, rememberVisit } from './telegramAbout.js';
 
 const TWICE_MINUTES = 10; // the same button again is only another press, not another request
 const ASKS_FOR_PICTURE = /photo|picture|image|(?<![a-z])(?:pics?|foto|sil)(?![a-z])|ፎቶ|ምስል|ስዕል|ሥዕል/i;
@@ -63,9 +63,9 @@ export async function extrasFor(conv, answer) {
   const [business, products, asked] = await Promise.all([
     db('businesses').where({ id: conv.business_id }).first('id', 'slug'),
     db('products').where({ business_id: conv.business_id, }).select('id', 'name', 'image_url', 'is_available'),
-    db('messages').where({ conversation_id: conv.id, role: 'user' }).orderBy('created_at', 'desc').first('content'),
+    db('messages').where({ conversation_id: conv.id, role: 'user' }).orderBy('created_at', 'desc').first('content', 'about'),
   ]);
-  const question = asked?.content || '';
+  const question = asked ? withAbout(asked) : '';
   // Among all products, so that an answer about a sold out "S23 Ultra" is not taken for the "S23"
   const about = productIn(products, answer, question);
   const product = about?.is_available ? about : null;
@@ -76,7 +76,7 @@ export async function extrasFor(conv, answer) {
 
   const photo = publicPicture(product?.image_url);
   if (!photo || !telegram.canBeCaption(answer)) return extras;
-  const seen = !ASKS_FOR_PICTURE.test(question) && await db('messages').where({ conversation_id: conv.id, image_url: product.image_url }).first('id');
+  const seen = !ASKS_FOR_PICTURE.test(asked?.content || '') && await db('messages').where({ conversation_id: conv.id, image_url: product.image_url }).first('id');
   return seen ? extras : { ...extras, photo, image_url: product.image_url };
 }
 
@@ -149,8 +149,24 @@ async function startRequest(business, person, kind, product = null) {
 
 /** The customer's order from the Mini App, or null when the product is not sold (any more). */
 export async function order(business, person, productId) {
-  const product = isUuid(productId) && await db('products').where({ id: productId, business_id: business.id, is_available: true }).first('id', 'name');
+  const product = await findProduct(business.id, productId);
   return product ? { sent: await startRequest(business, person, 'order', product) } : null;
+}
+
+export const askAbout = (product) => `What would you like to know about ${product.name}?`;
+
+/** "Ask a question" about a product in the Mini App. Null when the product is not sold (any more). */
+export async function ask(business, person, productId) {
+  const product = await findProduct(business.id, productId);
+  if (!product) return null;
+  await rememberVisit(business.id, person.id, product.id);
+  try {
+    await telegram.sendMessage(business.id, String(person.id), askAbout(product), { reply_markup: shopButtons(business, product) });
+    return { sent: true };
+  } catch (err) {
+    if (!(err instanceof UserError)) throw err;
+    return { sent: false };
+  }
 }
 
 const BUTTON = /^(?:(talk|order)|order:([0-9a-f-]{36}))$/;

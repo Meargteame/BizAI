@@ -61,7 +61,7 @@ function checkLength(text) {
 }
 
 /** Nobody has to take over this conversation any more. */
-export const markHandled = (conversationId) => db('conversations').where({ id: conversationId }).update({ handoff_at: null, handoff_reason: null });
+export const markHandled = (conversationId) => db('conversations').where({ id: conversationId }).update({ handoff_at: null, handoff_reason: null, owner_alerted_at: null });
 
 /** A message from the owner. The AI stays quiet afterwards, unless it only writes drafts here. */
 export async function sendReply(business, conv, content) {
@@ -136,10 +136,10 @@ export async function answerWaitingCustomer(conv, { type = 'resumed_chat', visit
   if (waiting?.role !== 'user' || await findReplyProblem(conv)) return;
 
   const history = await loadHistory(conv.id, HISTORY);
-  const { content: text } = history.pop();
+  const { content: text, about } = history.pop();
   const business = await db('businesses').where({ id: conv.business_id }).first();
   const answer = await answerCustomer({
-    business, conversationId: conv.id, channel: conv.channel, messageId: waiting.id, history, text, type, visitor,
+    business, conversationId: conv.id, channel: conv.channel, messageId: waiting.id, history, text, about, type, visitor,
   });
   if (answer.content === null || (answer.status !== 'ok' && !notices) || (await lastMessage(conv.id))?.id !== waiting.id) return;
   await sendToCustomer(conv, answer.role, telegram.fit(answer.content));

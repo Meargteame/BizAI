@@ -2,16 +2,18 @@
 import db from '../db/connection.js';
 import { UserError } from '../http.js';
 import { findOrCreateContact, findOrCreateConversation } from '../lib/channels.js';
+import { reportProblem } from '../lib/alerts.js';
 import { later } from '../lib/later.js';
 import { isUuid } from '../lib/tenant.js';
-import { telegramText } from '../lib/telegramText.js';
+import { telegramFile, telegramText } from '../lib/telegramText.js';
 import { telegramVisitor } from '../lib/visitor.js';
 import * as webhookAuth from '../lib/webhookAuth.js';
 import { acceptMessage, answerSoon, markDue } from './answerSoon.js';
 import { pauseEnd } from './assistant.js';
 import { clearDraft, isDraftMode } from './drafts.js';
-import { sendDraft } from './inbox.js';
+import { answerWaitingCustomer, sendDraft } from './inbox.js';
 import * as telegram from './telegram.js';
+import { aboutOf } from './telegramAbout.js';
 import { findByConnection, isActive, saveConnection } from './telegramAccounts.js';
 import { handleShopButton, isShopButton } from './telegramShop.js';
 
@@ -24,14 +26,14 @@ const findConversation = (business, chatId) => db('conversations')
   .whereNot({ status: 'closed' }).orderBy('created_at', 'desc').first();
 
 /** The owner wrote from their Telegram app. */
-async function storeOwnersMessage(business, message, text) {
+async function storeOwnersMessage(business, botId, message, text) {
   // Without a conversation, the owner is writing to someone who is not a
   // customer here, such as a friend. That is nobody's business.
   const conv = await findConversation(business, message.chat.id);
   if (!conv) return;
   const known = { conversation_id: conv.id, external_id: String(message.message_id) };
   if (await db('messages').where(known).first('id')) return;
-  await db('messages').insert({ ...known, role: 'owner', content: text });
+  await db('messages').insert({ ...known, role: 'owner', content: text, attachment: telegramFile(message, botId) });
   await clearDraft(conv.id);
   await db('conversations').where({ id: conv.id }).update({
     updated_at: new Date(), handoff_at: null, handoff_reason: null,
@@ -40,6 +42,7 @@ async function storeOwnersMessage(business, message, text) {
 }
 
 async function storeCustomersMessage(business, account, message, text) {
+  const about = await aboutOf(business.id, message);
   const { from, chat } = message;
   const { customerId, leadId } = await findOrCreateContact({
     businessId: business.id,
@@ -55,7 +58,7 @@ async function storeCustomersMessage(business, account, message, text) {
   });
   const known = { conversation_id: conversationId, external_id: String(message.message_id) };
   await db('messages').where(known).del(); // from an attempt that was cut short
-  const [stored] = await db('messages').insert({ ...known, role: 'user', content: text }).returning('id');
+  const [stored] = await db('messages').insert({ ...known, role: 'user', content: text, about, attachment: telegramFile(message, account.bot_id) }).returning('id');
   await clearDraft(conversationId);
   await db('conversations').where({ id: conversationId }).update({ updated_at: new Date(), telegram_account_id: account.id });
   await db('analytics_events').insert({
@@ -75,7 +78,7 @@ export async function handleBusinessMessage(business, botId, updateId, message) 
   if (account === 'busy') return 'busy';
   if (!isActive(account)) return null;
   if (String(message.from.id) === account.user_id) {
-    await storeOwnersMessage(business, message, text);
+    await storeOwnersMessage(business, botId, message, text);
     return null;
   }
 
@@ -124,11 +127,27 @@ export async function handleButton(business, botId, query) {
   return handleDraftButton(business, botId, query);
 }
 
+/** "Let the AI answer" under an alert. */
+async function resumeAi(business, conversationId) {
+  const [conv] = await db('conversations').where({ id: conversationId, business_id: business.id, is_public: true })
+    .update({ ai_paused_until: null }).returning('*');
+  if (!conv) return 'This chat was deleted.';
+  later(() => answerWaitingCustomer(conv).catch((err) => {
+    if (err instanceof UserError) console.warn(`Not answered in conversation ${conv.id}: ${err.message}`);
+    else reportProblem('Answer after a pause', err);
+  }));
+  return 'The AI answers this customer again.';
+}
+
 async function handleDraftButton(business, botId, query) {
   const answer = (text, isProblem = false) => telegram.callBot(business.id, botId, 'answerCallbackQuery', { callback_query_id: query.id, text: text.slice(0, 200), show_alert: isProblem });
-  const [, action, messageId] = String(query.data).match(/^(send|skip):([0-9a-f-]{36})$/) || [];
+  const [, action, messageId] = String(query.data).match(/^(send|skip|resume):([0-9a-f-]{36})$/) || [];
   if (!isUuid(messageId) || !business.owner_chat_id || String(query.from?.id) !== business.owner_chat_id) {
     await answer('This button does not work any more.', true);
+    return;
+  }
+  if (action === 'resume') {
+    await answer(await resumeAi(business, messageId));
     return;
   }
 
@@ -147,9 +166,8 @@ async function handleDraftButton(business, botId, query) {
     return;
   }
   await answer(result);
-  if (query.message?.text) {
-    await telegram.callBot(business.id, botId, 'editMessageText', {
-      chat_id: query.message.chat.id, message_id: query.message.message_id, text: telegram.fit(`${query.message.text}\n\n${result}`),
-    });
-  }
+  const { text, caption } = query.message || {};
+  const place = { chat_id: query.message?.chat.id, message_id: query.message?.message_id };
+  if (text) await telegram.callBot(business.id, botId, 'editMessageText', { ...place, text: telegram.fit(`${text}\n\n${result}`) });
+  else if (caption && telegram.canBeCaption(`${caption}\n\n${result}`)) await telegram.callBot(business.id, botId, 'editMessageCaption', { ...place, caption: `${caption}\n\n${result}` });
 }

@@ -6,10 +6,11 @@ import { webVisitor } from '#server/lib/visitor.js';
 import { MAX_MESSAGE_LENGTH, publicLimit } from '#server/lib/publicApi.js';
 import { loadHistory } from '#server/services/ai.js';
 import { answerCustomer } from '#server/services/assistant.js';
+import { cameFrom, findProduct } from '#server/services/telegramAbout.js';
 
 // Public customer chatbot interaction
 export const POST = route(publicLimit, async (req) => {
-  const { message, conversation_id } = req.body;
+  const { message, conversation_id, product_id } = req.body;
   const channel = 'web_widget'; // never trust a caller-supplied channel
   if (typeof message !== 'string' || !message.trim()) {
     return fail(422, 'Message cannot be empty');
@@ -50,15 +51,20 @@ export const POST = route(publicLimit, async (req) => {
   // Fetch message history for context
   const pastMessages = await loadHistory(convId, 16);
 
+  // Someone who came from a product may just write "how much is it?"
+  const product = await findProduct(business.id, product_id);
+  const about = product ? cameFrom(product) : null;
+
   // Save user's message
   const [sentMsg] = await db('messages').insert({
     conversation_id: convId,
     role: 'user',
     content: message.trim(),
+    about,
   }).returning('id');
 
   const answer = await answerCustomer({
-    business, conversationId: convId, channel, messageId: sentMsg.id, history: pastMessages, text: message.trim(),
+    business, conversationId: convId, channel, messageId: sentMsg.id, history: pastMessages, text: message.trim(), about,
     type: 'public_chat', visitor: webVisitor(req, business.id),
   });
   let savedMsg = null;
