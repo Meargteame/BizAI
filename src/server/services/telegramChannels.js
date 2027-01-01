@@ -127,7 +127,8 @@ export async function handlePost(botId, post, { edited = false } = {}) {
     hash: hashOf(text), unclear: unclear.map((p) => p.name),
     products: usable.map(({ name, price, currency, is_available, description }) => ({ name, price, currency, is_available, description })),
   };
-  const isSame = (x, y) => sameName(x.name, y.name) && x.price === y.price && x.currency === y.currency && x.is_available === y.is_available && (x.description || null) === (y.description || null);
+  // Posts read by an earlier version have no description stored: an edit of one must not look like a change to everything
+  const isSame = (x, y) => sameName(x.name, y.name) && x.price === y.price && x.currency === y.currency && x.is_available === y.is_available && (x.description === undefined || (x.description || null) === (y.description || null));
   const saved = await db.transaction(async (trx) => {
     await trx('businesses').where({ id: businessId }).forUpdate().first('id'); // one post at a time
     const now = (await trx('telegram_channel_posts').where(row).first('found'))?.found;

@@ -481,6 +481,14 @@ test('A shop inside Telegram', async (t) => {
     finds({ name: 'Summer dress', price: 2500, description: 'Cotton' });
     await Promise.all([20, 20].map((n) => send({ channel_post: post(n, 'Summer dress\nPrice 2500 birr') }))); // Telegram sends it twice
     assert.strictEqual((await db('products').where({ name: 'Summer dress' })).length, 1);
+
+    // What an earlier version stored has no description: editing such a post must not bring back its old price
+    const row = { message_id: 20 };
+    const { found } = await db('telegram_channel_posts').where(row).first();
+    await db('telegram_channel_posts').where(row).update({ found: JSON.stringify({ ...found, products: found.products.map(({ description, ...p }) => p) }) });
+    await db('products').where({ name: 'Summer dress' }).update({ price: 3000 });
+    await send({ edited_channel_post: post(20, 'Summer dress\nPrice 2500 birr\nCotton') });
+    assert.strictEqual(Number((await db('products').where({ name: 'Summer dress' }).first()).price), 3000);
   });
 
   await t.test('the platform\'s bot finds the shop by the person', async () => {
