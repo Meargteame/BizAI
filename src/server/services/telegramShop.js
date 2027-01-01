@@ -12,6 +12,7 @@ import db from '../db/connection.js';
 import { UserError } from '../http.js';
 import { findOrCreateContact, findOrCreateConversation } from '../lib/channels.js';
 import { later } from '../lib/later.js';
+import { isUuid } from '../lib/tenant.js';
 import { safeEqual } from '../lib/webhookAuth.js';
 import { BUTTON_REPLY, withAbout } from './ai.js';
 import { storePhone } from './contacts.js';
@@ -108,17 +109,27 @@ async function openChat(business, person, about) {
   });
 }
 
+/** The customer's chat on the page. `wantedId` is the one their browser knows, or the ID it has chosen for a new one. */
+async function openPageChat(business, wantedId, title) {
+  const id = isUuid(wantedId) ? wantedId : crypto.randomUUID();
+  const mine = () => db('conversations').where({ id, business_id: business.id, channel: 'web_widget', is_public: true }).first('id');
+  if (await mine()) return id;
+  const row = { business_id: business.id, channel: 'web_widget', title, status: 'open', is_public: true };
+  await db('conversations').insert({ ...row, id }).onConflict('id').ignore();
+  return await mine() ? id : (await db('conversations').insert(row).returning('id'))[0].id; // the ID belongs to another chat
+}
+
 /**
  * An order from the shop's form. `person` is null on the chat page, where the
  * customer is only known by what they write. `details` has a normalized phone.
  * Resolves to { sent, number, conversation_id }; `sent` is false when the bot
  * cannot write to them yet.
  */
-export async function orderFromForm(business, person, wanted, details) {
+export async function orderFromForm(business, person, wanted, details, chatId = null) {
   const lines = await readItems(business, wanted);
   const summary = lines.map((l) => itemLine({ ...l, price: null })).join('\n');
   const conversationId = person ? await openChat(business, person, `Order: ${summary}`)
-    : (await db('conversations').insert({ business_id: business.id, channel: 'web_widget', title: `Order: ${summary}`.slice(0, 80), status: 'open', is_public: true }).returning('id'))[0].id;
+    : await openPageChat(business, chatId, `Order: ${summary}`.slice(0, 80));
   await storePhone(business.id, conversationId, { phone: details.phone, name: details.name, interest: `Order: ${summary}`.slice(0, 500) });
   const conv = await db('conversations').where({ id: conversationId }).first();
   const { order, isNew } = await placeOrder(business, conv, lines, details);

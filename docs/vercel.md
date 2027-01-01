@@ -18,6 +18,10 @@ These go into Vercel under Settings, Environment Variables, **only for Productio
 | `SMTP_URL`, `MAIL_FROM`, `ALERT_EMAIL`, `CONTACT_EMAIL` | optional: email, problem alerts and the privacy page |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TELEGRAM_LOGIN_CLIENT_ID`, `TELEGRAM_LOGIN_CLIENT_SECRET` | optional: sign-in; `.env.example` says how |
 
+| `ADMIN_EMAILS` | your own Google address. Who signs in with it sees **All shops**, where shops are paused and payments checked |
+| `PLAN_PRICE_BIRR`, `PLAN_PAYMENT_INFO`, `TRIAL_DAYS` | only when sellers have to pay: the price of a month, where to send it, and the free days first. Without them everybody uses Sellumi.ai for free |
+| `CRON_SECRET` | optional: a secret, so that only Vercel can start the daily jobs |
+
 Do not set `TRUST_PROXY_HOPS`: Vercel passes on each visitor's real address itself. `PUBLIC_URL` is only needed if the app should use another address than the one Vercel gives it.
 
 ## 2. Create the project
@@ -42,6 +46,7 @@ Every push to the production branch is then built, updates the database and goes
 ## Good to know
 
 - The free Hobby plan is only for personal, non-commercial use by Vercel's terms. Move to Pro before sellers pay.
+- Once a day, at about 8 in the morning in Addis Ababa, Vercel opens `/api/cron/daily`. It sends the weekly reports on Mondays, answers customers who were forgotten, and starts free trials.
 - Vercel keeps logs for an hour on Hobby and a day on Pro. Set `ALERT_EMAIL` so that problems reach you.
 - The region in `vercel.json` (`cle1`, Ohio) must match the database's. If one moves, move the other.
 - Neon makes the backups, but on its free plan you can only go back 6 hours. Change that before you have real customers. Until then, save a copy of your own now and then:

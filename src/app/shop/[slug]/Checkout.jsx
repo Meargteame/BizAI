@@ -2,6 +2,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import api from '@/lib/api';
 import { MAX_QUANTITY, totalOf } from '@/lib/cart';
+import { savedChat } from '@/lib/chatStore';
 import { BottomSheet, formatPrice, Stepper } from './parts';
 
 const DETAILS = 'sellumi_order_details'; // on the customer's own phone, so that nobody types an address twice
@@ -21,6 +22,8 @@ export default function Checkout({ business, slug, telegram, lines, onQuantity, 
     const { name = '', phone = '', address = '' } = savedDetails();
     return { name, phone, address, note: '' };
   });
+  // The chat this order belongs to. A new one gets its ID here, so that sending the form again is still the same order.
+  const [chat] = useState(() => savedChat(slug) || crypto.randomUUID?.());
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const total = totalOf(lines);
@@ -33,7 +36,7 @@ export default function Checkout({ business, slug, telegram, lines, onQuantity, 
     try {
       const { data } = await api.post(`/public/shop/${slug}/order`, {
         ...form, items: lines.map(({ product_id, option_id, quantity }) => ({ product_id, option_id, quantity })),
-        ...(isTelegram && { init_data: telegram.initData }),
+        ...(isTelegram ? { init_data: telegram.initData } : { conversation_id: chat }),
       });
       const { name, phone, address } = form;
       try { localStorage.setItem(DETAILS, JSON.stringify({ name, phone, address })); } catch { /* not allowed */ }

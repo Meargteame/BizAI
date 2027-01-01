@@ -73,7 +73,7 @@ The reports in `docs/` were written before the move to Next.js. Where they say `
 
 4. **Appointments & Bookings**:
    - Schedule and manage customer tastings, consultations, and visits
-   - Status updates: `Pending`, `Confirmed`, `Completed`, `Cancelled`
+   - Status updates: `Pending`, `Confirmed`, `Completed`, `Cancelled`. The customer hears about them in their chat
 
 5. **Live Customer Widget Simulator & Public Link**:
    - Standalone customer view: `http://localhost:5180/c/lucy-coffee`
@@ -197,6 +197,13 @@ It needs `LLM_API_KEY` in `.env` and costs a few cents. It checks amounts, facts
 | `/api/ai/chat` | `POST` | Owner AI co-pilot chat |
 | `/api/ai/follow-up` | `POST` | Generate grounded follow-up message |
 | `/api/ai/generate-promotion`| `POST` | Generate Telegram/Instagram promo |
+| `/api/orders`, `/api/orders/:id` | `GET`, `PUT` | Orders. One that is not confirmed yet can be corrected |
+| `/api/orders/:id/status` | `POST` | Confirm, on the way, delivered, paid or cancel; the customer is told |
+| `/api/team`, `/api/team/invites`, `/api/team/join`, `/api/team/members/:id` | `GET`, `POST`, `DELETE` | Helpers of a shop |
+| `/api/billing` | `GET`, `POST` | The shop's plan, and "I have paid" |
+| `/api/feedback` | `POST` | A message to the people who run Sellumi.ai |
+| `/api/admin`, `/api/admin/...` | `GET`, `PUT` | All shops, payments and feedback. Only for `ADMIN_EMAILS` |
+| `/api/cron/daily` | `GET` | Weekly reports, forgotten answers and free trials |
 | `/api/public/business/:slug` | `GET` | Public business profile for customers |
 | `/api/products/:id/image` | `POST`, `DELETE` | Save a product's picture (a JPEG of at most 1 MB as the body) or remove it |
 | `/api/public/images/:id` | `GET` | A product's picture |

@@ -150,6 +150,20 @@ test('Better every day', async (t) => {
     assert.ok(await db('messages').where({ conversation_id: id, content: 'One more question' }).first());
     assert.strictEqual((await db('appointments').where({ service: 'Fitting' }).first()).conversation_id, id);
 
+    // What the visitor had left goes along, and no second record stays behind
+    const third = (await askPage('And a third')).conversation_id;
+    await request('POST', `/api/public/leads/${slug}`, { body: { name: 'Dawit A', phone: '0911000021', email: 'd@example.com', conversation_id: third } });
+    const { customer_id: visitor } = await db('conversations').where({ id: third }).first();
+    await db('conversations').where({ id }).update({ ai_paused_until: null });
+    await api('POST', `/conversations/${third}/reply`, { content: 'I am here' });
+    await say(`/start chat_${third}`, DAWIT);
+    await until('joined again', async () => !await db('conversations').where({ id: third }).first());
+    const joined = await db('conversations').where({ id }).first();
+    assert.ok(joined.ai_paused_until, 'the owner is still answering');
+    assert.ok(!await db('customers').where({ id: visitor }).first());
+    assert.strictEqual((await db('customers').where({ id: joined.customer_id }).first()).email, 'd@example.com');
+    assert.strictEqual((await db('leads').where({ email: 'd@example.com' }).first()).customer_id, joined.customer_id);
+
     // Somebody else's chat on Telegram, or another shop's, cannot be opened this way
     await say(`/start chat_${id}`, { id: 21, first_name: 'Eve' });
     await new Promise((r) => { setTimeout(r, 200); });
@@ -183,6 +197,7 @@ test('Better every day', async (t) => {
     const before = (await messages()).length;
     await put({ notes: 'Short', status: 'confirmed', date: '2099-03-05', start_time: '09:00' });
     assert.strictEqual((await messages()).length, before, 'nothing changed for the customer');
+    assert.strictEqual((await put({ status: 'pending', seen_status: 'pending' })).status, 409, 'an old page does not undo it');
     await put({ start_time: '11:00' });
     assert.match((await messages()).at(-1).content, /new time: 2099-03-05 at 11:00/);
     assert.strictEqual((await put({ status: 'cancelled' })).body.data.warning, null);

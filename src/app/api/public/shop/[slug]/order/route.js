@@ -22,7 +22,7 @@ export const POST = route(publicLimit, async (req) => {
     if (!details.phone) return fail(422, 'Please write your full phone number, such as 0911 22 33 44.');
     if (!init_data) {
       if (!details.name) return fail(422, 'Please write your name.');
-      return ok(await orderFromForm(business, null, items, details), 201);
+      return ok(await orderFromForm(business, null, items, details, req.body.conversation_id), 201);
     }
   }
   const token = await telegram.tokenFor(business.id);

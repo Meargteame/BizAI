@@ -15,26 +15,27 @@ export default async function PrivacyPage() {
       </header>
       <main className="lp-wrap lp-legal">
         <h1>Privacy</h1>
-        <p>Sellumi.ai helps shops answer their customers. This page says what is saved, who can see it and how to have it deleted. Last changed on 31 December 2026.</p>
+        <p>Sellumi.ai helps shops answer their customers. This page says what is saved, who can see it and how to have it deleted. Last changed on 1 January 2027.</p>
 
         <h2>If you write to a shop</h2>
         <ul>
-          <li><strong>What is saved:</strong> your messages and the answers. On Telegram also your name, username and Telegram number. On WhatsApp also your name and phone number. If you give them, your phone number, email and booking details.</li>
+          <li><strong>What is saved:</strong> your messages and the answers. On Telegram also your name, username and Telegram number. On WhatsApp also your name and phone number. If you give them, your phone number, email, address, and what you order or book.</li>
           <li><strong>Who can see it:</strong> the shop you write to, and the people who run Sellumi.ai when they need to fix a problem. Other shops cannot see it.</li>
           <li><strong>An AI reads your messages.</strong> To write an answer, the newest messages of the chat are sent to Google&apos;s Gemini AI, together with the shop&apos;s information. Do not write passwords, card numbers or health details in a chat.</li>
           <li><strong>The AI can be wrong,</strong> and it decides nothing about you: the shop itself confirms orders and bookings. You can always ask for a person in the chat.</li>
           <li><strong>If you are under 16,</strong> ask a parent before you write.</li>
-          <li><strong>On the chat page</strong>, your browser remembers the chat until you close the tab. Your internet address is used to limit misuse. Only a scrambled form of it is saved, and not with your chat.</li>
+          <li><strong>On the chat page</strong>, your browser remembers the chat for 30 days, so that you find it again. Your internet address is used to limit misuse. Only a scrambled form of it is saved, and not with your chat.</li>
         </ul>
 
         <h2>If you use Sellumi.ai for your shop</h2>
         <ul>
-          <li><strong>What is saved:</strong> your name, email, a scrambled form of your password, your shop&apos;s information, and your customers&apos; chats, contacts and bookings.</li>
+          <li><strong>What is saved:</strong> your name, email, a scrambled form of your password, your shop&apos;s information, and your customers&apos; chats, contacts, orders and bookings. Also the messages you send us, and the number of a payment you report to us.</li>
           <li><strong>If you sign in with Google or Telegram:</strong> your name, your account number there, and your Google email or Telegram username. We cannot see your password, emails or chats there.</li>
           <li><strong>Your Telegram bot:</strong> its token is saved encrypted.</li>
           <li><strong>Your Telegram channel:</strong> if you add the bot to it, new posts are sent to Gemini to find products, and the products, prices and photos are saved. Remove the bot from the channel to stop this.</li>
           <li><strong>Pictures of products:</strong> everybody who has the link can see them, like the rest of your price list.</li>
           <li><strong>Your own Telegram account:</strong> nothing is read until you allow it. Then the chats you share with the bot in Telegram are saved and sent to Gemini to write drafts. You choose the chats in Telegram, and can stop this at any time under Integrations or by sending /stop to our bot. What was saved before stays until you ask us to delete it.</li>
+          <li><strong>Helpers:</strong> people you invite to your shop see its chats, customers and orders until you remove them.</li>
           <li>Tell your customers that an AI helps you to answer, and only add contacts who agree to it.</li>
         </ul>
 

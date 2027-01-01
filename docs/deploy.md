@@ -40,6 +40,8 @@ Fill in at least these. Run `openssl rand -hex 32` once for each secret, and nev
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional, for "Continue with Google"; `.env.example` says how |
 | `TELEGRAM_LOGIN_CLIENT_ID`, `TELEGRAM_LOGIN_CLIENT_SECRET` | optional, for "Continue with Telegram" |
 | `ALERT_EMAIL` | where you want to hear about problems |
+| `ADMIN_EMAILS` | your own Google address: it opens **All shops** |
+| `PLAN_PRICE_BIRR`, `PLAN_PAYMENT_INFO`, `TRIAL_DAYS` | only when sellers have to pay |
 | `CONTACT_EMAIL` | shown on your privacy page, for people who want their data deleted |
 
 `docker-compose.yml` sets `DATABASE_URL`, `PUBLIC_URL`, `PORT` and `TRUST_PROXY_HOPS` itself.
@@ -53,6 +55,12 @@ docker compose up -d --build --wait
 ```
 
 Open `https://your-domain`. The first visit can take a few seconds while the certificate is made. The database is set up on its own.
+
+Weekly reports and free trials need a daily call. Add this to `crontab -e` on the server:
+
+```
+0 5 * * * curl -fsS https://your-domain/api/cron/daily
+```
 
 ## 4. Check that it works
 

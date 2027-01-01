@@ -124,18 +124,18 @@ export const handleConnection = (business, botId, connection) => (
   Number.isSafeInteger(connection?.user?.id) && typeof connection.id === 'string' ? saveConnection(business.id, botId, connection) : null
 );
 
-export const ORDER_BUTTON = /^o:(\w+):([0-9a-f-]{36})$/;
+export const ORDER_BUTTON = /^o:(\w+):([0-9a-f-]{36})(?::([0-9a-z]{1,11}))?$/;
 
 /** The owner pressed "Confirm", "Paid" or the like under an order. */
 async function handleOrderButton(business, botId, query) {
   const answer = (text, isProblem = false) => telegram.callBot(business.id, botId, 'answerCallbackQuery', { callback_query_id: query.id, text: text.slice(0, 200), show_alert: isProblem });
-  const [, action, orderId] = query.data.match(ORDER_BUTTON);
+  const [, action, orderId, version] = query.data.match(ORDER_BUTTON); // the version is how the order was when the button was made
   if (!isUuid(orderId) || !ORDER_ACTIONS.includes(action) || !business.owner_chat_id || String(query.from?.id) !== business.owner_chat_id) {
     await answer('This button does not work any more.', true);
     return;
   }
   try {
-    const { warning } = await changeOrder(business, orderId, action);
+    const { warning } = await changeOrder(business, orderId, action, { seen: version ? new Date(parseInt(version, 36)) : null });
     await answer(warning || 'Done', !!warning);
   } catch (err) {
     if (!(err instanceof UserError)) throw err;

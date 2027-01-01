@@ -67,7 +67,7 @@ export default function OrderModal({ order, onChanged, onClose }) {
     setBusy(true);
     setProblem('');
     try {
-      const { data } = await api.post(`/orders/${order.id}/status`, { action });
+      const { data } = await api.post(`/orders/${order.id}/status`, { action, ...(action === 'confirm' && { seen: order.updated_at }) });
       onChanged(data.data.order);
       if (data.data.warning) setProblem(data.data.warning);
     } catch (err) {

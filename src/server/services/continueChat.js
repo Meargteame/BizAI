@@ -24,6 +24,23 @@ async function customerFor(business, conv, from) {
   });
 }
 
+/**
+ * What the visitor left on the page goes to who they are on Telegram. Their
+ * first record is deleted when nothing else needs it, so that deleting the
+ * customer later leaves nothing behind.
+ */
+async function joinCustomers(trx, { id, customer_id: from }, to) {
+  if (!from || from === to) return;
+  if (await trx('conversations').where({ customer_id: from }).whereNot({ id }).first('id') || await trx('channel_identities').where({ customer_id: from }).first('id')) return;
+  const visitor = await trx('customers').where({ id: from }).first('phone', 'email');
+  for (const column of ['phone', 'email']) {
+    if (visitor[column]) await trx('customers').where({ id: to }).whereNull(column).update({ [column]: visitor[column], updated_at: new Date() });
+  }
+  for (const table of ['leads', 'orders', 'appointments']) await trx(table).where({ customer_id: from }).update({ customer_id: to });
+  await trx('conversations').where({ id }).update({ customer_id: to });
+  await trx('customers').where({ id: from }).del();
+}
+
 /** Moves the chat to Telegram. Resolves to whether there was one. */
 export async function continueInTelegram(business, from, conversationId) {
   const conv = isUuid(conversationId) && await db('conversations').where({ id: conversationId, business_id: business.id, channel: 'web_widget', is_public: true }).first();
@@ -32,13 +49,13 @@ export async function continueInTelegram(business, from, conversationId) {
   return db.transaction(async (trx) => {
     const mine = () => trx('conversations').where({ id: conv.id, channel: 'web_widget' });
     if (!await mine().forUpdate().first('id')) return true; // pressed twice
-    const phone = conv.customer_id && conv.customer_id !== customerId ? (await trx('customers').where({ id: conv.customer_id }).first('phone'))?.phone : null;
-    if (phone) await trx('customers').where({ id: customerId }).whereNull('phone').update({ phone, updated_at: new Date() });
     await trx('orders').where({ conversation_id: conv.id }).update({ customer_id: customerId });
     await trx('appointments').where({ conversation_id: conv.id }).update({ customer_id: customerId });
 
+    await joinCustomers(trx, conv, customerId);
+
     const chat = { business_id: business.id, channel: 'telegram', external_chat_id: String(from.id), customer_id: customerId };
-    const open = await trx('conversations').where(chat).whereNot({ status: 'closed' }).orderBy('created_at', 'desc').forUpdate().first('id', 'handoff_at', 'handoff_reason');
+    const open = await trx('conversations').where(chat).whereNot({ status: 'closed' }).orderBy('created_at', 'desc').forUpdate().first('id', 'handoff_at', 'handoff_reason', 'ai_paused_until');
     if (!open) {
       await mine().update({ ...chat, lead_id: conv.lead_id || leadId, updated_at: new Date() });
       return true;
@@ -46,6 +63,7 @@ export async function continueInTelegram(business, from, conversationId) {
     for (const table of ['messages', 'orders', 'appointments', 'owner_alerts']) await trx(table).where({ conversation_id: conv.id }).update({ conversation_id: open.id });
     await trx('conversations').where({ id: open.id }).update({
       updated_at: new Date(), ...(conv.handoff_at && !open.handoff_at && { handoff_at: conv.handoff_at, handoff_reason: conv.handoff_reason }),
+      ...(conv.ai_paused_until > (open.ai_paused_until || 0) && { ai_paused_until: conv.ai_paused_until }), // the owner is answering
     });
     await mine().del();
     return true;

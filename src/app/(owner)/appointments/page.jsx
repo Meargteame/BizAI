@@ -6,6 +6,7 @@ import { Avatar, Chips, Empty, Field, ListState, Modal } from '@/components/ui/p
 import api from '@/lib/api';
 import { dayLabel, localDate } from '@/lib/format';
 import useLoad from '@/lib/useLoad';
+import usePolling from '@/lib/usePolling';
 import { CalendarIcon, PlusIcon, EditIcon, TrashIcon } from '@/components/icons/Icons';
 
 const STATUS_BADGE = { pending: 'warning', confirmed: 'success', completed: 'info', cancelled: 'muted' };
@@ -35,7 +36,7 @@ function AppointmentModal({ appt, onClose, onSaved }) {
     }
     setLoading(true);
     try {
-      const { data } = editing ? await api.put(`/appointments/${appt.id}`, form) : await api.post('/appointments', form);
+      const { data } = editing ? await api.put(`/appointments/${appt.id}`, { ...form, seen_status: appt.status }) : await api.post('/appointments', form);
       onSaved(data.data.warning);
     } catch (err) {
       setError(err.response?.data?.error || 'Failed to save appointment');
@@ -106,6 +107,7 @@ function groupByDay(appointments, newestFirst) {
 
 export default function AppointmentsPage() {
   const { data, loading, reload, setData } = useLoad('/appointments');
+  usePolling(reload, 15000); // it can be confirmed in Telegram meanwhile
   const [modal, setModal] = useState(null);
   const [show, setShow] = useState('upcoming');
   const [error, setError] = useState('');
@@ -117,11 +119,12 @@ export default function AppointmentsPage() {
     setError('');
     setConfirming(appt.id);
     try {
-      const { data: { data: saved } } = await api.put(`/appointments/${appt.id}`, { status: 'confirmed' });
+      const { data: { data: saved } } = await api.put(`/appointments/${appt.id}`, { status: 'confirmed', seen_status: appt.status });
       setData(as => as.map(a => (a.id === appt.id ? { ...a, status: saved.status } : a)));
       setError(saved.warning || '');
     } catch (err) {
       setError(err.response?.data?.error || 'The appointment could not be confirmed. Please try again.');
+      reload();
     }
     setConfirming(null);
   };

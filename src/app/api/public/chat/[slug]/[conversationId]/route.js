@@ -12,6 +12,7 @@ import { findBusinessByUsername } from '#server/services/usernames.js';
 export const GET = route(visitorLimit('public-chat', config.publicRateLimitPerMinute * 10), async (req) => {
   const { slug, conversationId } = req.params;
   const business = isUuid(conversationId) && await findBusinessByUsername(slug);
+  if (isUuid(conversationId) && !business) return fail(403, 'This shop is closed at the moment'); // the chat itself is not gone
   const conversation = business && await db('conversations')
     .where({ id: conversationId, business_id: business.id, is_public: true, channel: 'web_widget' })
     .first('id', 'lead_id');

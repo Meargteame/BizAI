@@ -63,7 +63,25 @@ A customer can order in a chat with the AI, or in your shop window with **Order*
 
 Nothing is final until you confirm it. Customers pay you directly, and you check the money yourself: a photo of a receipt is no proof.
 
+Sizes and colours: open a product under **Products** and add them. You can mark each one as sold out.
+
 To stop taking orders, open **Settings** and take the tick off **Take orders**.
+
+## Appointments
+
+A customer asks for a time on your chat page. Press **Confirm** or **Cancel** in Telegram or under **Appointments**. The customer gets a message. If you change the time later, they hear that too.
+
+## Let somebody help you
+
+Open **Settings**, **Team**, and press **Invite a helper**. Send the link to one person. They can answer customers and manage orders, appointments and products. They cannot change your settings or see payments.
+
+## Every Monday
+
+If alerts are on, you get a short report in Telegram: your chats, orders and sales of last week. To stop it, press **Stop these reports** under it.
+
+## Questions
+
+Open **Help** in the menu. There you can also write to us.
 
 ## What the AI does not do
 
@@ -73,6 +91,7 @@ To stop taking orders, open **Settings** and take the tick off **Take orders**.
 
 ## How to stop
 
+- **The whole shop:** open **Settings**, take the tick off **The AI answers my customers** and press **Save changes**. Customers hear that you will answer, and you get the alerts.
 - **One chat:** open it under **Conversations** and press **Pause AI**. This pauses it for 12 hours. Where you use drafts, just press **Skip**.
 - **Your own Telegram:** send **/stop** to our bot, or press **Manage** and **Stop** on **Integrations**. Both also turn off your alerts. **/stop** also ends the channels you added.
 - **Your shop's bot:** press **Manage** and **Disconnect** on **Integrations**. **/stop** does not stop this bot.

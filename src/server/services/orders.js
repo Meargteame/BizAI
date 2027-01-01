@@ -125,10 +125,15 @@ export async function placeOrder(business, conv, lines, { name = null, phone = n
       customer_name: name || kept.customer_name || customer?.name || null, phone: phone || kept.phone || customer?.phone || null,
       address: address || kept.address || null, note: note || kept.note || null,
     };
+    // What the shop has corrected stays, also when the customer adds an address or changes how many.
+    if (replace) {
+      const before = (l) => openItems.find((i) => i.product_id === l.product_id && i.option_id === l.option_id)?.price;
+      lines = lines.map((l) => ({ ...l, price: before(l) ?? l.price }));
+    }
     const isSame = open && signatureOf(open, openItems) === signatureOf(details, lines);
     if (isSame && (replace || isRecent)) return { order: { ...before, items: openItems }, isNew: false, isChanged: false };
 
-    const values = { ...details, customer_id, currency: lines[0].currency, total: totalOf(lines, kept.delivery_fee), updated_at: new Date() };
+    const values = { ...details, customer_id, currency: (replace && open?.currency) || lines[0].currency, total: totalOf(lines, kept.delivery_fee), updated_at: new Date() };
     let order;
     if (replace && open) {
       [order] = await trx('orders').where({ id: open.id }).update(values).returning('*');
@@ -170,7 +175,7 @@ const BUTTONS = {
 export const canDo = (order, action) => ACTIONS[action].from.includes(order.status) && (ACTIONS[action].paid === undefined || !!order.paid_at !== ACTIONS[action].paid);
 
 export function orderButtons(order) {
-  const button = (action) => ({ text: BUTTONS[action], callback_data: `o:${action}:${order.id}` });
+  const button = (action) => ({ text: BUTTONS[action], callback_data: `o:${action}:${order.id}${action === 'confirm' ? `:${order.updated_at.getTime().toString(36)}` : ''}` });
   const row = ['confirm', 'on_the_way', 'delivered', 'paid'].filter((a) => canDo(order, a)).map(button);
   return [
     ...(row.length ? [row] : []),
@@ -242,16 +247,18 @@ export async function tellChat(business, conversationId, text) {
   }
 }
 
-/** Resolves to { order, warning }. With `silent` the customer gets no message. Throws a UserError when the order is no longer where this is possible. */
-export async function changeOrder(business, id, action, { silent = false } = {}) {
+/** Resolves to { order, warning }. `seen` is the updated_at of the order as the owner saw it. With `silent` the customer gets no message. Throws a UserError when the order is no longer where this is possible. */
+export async function changeOrder(business, id, action, { silent = false, seen = null } = {}) {
   const { from, to, paid } = ACTIONS[action];
   const query = db('orders').where({ business_id: business.id, id }).whereIn('status', from);
+  if (seen) query.whereRaw("date_trunc('milliseconds', updated_at) = ?", [seen]);
   if (paid !== undefined) query[paid ? 'whereNull' : 'whereNotNull']('paid_at');
   const [changed] = await query.update({
     updated_at: new Date(), ...(to && { status: to }), ...(action === 'confirm' && { confirmed_at: new Date() }), ...(paid !== undefined && { paid_at: paid ? new Date() : null }),
   }).returning('id');
   const order = await findOrder(business.id, id);
   if (!order) throw new UserError(404, 'Order not found');
+  if (!changed && seen && from.includes(order.status) && order.updated_at.getTime() !== seen.getTime()) throw new UserError(409, `Order #${order.number} has changed. Look at it again, then confirm it.`);
   if (!changed) throw new UserError(409, `Order #${order.number} is ${STATUS_TEXT[order.status]}${order.paid_at ? ' and paid' : ''} already.`);
 
   if (action === 'confirm' && order.customer_id) {
@@ -306,10 +313,12 @@ export const isGroup = (conv) => String(conv.external_chat_id || '').startsWith(
 
 /** The latest orders of the person in this conversation, newest first. */
 export async function ordersIn(conversationId) {
-  const conv = await db('conversations').where({ id: conversationId }).first('id', 'business_id', 'customer_id', 'external_chat_id');
+  const conv = await db('conversations').where({ id: conversationId }).first('id', 'business_id', 'customer_id', 'external_chat_id', 'channel');
   if (!conv || isGroup(conv)) return []; // others read along there
+  // On the chat page anybody can type anybody's number, so there and from there only this chat counts.
+  const isKnown = conv.customer_id && conv.channel !== 'web_widget';
   const orders = await db('orders').where({ business_id: conv.business_id })
-    .where((q) => { q.where({ conversation_id: conv.id }); if (conv.customer_id) q.orWhere({ customer_id: conv.customer_id }); })
+    .where((q) => { q.where({ conversation_id: conv.id }); if (isKnown) q.orWhere((or) => or.where({ customer_id: conv.customer_id }).whereNot({ channel: 'web_widget' })); })
     .orderBy('number', 'desc').limit(3);
   const items = orders.length ? await loadItems(orders.map((o) => o.id)) : [];
   return orders.map((o) => ({ ...o, items: items.filter((i) => i.order_id === o.id) }));

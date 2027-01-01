@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { connection } from 'next/server';
 import config from '#server/config.js';
+import { billing } from '#server/services/shopStatus.js';
 
 export const metadata = { title: 'Terms of Service — Sellumi.ai', description: 'The rules for using Sellumi.ai, for shops and for their customers.' };
 
@@ -8,6 +9,7 @@ export const metadata = { title: 'Terms of Service — Sellumi.ai', description:
 export default async function TermsPage() {
   await connection(); // the address below comes from the server's settings, which a build does not know
   const email = config.contactEmail;
+  const terms = billing();
   return (
     <div className="lp">
       <header className="lp-nav lp-wrap">
@@ -45,7 +47,9 @@ export default async function TermsPage() {
         <p>Your shop&apos;s information and chats stay yours. You allow us to save them and use them, also through the companies named on the privacy page, only as needed to run the service for you. The Sellumi.ai software, name and design stay ours.</p>
 
         <h2>Price</h2>
-        <p>Using Sellumi.ai is free at the moment, within its daily limits. If that changes, we will tell you before you have to pay anything, and you can decide then.</p>
+        {terms
+          ? <p>New shops try Sellumi.ai free for {terms.trial_days} days. After that it costs {terms.price.toLocaleString('en-US')} Birr a month, paid in advance. Nothing is taken from you by itself. When a plan has ended, the AI stops answering a few days later, and your shop and its chats stay. If the price changes, we will tell you first.</p>
+          : <p>Using Sellumi.ai is free at the moment, within its daily limits. If that changes, we will tell you before you have to pay anything, and you can decide then.</p>}
 
         <h2>Stopping</h2>
         <p>You can stop at any time and delete your account with everything in it under Settings, Account. We can pause or close an account that breaks these rules or puts others in danger. When we can, we will tell you why, and first give you the chance to put it right.</p>

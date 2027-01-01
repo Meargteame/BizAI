@@ -232,6 +232,38 @@ test('Orders', async (t) => {
     await api('PUT', '/business', { takes_orders: true });
   });
 
+  await t.test('a browser order joins the open chat, sent twice it is one, and only what was seen is confirmed', async () => {
+    const chat = (await request('POST', `/api/public/chat/${shop.business.slug}`, { body: { message: 'Hi' } })).body.data.conversation_id;
+    const body = { items: [{ product_id: bag.id, quantity: 1 }], phone: '0933445567', name: 'Marta', conversation_id: chat };
+    assert.strictEqual((await form(body)).body.data.conversation_id, chat);
+    const fresh = { ...body, conversation_id: crypto.randomUUID() };
+    const sent = await Promise.all([form(fresh), form(fresh), form(fresh)]);
+    assert.strictEqual(new Set(sent.map((r) => r.body.data.number)).size, 1, 'pressed again after the connection broke');
+    assert.strictEqual(sent[0].body.data.conversation_id, fresh.conversation_id);
+    const foreign = (await request('POST', `/api/public/chat/${other.business.slug}`, { body: { message: 'Hi' } })).body.data.conversation_id;
+    const apart = (await form({ ...body, conversation_id: foreign })).body.data.conversation_id;
+    assert.notStrictEqual(apart, foreign);
+
+    // The owner lowers the price; then the customer writes only an address
+    const { placeOrder } = await import('#server/services/orders.js');
+    const order = (await orders()).find((o) => o.conversation_id === chat);
+    const { items } = (await api('GET', `/orders/${order.id}`)).body.data;
+    await api('PUT', `/orders/${order.id}`, { items: [{ id: items[0].id, quantity: 1, price: 700 }] });
+    const seen = (await api('GET', `/orders/${order.id}`)).body.data.updated_at;
+    const business = await db('businesses').where({ id: businessId }).first();
+    await placeOrder(business, await db('conversations').where({ id: chat }).first(), [{ product_id: bag.id, option_id: null, name: 'Bag', option: null, price: '900', currency: 'ETB', quantity: 2 }], { address: 'CMC' }, { replace: true });
+    const now = (await api('GET', `/orders/${order.id}`)).body.data;
+    assert.strictEqual(Number(now.total), 1400, 'the corrected price stays');
+    const confirm = (version) => api('POST', `/orders/${order.id}/status`, { action: 'confirm', seen: version });
+    assert.match((await confirm(seen)).body.error, /has changed/);
+    await press(`o:confirm:${order.id}:${new Date(seen).getTime().toString(36)}`);
+    assert.match(lastAnswer().text, /has changed/);
+    assert.strictEqual((await confirm(now.updated_at)).status, 200);
+    const ids = [chat, fresh.conversation_id, apart];
+    for (const id of ids) await api('DELETE', `/conversations/${id}`);
+    await db('orders').where({ id: order.id }).del();
+  });
+
   await t.test('an order stays when the customer cannot be told', async () => {
     const order = (await orders()).find((o) => o.number === 4);
     telegram.handler = (call) => (call.params.chat_id === '9' ? { ok: false, error_code: 403 } : works(call));

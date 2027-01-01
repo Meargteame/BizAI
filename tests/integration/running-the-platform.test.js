@@ -42,10 +42,12 @@ test('Running the platform', async (t) => {
   });
 
   await t.test('a paused shop is closed, and opens again', async () => {
+    const chat = (await ask()).body.data.conversation_id;
     const change = (body) => api('PUT', `/admin/shops/${id}`, boss, body);
     assert.strictEqual((await change({ paused: true, reason: 'Fake goods' })).status, 200);
     assert.strictEqual((await request('GET', `/api/public/business/${shop.business.slug}`)).status, 404);
     assert.strictEqual((await ask()).status, 404);
+    assert.strictEqual((await request('GET', `/api/public/chat/${shop.business.slug}/${chat}`)).status, 403, 'the page keeps the chat');
     const { business } = await me();
     assert.deepStrictEqual([business.plan.problem, business.plan.reason], ['paused', 'Fake goods']);
     for (const key of ['ai_daily_limit_usd', 'paused_at', 'pause_reason', 'reported_on']) assert.ok(!(key in business), key);

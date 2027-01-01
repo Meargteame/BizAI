@@ -29,6 +29,9 @@ export const PUT = route(member, async (req) => {
   if (formatError) return fail(422, formatError);
   if (status !== undefined && !STATUSES.includes(status)) return fail(422, `Status must be one of: ${STATUSES.join(', ')}`);
 
+  // It was confirmed or cancelled in Telegram while the page was open.
+  if (req.body.seen_status !== undefined && req.body.seen_status !== apt.status) return fail(409, `This appointment is ${apt.status} now. Please look at it again.`);
+
   const updates = { updated_at: new Date() };
   if (customer_id !== undefined) updates.customer_id = customer_id;
   if (service !== undefined) updates.service = service;
