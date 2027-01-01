@@ -40,7 +40,6 @@ Everything still to build, in this order. An item is ticked only when it is buil
 
 ## Group 6: before launch
 Done one at a time, from the top.
-- [ ] 6.1 Amharic for customers: the shop window and the chat page in Amharic or English, chosen by the customer
 - [ ] 6.2 More than one photo for each product
 - [ ] 6.3 Delivery prices by area, added to the total before the customer orders
 - [ ] 6.4 How many are left: counted down by confirmed orders, sold out at zero
@@ -52,6 +51,7 @@ What those shops ask for can change this order.
 - [ ] 7.3 "Order again" for returning customers
 - [ ] 7.4 Messages about new products, only to customers who agreed to them
 - [ ] 7.5 Ratings from customers whose order was delivered
+- [ ] 7.6 Amharic for customers: the shop window and the chat page in Amharic or English, chosen by the customer, once a native speaker can check the words (was 6.1)
 
 ## Needs a person, not code
 - [ ] OK to go live: `finish-app` into `stage-2-foundations`, with a backup of the live database first
