@@ -279,24 +279,43 @@ async function download(businessId, botId, fileId, maxBytes = MAX_DOWNLOAD) {
 
 const canBeCaption = (text) => text.length <= MAX_CAPTION;
 
+const ALBUM_TIMEOUT_MS = 20000; // Telegram loads every picture before it answers
+
+/**
+ * Sends pictures: one with `text` and buttons under it, or several together.
+ * Under several, Telegram allows no buttons, so their text has to follow. Null
+ * when nothing was sent, otherwise { confirmed, textSent }. `confirmed` is
+ * false when Telegram did not answer, so they may have arrived.
+ */
+async function sendPictures(token, { reply_markup, ...chat }, photos, text = '') {
+  if (photos.length > 1) {
+    const { ok, code } = await call(token, 'sendMediaGroup', { ...chat, media: photos.map((media) => ({ type: 'photo', media })) }, ALBUM_TIMEOUT_MS);
+    if (ok || code === null) return { confirmed: ok, textSent: false };
+  }
+  // Telegram refuses all of them when it cannot load one. Then the first is better than none.
+  if (photos.length && canBeCaption(text)) {
+    const { ok, code } = await call(token, 'sendPhoto', { ...chat, reply_markup, photo: photos[0], caption: text });
+    if (ok || code === null) return { confirmed: ok, textSent: true };
+  }
+  return null;
+}
+
 /**
  * Resolves to { confirmed, withPhoto }. `confirmed` is false when Telegram did
  * not answer, so the message may have arrived. Throws a UserError when it was
  * certainly not sent. With `account` it is written in the name of the person
- * whose account that is, see telegramAccounts.js. `photo` and `reply_markup`
- * come from telegramShop.js; a photo that Telegram refuses is left out.
+ * whose account that is, see telegramAccounts.js. `photos` and `reply_markup`
+ * come from telegramShop.js; photos that Telegram refuses are left out.
  */
-async function sendMessage(businessId, chatId, text, { account = null, photo = null, reply_markup } = {}) {
+async function sendMessage(businessId, chatId, text, { account = null, photos = [], reply_markup } = {}) {
   const connectionId = account?.connection_id;
   const token = await tokenFor(businessId, account?.bot_id);
   if (!token) throw new UserError(409, 'Connect your Telegram bot under Integrations to reply here.');
   const common = { chat_id: chatId, business_connection_id: connectionId, reply_markup };
-  if (photo && canBeCaption(text)) {
-    const sent = await call(token, 'sendPhoto', { ...common, photo, caption: text });
-    if (sent.ok || sent.code === null) return { confirmed: sent.ok, withPhoto: true };
-  }
+  const pictures = await sendPictures(token, common, photos, text);
+  if (pictures?.textSent) return { confirmed: pictures.confirmed, withPhoto: true };
   const { ok, code } = await call(token, 'sendMessage', { ...common, text });
-  if (ok || code === null) return { confirmed: ok, withPhoto: false };
+  if (ok || code === null) return { confirmed: ok && pictures?.confirmed !== false, withPhoto: !!pictures };
   return refuse(code, account);
 }
 
@@ -327,4 +346,4 @@ async function isConnectedBot(businessId, botId) {
   return !!(await db('channel_connections').where({ business_id: businessId, channel: 'telegram', external_id: botId }).first('id'));
 }
 
-export { PLATFORM_BOT_ID, mayWorkLater, tokenFor, getPlatformBot, hasPlatformBot, platformWebhookUrl, registerPlatformBot, refreshShopBots, shopUrl, draftSender, download, canBeCaption, callBot, fit, canConnect, getConnection, isConnectedBot, connect, disconnect, dropBot, sendMessage, sendPhoto };
+export { PLATFORM_BOT_ID, mayWorkLater, tokenFor, getPlatformBot, hasPlatformBot, platformWebhookUrl, registerPlatformBot, refreshShopBots, shopUrl, draftSender, download, canBeCaption, callBot, fit, canConnect, getConnection, isConnectedBot, connect, disconnect, dropBot, sendMessage, sendPhoto, sendPictures };

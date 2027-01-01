@@ -40,7 +40,7 @@ Everything still to build, in this order. An item is ticked only when it is buil
 
 ## Group 6: before launch
 Done one at a time, from the top.
-- [ ] 6.2 More than one photo for each product
+- [x] 6.2 More than one photo for each product
 - [ ] 6.3 Delivery prices by area, added to the total before the customer orders
 - [x] 6.4 How many are left: counted down by confirmed orders, sold out at zero
 - [ ] 6.5 Return, refund and delivery terms, shown to the customer before they order [1]

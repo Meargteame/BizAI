@@ -2,7 +2,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import api from '@/lib/api';
 import { MAX_QUANTITY } from '@/lib/cart';
-import { BottomSheet, cardPrice, formatPrice, isSoldOut, Picture, Stepper } from './parts';
+import Gallery from './Gallery';
+import { BottomSheet, cardPrice, formatPrice, isSoldOut, Stepper } from './parts';
 
 /** One product, with what the customer can do about it. `telegram` is undefined until Telegram's script has run. */
 export default function ProductSheet({ product, slug, telegram, canOrder, lines, onAdd, onClose }) {
@@ -42,7 +43,7 @@ export default function ProductSheet({ product, slug, telegram, canOrder, lines,
   const quiet = canOrder && !soldOut ? 'sh-btn sh-btn--quiet' : 'sh-btn';
   return (
     <BottomSheet titleId="sh-sheet-name" telegram={telegram} onClose={onClose}>
-      <Picture product={product} />
+      <Gallery product={product} />
       <h2 id="sh-sheet-name">{product.name}</h2>
       <strong className="sh-price">{option ? formatPrice(price, product.currency) : cardPrice(product)}</strong>
       {product.description && <p>{product.description}</p>}

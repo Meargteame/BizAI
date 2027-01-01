@@ -3,11 +3,12 @@ import { member } from '#server/auth.js';
 import { fail, ok, route } from '#server/http.js';
 import { readOptions, saveOptions, withOptions } from '#server/services/productOptions.js';
 import { readStock } from '#server/services/stock.js';
+import { withPictures } from '#server/services/productImages.js';
 
 export const GET = route(member, async (req) => {
   const product = await db('products').where({ id: req.params.id, business_id: req.businessId }).first();
   if (!product) return fail(404, 'Product not found');
-  return ok((await withOptions([product]))[0]);
+  return ok((await withPictures(await withOptions([product])))[0]);
 });
 
 export const PUT = route(member, async (req) => {
@@ -36,7 +37,7 @@ export const PUT = route(member, async (req) => {
     await mine().update(updates);
     await mine().where({ stock: 0 }).update({ is_available: false }); // also when the last one was sold while this was being edited
     if (options) await saveOptions(trx, req.businessId, product.id, options);
-    return (await withOptions([await mine().first()], trx))[0];
+    return (await withPictures(await withOptions([await mine().first()], trx), trx))[0];
   });
   return ok(updated);
 });

@@ -750,6 +750,16 @@ h1, h2, h3, h4, h5 { font-family: var(--font-heading); font-weight: 600; line-he
 /* Product pictures */
 .bz-thumb { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; object-fit: cover; border-radius: var(--radius-sm); background: var(--bg-elevated); color: var(--text-muted); }
 .bz-thumb--large { width: 72px; height: 72px; }
+
+/* The pictures in the product form */
+.bz-pictures { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 8px; }
+.bz-picture { position: relative; }
+.bz-picture-show { display: block; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; cursor: pointer; }
+.bz-picture-show:disabled { cursor: default; }
+.bz-picture:first-of-type:not(:only-of-type)::after { content: 'First'; position: absolute; left: 4px; bottom: 4px; padding: 0 6px; border-radius: 6px; font-size: 11px; font-weight: 600; color: #fff; background: rgba(0, 0, 0, .65); pointer-events: none; }
+.bz-picture-remove, .bz-picture-add { display: grid; place-items: center; padding: 0; color: var(--text-secondary); cursor: pointer; }
+.bz-picture-remove { position: absolute; top: -8px; right: -8px; width: 24px; height: 24px; border: 1px solid var(--border-hover); border-radius: 50%; background: var(--bg-elevated); }
+.bz-picture-add { width: 72px; height: 72px; border: 1px dashed var(--border-hover); border-radius: var(--radius-sm); background: none; }
 /* A fixed box, so the chat does not jump when the picture arrives */
 .bz-msg-image { display: block; width: 220px; max-width: 100%; aspect-ratio: 1; object-fit: contain; margin-bottom: 4px; border-radius: 12px; background: var(--bg-elevated); }
 .bz-msg-image[hidden] { display: none; }

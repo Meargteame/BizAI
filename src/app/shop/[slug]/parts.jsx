@@ -34,10 +34,10 @@ export function cardPrice(product) {
 export const isSoldOut = (product) => product.options?.length > 0 && !product.options.some((o) => o.is_available);
 
 /** The product's picture, or its first letter when there is none or it does not load. */
-export function Picture({ product }) {
+export function Picture({ product, alt = '' }) {
   const [broken, setBroken] = useState(false);
   if (!product.image_url || broken) return <span className="sh-picture" aria-hidden="true">{initial(product.name)}</span>;
-  return <img className="sh-picture" src={product.image_url} alt="" loading="lazy" onError={() => setBroken(true)} />;
+  return <img className="sh-picture" src={product.image_url} alt={alt} loading="lazy" onError={() => setBroken(true)} />;
 }
 
 export function Stepper({ name, value, min = 1, max, onChange }) {

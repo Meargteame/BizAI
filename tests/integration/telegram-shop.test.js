@@ -33,7 +33,7 @@ test('A shop inside Telegram', async (t) => {
     throw new Error(`Never happened: ${what}`);
   };
   const addProduct = async (name, price, who = shop) => (await owner('POST', '/products', { name, price }, who)).body.data;
-  const upload = (id, raw = JPEG, who = shop) => request('POST', `/api/products/${id}/image`, { token: who.token, raw, headers: { 'Content-Type': 'image/jpeg' } });
+  const upload = (id, raw = JPEG, who = shop) => request('POST', `/api/products/${id}/images`, { token: who.token, raw, headers: { 'Content-Type': 'image/jpeg' } });
   let updateId = 1;
   const send = (body) => request('POST', `/api/integrations/telegram/webhook?business_id=${businessId}&bot_id=888000`, {
     headers: { 'X-Telegram-Bot-Api-Secret-Token': telegramSecretFor(businessId, '888000') }, body: { update_id: updateId++, ...body },
@@ -56,28 +56,58 @@ test('A shop inside Telegram', async (t) => {
     assert.deepStrictEqual(calls('setChatMenuButton').at(-1).params.menu_button, { type: 'web_app', text: 'Shop', web_app: { url: `https://bizai.example/shop/${shop.business.slug}` } });
   });
 
-  await t.test('a picture can be uploaded, seen by everybody, replaced and removed', async () => {
+  /** Keeps these pictures of a product, in this order. */
+  const arrange = (id, pictures, who = shop) => owner('PUT', `/products/${id}/images`, { pictures }, who);
+  const picturesOf = async (id) => (await db('product_images').where({ product_id: id }).orderBy('sort_order')).map((row) => `/api/public/images/${row.id}`);
+  const firstPicture = async (id) => (await db('products').where({ id }).first()).image_url;
+
+  await t.test('pictures can be uploaded, seen by everybody, put in order and removed', async () => {
     assert.strictEqual((await upload(shoes.id, Buffer.from('<svg onload=alert(1)>'.repeat(20)))).status, 422);
     assert.strictEqual((await upload(shoes.id, Buffer.concat([JPEG, Buffer.alloc(1024 * 1024)]))).status, 413);
     assert.strictEqual((await upload(theirs.id)).status, 404);
     assert.strictEqual((await upload('nothing')).status, 404);
-    const first = (await upload(shoes.id)).body.data.image_url;
+    const first = (await upload(shoes.id)).body.data.url;
     const seen = await fetch(app.url + first);
     assert.deepStrictEqual(Buffer.from(await seen.arrayBuffer()), JPEG);
     assert.strictEqual(seen.headers.get('content-type'), 'image/jpeg');
     assert.strictEqual(seen.headers.get('x-content-type-options'), 'nosniff');
     assert.match(seen.headers.get('cache-control'), /immutable/);
     assert.strictEqual((await fetch(`${app.url}${first}?1`)).status, 404, 'would get past the cache');
-    const second = (await upload(shoes.id)).body.data.image_url;
-    assert.notStrictEqual(first, second);
-    assert.strictEqual((await fetch(app.url + first)).status, 404);
-    assert.strictEqual((await owner('DELETE', `/products/${shoes.id}/image`)).status, 200);
+    const second = (await upload(shoes.id)).body.data.url;
+    const third = (await upload(shoes.id)).body.data.url;
+    assert.deepStrictEqual(await picturesOf(shoes.id), [first, second, third]);
+    assert.strictEqual(await firstPicture(shoes.id), first);
+
+    // The seller's pages and the shop get all of them
+    const all = [first, second, third];
+    const read = async (route) => (await owner('GET', route)).body.data;
+    assert.deepStrictEqual((await read(`/products/${shoes.id}`)).pictures, all);
+    assert.deepStrictEqual((await read('/products')).find((p) => p.id === shoes.id).pictures, all);
+    assert.deepStrictEqual((await read('/products')).find((p) => p.id === bag.id).pictures, []);
+    assert.deepStrictEqual((await owner('PUT', `/products/${shoes.id}`, { name: 'Leather shoes' })).body.data.pictures, all);
+    const open = await request('GET', `/api/public/business/${shop.business.slug}`);
+    assert.deepStrictEqual(open.body.data.products.find((p) => p.id === shoes.id).pictures, all);
+
+    const res = await arrange(shoes.id, [third, 'https://elsewhere.example/x.jpg', first, third]);
+    assert.deepStrictEqual(res.body.data.pictures, [third, first], 'only its own pictures, each once');
+    assert.strictEqual(await firstPicture(shoes.id), third);
     assert.strictEqual((await fetch(app.url + second)).status, 404);
-    assert.strictEqual((await db('products').where({ id: shoes.id }).first()).image_url, null);
-    assert.strictEqual((await owner('DELETE', `/products/${theirs.id}/image`)).status, 404);
+    assert.strictEqual((await arrange(theirs.id, [])).status, 404);
+    assert.strictEqual((await arrange(shoes.id, [first], other)).status, 404);
+    assert.strictEqual((await arrange('nothing', [])).status, 404);
+    for (const wrong of [undefined, 'x', [1], [null]]) assert.strictEqual((await arrange(shoes.id, wrong)).status, 422);
+    assert.deepStrictEqual(await picturesOf(shoes.id), [third, first]);
+
+    // Two at the same moment, such as from two phones, do not pass the limit
+    const more = await Promise.all(Array.from({ length: 6 }, () => upload(shoes.id)));
+    assert.deepStrictEqual(more.map((r) => r.status).sort(), [201, 201, 201, 201, 422, 422]);
+    assert.match(more.find((r) => r.status === 422).body.error, /6 pictures/);
+    assert.deepStrictEqual((await arrange(shoes.id, [])).body.data.pictures, []);
+    assert.strictEqual(await firstPicture(shoes.id), null);
+    assert.strictEqual((await fetch(app.url + third)).status, 404);
   });
 
-  const picture = (await upload(shoes.id)).body.data.image_url;
+  const picture = (await upload(shoes.id)).body.data.url;
 
   await t.test('an answer about one product comes with its picture, once', async () => {
     ai.handler = () => aiReply('Yes, the Leather shoes cost 1500 ETB.');
@@ -106,6 +136,58 @@ test('A shop inside Telegram', async (t) => {
     const both = await say('Photo of both?');
     assert.strictEqual(both.body.method, 'sendMessage');
     assert.strictEqual(both.body.reply_markup.inline_keyboard[0][0].callback_data, 'order');
+  });
+
+  await t.test('several pictures come together when the customer asks for them', async () => {
+    const more = [(await upload(shoes.id)).body.data.url, (await upload(shoes.id)).body.data.url];
+    const all = [picture, ...more].map((url) => ({ type: 'photo', media: `https://bizai.example${url}` }));
+    ai.handler = () => aiReply('Here are the Leather shoes.');
+    telegram.calls.length = 0;
+    const res = await say('Can you send pictures of the shoes?');
+    assert.deepStrictEqual(calls('sendMediaGroup').map((c) => c.params), [{ chat_id: SARA.id, media: all }], 'no buttons: Telegram refuses them there');
+    assert.strictEqual(calls('sendPhoto').length, 0);
+    assert.strictEqual(res.body.text, 'Here are the Leather shoes.', 'the text follows, with the buttons');
+    assert.ok(!JSON.stringify(res.body.reply_markup).includes('photos:'), 'they have just seen all of them');
+    assert.match(lastPrompt(), /Leather shoes \(3 pictures\)/);
+    const stored = await db('messages').where({ role: 'assistant' }).orderBy('created_at', 'desc').first();
+    assert.deepStrictEqual([stored.image_url, stored.delivery], [picture, null]);
+
+    // Otherwise one is enough, and a button brings the others
+    ai.handler = () => aiReply('The Leather shoes cost 1500 ETB.');
+    const buttons = (await say('And the price?')).body.reply_markup.inline_keyboard.flat();
+    const button = buttons.find((b) => /More photos/.test(b.text));
+    assert.strictEqual(button.callback_data, `photos:${shoes.id}`);
+    telegram.calls.length = 0;
+    assert.strictEqual((await press(button.callback_data)).status, 200);
+    assert.deepStrictEqual(calls('sendMediaGroup')[0].params.media, all);
+    assert.deepStrictEqual(calls('answerCallbackQuery').map((c) => c.params.show_alert), [false]);
+    const handoffs = await db('conversations').where({ external_chat_id: String(SARA.id) }).first('handoff_at');
+    assert.strictEqual(handoffs.handoff_at, null, 'looking at photos does not call the shop');
+
+    // One that Telegram cannot load: the first picture still comes, with the text and the buttons
+    telegram.handler = (call) => (call.method === 'sendMediaGroup' ? { ok: false, error_code: 400 } : works(call));
+    telegram.calls.length = 0;
+    assert.strictEqual((await say('Photos please')).body, null);
+    assert.deepStrictEqual(calls('sendPhoto').map((c) => [c.params.photo, c.params.caption]), [[all[0].media, 'The Leather shoes cost 1500 ETB.']]);
+
+    // No answer from Telegram: they may have arrived, so they are not sent again
+    telegram.handler = (call) => { if (call.method === 'sendMediaGroup') throw new TypeError('timeout'); return works(call); };
+    telegram.calls.length = 0;
+    assert.strictEqual((await say('Photos please')).body.text, 'The Leather shoes cost 1500 ETB.');
+    assert.strictEqual(calls('sendPhoto').length, 0);
+    assert.strictEqual((await db('messages').where({ role: 'assistant' }).orderBy('created_at', 'desc').first()).delivery, 'unconfirmed');
+
+    // Nothing arrives at all, and a product that is gone
+    telegram.handler = (call) => (/sendMediaGroup|sendPhoto/.test(call.method) ? { ok: false, error_code: 400 } : works(call));
+    telegram.calls.length = 0;
+    await press(`photos:${shoes.id}`);
+    assert.match(calls('answerCallbackQuery')[0].params.text, /could not be sent/);
+    telegram.handler = works;
+    telegram.calls.length = 0;
+    for (const id of [theirs.id, crypto.randomUUID()]) await press(`photos:${id}`);
+    assert.deepStrictEqual(calls('answerCallbackQuery').map((c) => [c.params.text, c.params.show_alert]), Array(2).fill(['This product is not available any more.', true]));
+    assert.strictEqual(calls('sendMediaGroup').length + calls('sendPhoto').length, 0);
+    await arrange(shoes.id, [picture]);
   });
 
   await t.test('a sold out product is not mixed up with a similar one', async () => {
@@ -295,6 +377,67 @@ test('A shop inside Telegram', async (t) => {
     finds({ name: 'Hat', price: 1 });
     await send({ channel_post: post(13, 'Hat\nPrice 1 birr', { forward_origin: { type: 'channel' } }) });
     assert.strictEqual(await product('Hat'), undefined);
+  });
+
+  await t.test('all photos of one post reach the product, in their order', async () => {
+    const photo = (name) => [{ file_id: `${name}-small`, width: 90 }, { file_id: name, width: 1280, file_size: 200 }];
+    const inAlbum = (message_id, album, name) => ({ channel_post: { ...post(message_id), text: undefined, media_group_id: album, photo: photo(name) } });
+    const withText = (message_id, album, name, caption) => ({ channel_post: { ...inAlbum(message_id, album, name).channel_post, caption } });
+    /** Each photo is another picture, so that the order can be seen. */
+    telegram.handler = (call) => {
+      if (call.method === 'getFile') telegram.file = Buffer.concat([JPEG, Buffer.from(call.params.file_id)]);
+      return works(call);
+    };
+    const shown = async (name) => (await db('product_images as i').join('products as p', 'p.id', 'i.product_id').where({ 'p.business_id': businessId, 'p.name': name }).orderBy('i.sort_order').select('i.data'))
+      .map(({ data }) => data.subarray(JPEG.length).toString());
+
+    // Some photos come before the text was read, and one after it
+    finds({ name: 'Red jacket', price: 3000 });
+    await send(inAlbum(62, 'a1', 'back'));
+    await send(inAlbum(61, 'a1', 'side'));
+    await send(inAlbum(61, 'a1', 'side')); // Telegram sends it twice
+    assert.strictEqual(await product('Red jacket'), undefined);
+    await send(withText(60, 'a1', 'front', 'Red jacket\nPrice 3000 birr'));
+    await until('the photos that were waiting are there', async () => (await shown('Red jacket')).length === 3);
+    await send(inAlbum(63, 'a1', 'label'));
+    await until('the late photo is there too', async () => (await shown('Red jacket')).length === 4);
+    assert.deepStrictEqual(await shown('Red jacket'), ['front', 'side', 'back', 'label']);
+    assert.strictEqual((await product('Red jacket')).image_url, (await picturesOf((await product('Red jacket')).id))[0]);
+
+    // All at the same moment, more than fit, with the text at the third
+    finds({ name: 'Blue jacket', price: 3100 });
+    await Promise.all([70, 71, 73, 74, 75, 76, 77, 78].map((id) => send(inAlbum(id, 'a2', `p${id}`))).concat(send(withText(72, 'a2', 'p72', 'Blue jacket\nPrice 3100 birr'))));
+    await until('six photos are there', async () => (await shown('Blue jacket')).length === 6);
+    await until('no photo waits', async () => !await db('telegram_album_photos').where({ album_id: 'a2', added_at: null }).first());
+    const blue = await shown('Blue jacket');
+    assert.deepStrictEqual(blue, [...blue].sort(), 'in the order of the post');
+
+    // Each photo can have a text of its own
+    for (const [id, name, price] of [[100, 'Green scarf', 200], [101, 'Yellow hat', 250]]) {
+      finds({ name, price });
+      await send(withText(id, 'a5', name, `${name}\nPrice ${price} birr`));
+      await until(`the photo of ${name} is there`, async () => (await shown(name)).length === 1);
+    }
+    assert.deepStrictEqual([await shown('Green scarf'), await shown('Yellow hat')], [['Green scarf'], ['Yellow hat']]);
+
+    // A product that has pictures keeps them, and a post about two products gives its photos to neither
+    finds({ name: 'Red jacket', price: 2900 });
+    await send(inAlbum(81, 'a3', 'new'));
+    await send(withText(80, 'a3', 'newer', 'Red jacket\nPrice 2900 birr'));
+    finds({ name: 'Ring', price: 400 }, { name: 'Necklace', price: 500 });
+    await send(inAlbum(91, 'a4', 'ring'));
+    await send(withText(90, 'a4', 'necklace', 'Ring 400 birr\nNecklace 500 birr'));
+    await until('the owner was told', () => calls('sendMessage').some((c) => /Necklace: 500 ETB/.test(c.params.text)));
+    assert.deepStrictEqual(await shown('Red jacket'), ['front', 'side', 'back', 'label']);
+    assert.deepStrictEqual([await shown('Ring'), await shown('Necklace')], [[], []]);
+
+    // What belongs to no product is forgotten after a day
+    await db('telegram_album_photos').update({ created_at: new Date(Date.now() - 25 * 60 * 60 * 1000) });
+    await send(inAlbum(99, 'a5', 'x'));
+    assert.deepStrictEqual((await db('telegram_album_photos')).map((row) => row.album_id), ['a5']);
+    await send({ channel_post: { ...post(100), text: undefined, photo: photo('alone') } }); // no text and no album: nothing to wait for
+    assert.strictEqual((await db('telegram_album_photos')).length, 1);
+    telegram.handler = works;
   });
 
   await t.test('different things about one product are not certain, and invented details are left out', async () => {

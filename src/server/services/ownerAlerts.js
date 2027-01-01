@@ -99,11 +99,12 @@ async function heading(conv) {
   return `${await customerName(conv)} (${CHANNEL_NAMES[conv.channel] || conv.channel})`;
 }
 
-export async function alertDraft(business, conversationId, { messageId, question, text, warnings, photo = null, file = null }) {
+export async function alertDraft(business, conversationId, { messageId, question, text, warnings, photos = [], file = null }) {
   if (!business.owner_chat_id) return;
   const conv = await db('conversations').where({ id: conversationId, business_id: business.id }).first();
+  const pictures = photos.length ? `\n\n🖼 With ${photos.length > 1 ? `all ${photos.length} pictures. The first one` : 'this picture'}: ${photos[0]}` : '';
   const check = warnings.length ? `\n\n⚠️ Check first: ${warnings.join(', ')} is not in your price list.` : '';
-  await tellOwner(business, `${await heading(conv)}:\n${cut(question, 800)}\n\nDraft answer:\n${cut(text, 2500)}${photo ? `\n\n🖼 With this picture: ${photo}` : ''}${check}\n\nOr reply to this message with your own answer.`, [
+  await tellOwner(business, `${await heading(conv)}:\n${cut(question, 800)}\n\nDraft answer:\n${cut(text, 2500)}${pictures}${check}\n\nOr reply to this message with your own answer.`, [
     [{ text: '✅ Send', callback_data: `send:${messageId}` }, { text: 'Skip', callback_data: `skip:${messageId}` }],
     [openButton(conv, '✏️ Edit in Sellumi.ai')],
   ], { conversationId, file: conv.channel === 'telegram_business' ? null : file }); // in their own account, the owner has it already

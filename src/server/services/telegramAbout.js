@@ -6,6 +6,7 @@
 import db from '../db/connection.js';
 import { isUuid } from '../lib/tenant.js';
 import { telegramText } from '../lib/telegramText.js';
+import { withPictures } from './productImages.js';
 
 const MAX_QUOTE = 400;
 const VISIT_HOURS = 3;
@@ -60,6 +61,8 @@ export async function takeVisit(businessId, userId) {
   return product ? cameFrom(product) : null;
 }
 
-/** A product of this shop that customers can buy, or null. */
-export const findProduct = async (businessId, id) => (isUuid(id)
-  && await db('products').where({ id, business_id: businessId, is_available: true }).first('id', 'name')) || null;
+/** A product of this shop that customers can buy, with its `pictures`, or null. */
+export async function findProduct(businessId, id) {
+  const products = isUuid(id) ? await db('products').where({ id, business_id: businessId, is_available: true }).select('id', 'name', 'image_url') : [];
+  return (await withPictures(products))[0] || null;
+}

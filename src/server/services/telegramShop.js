@@ -1,5 +1,5 @@
 /**
- * What an answer in Telegram has besides its text: the product's picture and,
+ * What an answer in Telegram has besides its text: the product's pictures and,
  * in the shop's own bot, buttons. Also what happens when a button is pressed,
  * here or in the shop that opens inside Telegram (a Mini App).
  *
@@ -19,7 +19,7 @@ import { storePhone } from './contacts.js';
 import { clearDraft } from './drafts.js';
 import { alertOrder, customerText, itemLine, placeOrder, readItems } from './orders.js';
 import { alertWaiting } from './ownerAlerts.js';
-import { publicPicture } from './productImages.js';
+import { publicPicture, withPictures } from './productImages.js';
 import { keyOf } from './productImport.js';
 import * as telegram from './telegram.js';
 import { findProduct, rememberVisit } from './telegramAbout.js';
@@ -46,7 +46,7 @@ export function productIn(products, answer, question) {
   return found.length === 1 ? found[0] : null;
 }
 
-/** The buttons under what the shop's bot says. */
+/** The buttons under what the shop's bot says. A `product` can have `pictures`. */
 export function shopButtons(business, product = null) {
   const canOpen = config.publicUrl.startsWith('https://'); // Telegram opens nothing else
   const order = product && canOpen ? { web_app: { url: `${telegram.shopUrl(business.slug)}?product=${product.id}` } } : { callback_data: product ? `order:${product.id}` : 'order' };
@@ -55,13 +55,19 @@ export function shopButtons(business, product = null) {
       ...(business.takes_orders ? [{ text: '🛒 Order', ...order }] : []),
       ...(canOpen ? [{ text: '🛍 See prices', web_app: { url: telegram.shopUrl(business.slug) } }] : []),
     ],
-    [{ text: '💬 Talk to the shop', callback_data: 'talk' }],
+    [
+      ...(product?.pictures?.length > 1 ? [{ text: '📷 More photos', callback_data: `photos:${product.id}` }] : []),
+      { text: '💬 Talk to the shop', callback_data: 'talk' },
+    ],
   ] };
 }
 
+const addressesFor = (product) => product.pictures.map(publicPicture).filter(Boolean);
+
 /**
- * { image_url, photo, reply_markup } for the AI's answer in `conv`. Any of them
- * can be missing. A picture comes once in a chat, or when the customer asks.
+ * { image_url, photos, reply_markup } for the AI's answer in `conv`. Any of them
+ * can be missing. The first picture of a product comes once in a chat. All of
+ * them come when the customer asks for pictures.
  */
 export async function extrasFor(conv, answer) {
   if (!['telegram', 'telegram_business'].includes(conv.channel)) return {};
@@ -77,23 +83,25 @@ export async function extrasFor(conv, answer) {
   // Telegram only opens the shop from a private chat, and in the owner's own
   // account buttons would look odd. A group's number is negative.
   const isBotChat = conv.channel === 'telegram' && !String(conv.external_chat_id).startsWith('-');
-  const extras = isBotChat ? { reply_markup: shopButtons(business, product) } : {};
+  const wantsAll = ASKS_FOR_PICTURE.test(asked?.content || '');
+  const pictures = product ? (await withPictures([product]))[0].pictures : [];
+  const extras = isBotChat ? { reply_markup: shopButtons(business, product && { ...product, pictures: wantsAll ? [] : pictures }) } : {};
 
-  const photo = publicPicture(product?.image_url);
-  if (!photo || !telegram.canBeCaption(answer)) return extras;
-  const seen = !ASKS_FOR_PICTURE.test(asked?.content || '') && await db('messages').where({ conversation_id: conv.id, image_url: product.image_url }).first('id');
-  return seen ? extras : { ...extras, photo, image_url: product.image_url };
+  const photos = addressesFor({ pictures }).slice(0, wantsAll ? pictures.length : 1);
+  if (!photos.length || (photos.length === 1 && !telegram.canBeCaption(answer))) return extras;
+  const seen = !wantsAll && await db('messages').where({ conversation_id: conv.id, image_url: product.image_url }).first('id');
+  return seen ? extras : { ...extras, photos, image_url: product.image_url };
 }
 
 export const hasPicture = (product) => product.is_available && !!publicPicture(product.image_url);
 
 /** For the AI, which cannot see or send pictures itself. `listed` are the products it is told about. */
-export function describePictures(products, listed) {
+export async function describePictures(products, listed) {
   if (!products.some(hasPicture)) return '';
-  const names = listed.filter(hasPicture).map((p) => p.name);
+  const names = (await withPictures(listed.filter(hasPicture))).map((p) => (p.pictures.length > 1 ? `${p.name} (${p.pictures.length} pictures)` : p.name));
   const others = listed.length < products.length
     ? 'For any other product, look with find_product first: it says whether there is a picture.' : 'For other products, say that you have no picture.';
-  return `\n\nPICTURES: A picture is sent together with your answer by itself when the answer is about only one product and has its name exactly as in the list. ${names.length ? `There are pictures of: ${names.join('; ')}. ` : ''}When a customer asks for a picture of such a product, answer in one sentence with that name, and do not say that you cannot send pictures. ${others}`;
+  return `\n\nPICTURES: A picture is sent together with your answer by itself when the answer is about only one product and has its name exactly as in the list. ${names.length ? `There are pictures of: ${names.join('; ')}. ` : ''}When a customer asks for pictures of such a product, all its pictures are sent: answer in one sentence with that name, and do not say that you cannot send pictures. ${others}`;
 }
 
 /** The private chat of a person with the shop's bot. `about` is the first thing they want. */
@@ -227,7 +235,16 @@ export async function ask(business, person, productId) {
   }
 }
 
-const BUTTON = /^(?:(talk|order)|order:([0-9a-f-]{36}))$/;
+/** Someone wants to see all pictures of a product. Resolves to what went wrong, or to an empty text. */
+async function showPictures(business, botId, person, productId) {
+  const product = await findProduct(business.id, productId);
+  if (!product) return GONE;
+  const sent = await telegram.sendPictures(await telegram.tokenFor(business.id, botId), { chat_id: person.id }, addressesFor(product));
+  return sent ? '' : 'The photos could not be sent. Please try again.';
+}
+
+const GONE = 'This product is not available any more.';
+const BUTTON = /^(?:(talk|order)|(order|photos):([0-9a-f-]{36}))$/;
 export const isShopButton = (query) => BUTTON.test(query.data);
 
 /** Someone pressed a button of shopButtons(). */
@@ -235,10 +252,14 @@ export async function handleShopButton(business, botId, query) {
   const answer = (text, isProblem = false) => telegram.callBot(business.id, botId, 'answerCallbackQuery', { callback_query_id: query.id, text, show_alert: isProblem });
   const { from, message } = query;
   if (!Number.isSafeInteger(from?.id) || message?.chat?.id !== from.id) return answer('Please write to the bot directly.', true);
-  const [, kind, productId] = query.data.match(BUTTON);
-  if (productId) {
+  const [, kind, wanted, productId] = query.data.match(BUTTON);
+  if (wanted === 'photos') {
+    const problem = await showPictures(business, botId, from, productId);
+    return answer(problem, !!problem);
+  }
+  if (wanted === 'order') {
     const result = await order(business, from, productId);
-    return result ? answer('The shop can see it') : answer('This product is not available any more.', true);
+    return result ? answer('The shop can see it') : answer(GONE, true);
   }
   await startRequest(business, from, kind);
   return answer('The shop can see it');

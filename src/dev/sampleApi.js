@@ -23,7 +23,7 @@ let business = {
 };
 if (previewMode === 'new') business = null;
 
-const product = (name, category, price, description, is_available = true) => ({ id: id(), name, category, price, description, is_available, currency: 'ETB', image_url: null, options: [] });
+const product = (name, category, price, description, is_available = true) => ({ id: id(), name, category, price, description, is_available, currency: 'ETB', image_url: null, pictures: [], options: [] });
 const option = (name, price = null, is_available = true) => ({ id: id(), name, price, is_available });
 const lead = (name, phone, interest, status, source, minutes) => ({ id: id(), name, phone, email: '', interest, status, source, created_at: ago(minutes) });
 const appointment = (customer_name, customer_phone, service, offset, start_time, status) => ({ id: id(), customer_name, customer_phone, service, date: localDate(offset), start_time, status, notes: '', created_at: ago(300) });
@@ -252,10 +252,12 @@ function answer(method, path, query, body) {
     data.products.unshift(...added.map((p) => ({ id: id(), created_at: ago(0), ...p })));
     return { added: added.length, updated: body.products.length - added.length };
   }
-  if (area === 'products' && action === 'image') {
-    const image_url = method === 'post' ? URL.createObjectURL(body) : null;
-    data.products.find((p) => p.id === key).image_url = image_url;
-    return { image_url };
+  if (area === 'products' && action === 'images') {
+    const item = data.products.find((p) => p.id === key);
+    const url = method === 'post' && URL.createObjectURL(body);
+    item.pictures = url ? [...(item.pictures || []), url] : body.pictures;
+    item.image_url = item.pictures[0] || null;
+    return url ? { url } : { pictures: item.pictures };
   }
 
   // Products, leads, appointments and FAQs all work the same way

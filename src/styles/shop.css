@@ -147,3 +147,13 @@
 .sh .sh-cart:focus-visible { outline-color: #fff; box-shadow: 0 0 0 6px #0b0b0d; }
 /* While it is not known which template the shop has */
 .sh-state--plain { --sh-bg: #f4f4f5; --sh-card: #dcdce0; --sh-text: #16161a; --sh-accent: #16161a; color-scheme: light; }
+
+/* Several pictures of one product, to swipe through */
+.sh-gallery { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.sh-slides { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+.sh-slides::-webkit-scrollbar { display: none; }
+.sh-slides .sh-picture { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
+.sh-dots { display: flex; justify-content: center; }
+.sh-dots button { width: 28px; height: 28px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.sh-dots button::before { content: ''; display: block; width: 8px; height: 8px; margin: auto; border-radius: 50%; background: currentColor; opacity: .3; }
+.sh-dots button[aria-pressed="true"]::before { opacity: 1; }

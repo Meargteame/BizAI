@@ -8,7 +8,9 @@ Open https://biz-ai-ten.vercel.app and sign in. For now, try it with friends who
 
 **Many at once:** open **Products** and press **Paste a list**. Paste your Telegram posts or price list and press **Find products**. Check every name and price. Tick the ones you want and press **Save**.
 
-**One at a time:** press **Add product**. To add a picture, press **Choose picture**. For a product you already have, press the pencil next to it.
+**One at a time:** press **Add product**. For a product you already have, press the pencil next to it.
+
+**Pictures:** press **+** and choose up to 6 photos. Customers see the first one first. Tap another photo to put it first. In your shop they swipe through them, and in Telegram they can press **More photos**.
 
 ## 2. Connect your own Telegram
 
@@ -34,7 +36,7 @@ This bot **answers by itself**. Under its answers, customers see **Order**, **Ta
 
 Connect your Telegram or your shop's bot first. Then, on **Integrations**, next to **Your channel**, press **Set up**, then **Choose my channel**.
 
-New posts with a clear price are saved under **Products**. If you edit such a post or write "sold out", the product changes too. Old posts are not read: use **Paste a list** for them. Check your products often.
+New posts with a clear price are saved under **Products**. If you edit such a post or write "sold out", the product changes too. All photos of a post, up to 6, go to the product if the post is about one product that has no picture yet. Old posts are not read: use **Paste a list** for them. Check your products often.
 
 **Share one product:** in any chat, type **@SellumiBot** and the product's name, and tap it. This works after step 2.
 

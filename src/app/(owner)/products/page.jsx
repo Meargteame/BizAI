@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import ImportModal from './ImportModal';
 import ProductOptions, { addNames } from './ProductOptions';
-import ProductPicture, { Thumb } from './ProductPicture';
+import ProductPictures, { Thumb } from './ProductPictures';
 import Layout from '@/components/layout/Layout';
 import { Chips, Empty, Field, ListState, Modal, SearchBox } from '@/components/ui/parts';
 import api from '@/lib/api';
@@ -14,8 +14,9 @@ function ProductModal({ product, onClose, onSaved }) {
   const [savedId, setSavedId] = useState(product?.id);
   const editing = !!savedId;
   const typed = useRef(''); // in the box for new sizes
-  const stored = useRef(false); // saved, even if its picture was not
-  const [picture, setPicture] = useState(); // see ProductPicture
+  const stored = useRef(false); // saved, even if its pictures were not
+  const [pictures, setPictures] = useState(() => (product?.pictures || []).map((url) => ({ url }))); // see ProductPictures
+  const saved = useRef(pictures.map((p) => p.url)); // the pictures the shop has now
   const [reading, setReading] = useState(false);
   const [form, setForm] = useState({
     name: product?.name || '',
@@ -34,6 +35,28 @@ function ProductModal({ product, onClose, onSaved }) {
   const count = (stock) => setForm(f => ({ ...f, stock, ...(Number(f.stock) === 0 && f.stock !== '' && Number(stock) > 0 && { is_available: true }), ...(stock !== '' && Number(stock) === 0 && { is_available: false }) }));
   const offer = (is_available) => setForm(f => ({ ...f, is_available, ...(is_available && f.stock !== '' && Number(f.stock) === 0 && { stock: '' }) }));
   const handle = (k, v) => setForm(f => ({ ...f, [k]: v }));
+
+  /** Removes, uploads and orders what was changed. `saved` follows each step, so pressing Save again goes on from there. */
+  const savePictures = async (id) => {
+    const list = [...pictures];
+    const arrange = async (order) => {
+      if (order.join() === saved.current?.join()) return;
+      await api.put(`/products/${id}/images`, { pictures: order });
+      saved.current = order;
+    };
+    await arrange(list.filter((p) => !p.blob).map((p) => p.url)); // removed ones first: they count against the limit
+    for (const [i, picture] of list.entries()) {
+      if (!picture.blob) continue;
+      const { data } = await api.post(`/products/${id}/images`, picture.blob, { headers: { 'Content-Type': 'image/jpeg' } }).catch((err) => {
+        saved.current = null; // it may have arrived although no answer came: the next Save arranges again, which removes it
+        throw err;
+      });
+      list[i] = { url: data.data.url };
+      saved.current = [...saved.current, data.data.url];
+      setPictures((all) => all.map((p) => (p.url === picture.url ? list[i] : p)));
+    }
+    await arrange(list.map((p) => p.url));
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -62,11 +85,10 @@ function ProductModal({ product, onClose, onSaved }) {
       return;
     }
     try {
-      if (picture) await api.post(`/products/${id}/image`, picture.blob, { headers: { 'Content-Type': 'image/jpeg' } });
-      else if (picture === null) await api.delete(`/products/${id}/image`);
+      await savePictures(id);
       onSaved();
     } catch (err) {
-      setError(`The product is saved, but the picture was not. ${err.response?.data?.error || 'Press Save to try again.'}`);
+      setError(`The product is saved, but not all pictures. ${err.response?.data?.error || 'Press Save to try again.'}`);
       setLoading(false);
     }
   };
@@ -112,7 +134,7 @@ function ProductModal({ product, onClose, onSaved }) {
               </Field>
             )}
 
-            <ProductPicture current={product?.image_url} picture={picture} onChange={setPicture} onBusy={setReading} />
+            <ProductPictures pictures={pictures} onChange={setPictures} onBusy={setReading} />
 
             <label className="bz-checkbox-row">
               <input type="checkbox" checked={form.is_available} onChange={e => offer(e.target.checked)} />

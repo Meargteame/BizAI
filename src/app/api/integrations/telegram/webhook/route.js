@@ -165,7 +165,7 @@ export const POST = route(async (req) => {
     // Store exactly what is sent.
     const reply = answer.content === null ? null : telegram.fit(answer.content);
     await live?.end(reply);
-    const { photo, image_url, reply_markup } = botId && answer.role === 'assistant'
+    const { photos = [], image_url, reply_markup } = botId && answer.role === 'assistant'
       ? await extrasFor({ id: conversationId, business_id: business.id, channel: 'telegram', external_chat_id: String(chat.id) }, reply) : {};
     if (reply !== null) await db('messages').insert({ ...exchange, role: answer.role, content: reply });
 
@@ -179,12 +179,12 @@ export const POST = route(async (req) => {
     if (reply === null) return empty(200); // a person decides what this customer is told
     // Telegram does not tell whether it could load a photo from an answer to
     // this request, so that needs a call. Without it, the text goes out alone.
-    const sent = photo
-      && await telegram.callBot(business.id, botId, 'sendPhoto', { chat_id: chat.id, photo, caption: reply, reply_markup });
-    if (sent && (sent.ok || sent.code === null)) { // without an answer it may have arrived, and must not come twice
-      await db('messages').where({ ...exchange, role: 'assistant' }).update({ image_url, delivery: sent.ok ? null : 'unconfirmed' })
+    const sent = photos.length > 0
+      && await telegram.sendPictures(await telegram.tokenFor(business.id, botId), { chat_id: chat.id, reply_markup }, photos, reply);
+    if (sent) { // not confirmed: it may have arrived, and must not come twice
+      await db('messages').where({ ...exchange, role: 'assistant' }).update({ image_url, delivery: sent.confirmed ? null : 'unconfirmed' })
         .catch((err) => reportProblem('Telegram webhook', err));
-      return empty(200);
+      if (sent.textSent) return empty(200);
     }
     return Response.json({ method: 'sendMessage', chat_id: chat.id, text: reply, reply_markup });
   } catch (err) {

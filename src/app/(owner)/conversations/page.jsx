@@ -21,11 +21,12 @@ const senderLabel = (role, ownChat) => ({
 const hasDraft = (conv) => !!conv.ai_draft && conv.ai_draft_for === conv.last_message?.id;
 const PREVIEW_PREFIX = { assistant: 'AI: ', owner: 'You: ' };
 
-function AiDraft({ text, image, warnings, busy, onSend, onEdit, onSkip }) {
+function AiDraft({ text, image, pictures, warnings, busy, onSend, onEdit, onSkip }) {
   return (
     <div className="bz-draft">
       <div className="bz-draft-label"><SparklesIcon size={13} /> Draft by the AI. Not sent yet.</div>
       {image && <img className="bz-msg-image" src={image} alt="Picture that is sent with this answer" onError={(e) => { e.currentTarget.hidden = true; }} />}
+      {pictures > 1 && <div className="bz-text-sm bz-text-secondary">All {pictures} pictures of the product are sent.</div>}
       <div className="bz-draft-text">{text}</div>
       {warnings?.length > 0 && <div className="bz-alert bz-alert--warning">Check first: {warnings.join(', ')} is not in your price list.</div>}
       <div className="bz-row" style={{ gap: 8 }}>
@@ -207,7 +208,7 @@ function Thread({ conv, draft, setDraft, onBack, onChanged }) {
               </button>
             </div>
           )}
-          {showDraft && <AiDraft text={detail.ai_draft} image={detail.ai_draft_image} warnings={detail.ai_draft_warnings} busy={busy} onSend={sendDraft} onEdit={editDraft} onSkip={skipDraft} />}
+          {showDraft && <AiDraft text={detail.ai_draft} image={detail.ai_draft_image} pictures={detail.ai_draft_pictures} warnings={detail.ai_draft_warnings} busy={busy} onSend={sendDraft} onEdit={editDraft} onSkip={skipDraft} />}
           {detail.reply_problem ? (
             <div className="bz-alert bz-alert--info">{detail.reply_problem}</div>
           ) : (

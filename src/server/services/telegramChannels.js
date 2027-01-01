@@ -11,7 +11,7 @@ import db from '../db/connection.js';
 import { later } from '../lib/later.js';
 import { reportProblem } from '../lib/alerts.js';
 import { alertPost } from './ownerAlerts.js';
-import { savePicture } from './productImages.js';
+import { addPicture } from './productImages.js';
 import { readPost } from './postReader.js';
 import { sameName } from './productImport.js';
 import { saveProducts } from './productSave.js';
@@ -58,12 +58,37 @@ export async function handleMembership(business, botId, { chat, from, new_chat_m
     : `Almost done: allow the channel "${names.title}" in Sellumi under Integrations.`);
 }
 
-/** Telegram has every picture in several sizes, smallest first. */
-async function addPicture(businessId, botId, productId, sizes) {
-  const size = sizes.filter((s) => s.width <= 1300 && (s.file_size || 0) <= 900000).at(-1);
-  const bytes = size && await telegram.download(businessId, botId, size.file_id);
-  if (bytes) await savePicture(businessId, productId, bytes, { onlyIfNone: true });
+/** Telegram has every photo in several sizes, smallest first. */
+const fileOf = (sizes) => (sizes.filter((s) => s.width <= 1300 && (s.file_size || 0) <= 900000).at(-1) || sizes[0]).file_id;
+
+const albumOf = (post) => String(post.media_group_id || post.message_id);
+
+/**
+ * Telegram sends each photo of a post on its own, in any order, and the text
+ * with only one of them. So every photo waits here until it is known which
+ * product the post is about: `productId` comes with the photo that has the text.
+ * Sellers can also give each photo a text of its own: then it stays with that product.
+ */
+async function keepPhoto(channel, post, productId = null) {
+  const photos = () => db('telegram_album_photos');
+  await photos().where({ channel_id: channel.id }).where('created_at', '<', db.raw("now() - interval '1 day'")).del(); // no product came
+  const row = { channel_id: channel.id, message_id: post.message_id, album_id: albumOf(post), file_id: fileOf(post.photo), product_id: productId };
+  await photos().insert(row).onConflict(['channel_id', 'message_id']).merge(['product_id']);
 }
+
+/** Gives the product of a post the photos that wait for it. Each is taken only once, even when they all arrive together. */
+async function addPhotos(channel, botId, album) {
+  const photos = () => db('telegram_album_photos').where({ channel_id: channel.id, album_id: album });
+  const text = await photos().whereNotNull('product_id').orderBy('message_id').first('product_id', 'message_id');
+  if (!text) return;
+  const waiting = await photos().whereNull('added_at').update({ added_at: new Date() }).returning(['message_id', 'file_id', 'product_id']);
+  for (const { message_id: id, file_id: file, product_id: own } of waiting.sort((a, b) => a.message_id - b.message_id)) {
+    const bytes = await telegram.download(channel.business_id, botId, file);
+    if (bytes) await addPicture(channel.business_id, own || text.product_id, bytes, { place: own ? 0 : id - text.message_id });
+  }
+}
+
+const logPhotoError = (err) => reportProblem('Photo of a channel post', err);
 
 const hashOf = (text) => crypto.createHash('sha256').update(text).digest('base64url');
 
@@ -72,8 +97,14 @@ export async function handlePost(botId, post, { edited = false } = {}) {
   if (post.chat?.type !== 'channel' || post.forward_origin) return; // someone else's post
   if (post.via_bot && [botId, telegram.PLATFORM_BOT_ID].includes(String(post.via_bot.id))) return; // shared from the products
   const channel = await db('telegram_channels').where({ bot_id: botId, chat_id: String(post.chat.id) }).whereNotNull('approved_at').first();
+  if (!channel) return;
   const text = post.text ?? post.caption;
-  if (!channel || typeof text !== 'string') return;
+  if (typeof text !== 'string') {
+    if (edited || !post.media_group_id || !Array.isArray(post.photo)) return;
+    await keepPhoto(channel, post);
+    later(() => addPhotos(channel, botId, albumOf(post)).catch(logPhotoError));
+    return;
+  }
   const { business_id: businessId, id: channelId } = channel;
   const row = { channel_id: channelId, message_id: post.message_id };
   const earlier = (await db('telegram_channel_posts').where(row).first('found'))?.found;
@@ -110,7 +141,7 @@ export async function handlePost(botId, post, { edited = false } = {}) {
   later(async () => {
     const changed = [...saved.added, ...saved.updated];
     if (found.length === 1 && changed.length === 1 && !changed[0].image_url && Array.isArray(post.photo)) {
-      await addPicture(businessId, botId, changed[0].id, post.photo).catch((err) => reportProblem('Photo of a channel post', err));
+      await keepPhoto(channel, post, changed[0].id).then(() => addPhotos(channel, botId, albumOf(post))).catch(logPhotoError);
     }
     await tell({ ...saved, unclear: unclear.filter((p) => !earlier?.unclear.some((name) => sameName(name, p.name))) })
       .catch((err) => reportProblem('Channel post', err));

@@ -70,7 +70,7 @@ async function writeAnswer({ business, conversationId, channel, history, text, a
   const link = ['telegram_business', 'whatsapp'].includes(channel) && shop.products.length > 0 ? shopUrl(business.slug) : null;
   if (link) facts.texts.push(link); // a number in it is no price
   const actions = actionsFor({ business, products: shop.products, conversationId, channel, canOrder, onOrder: (order) => facts.texts.push(amountsOf(order)), asked: facts.asked, question, draftsOnly: isDraftMode(business, channel) });
-  const systemPrompt = buildSystemPrompt(context, true, business) + (['telegram', 'telegram_business'].includes(channel) ? describePictures(shop.products, listed) : '')
+  const systemPrompt = buildSystemPrompt(context, true, business) + (['telegram', 'telegram_business'].includes(channel) ? await describePictures(shop.products, listed) : '')
     + (link ? shopLinkRule(link) : '') + (canOrder ? ORDER_RULES : '') + (placed.length ? `\n\nORDERS OF THIS CUSTOMER, newest first:\n${placed.join('\n')}` : '') + (hasFile ? FILE_NOTE : '');
   const isStrange = (answer) => hasStrangeLetters(answer, context, ...messages.map((m) => m.content));
   const showChecked = onText && ((unfinished) => {
@@ -168,8 +168,8 @@ async function answerCustomer({ business, conversationId, channel, messageId = n
     const draft = { messageId, text: result.content, warnings: result.wrongAmounts || [] };
     if (await saveDraft(conversationId, draft)) {
       const tell = async () => {
-        const { photo } = await extrasFor(await db('conversations').where({ id: conversationId }).first(), draft.text);
-        await alertDraft(business, conversationId, { ...draft, question, photo, file });
+        const { photos } = await extrasFor(await db('conversations').where({ id: conversationId }).first(), draft.text);
+        await alertDraft(business, conversationId, { ...draft, question, photos, file });
       };
       later(() => tell().catch(logAlertError));
     }

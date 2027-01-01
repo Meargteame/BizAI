@@ -30,7 +30,8 @@ export const GET = route(member, async (req) => {
   conv.ai_enabled = isAIEnabled(req.business);
   conv.drafts_only = isDraftMode(req.business, conv.channel);
   if (conv.ai_draft_for !== messages.at(-1)?.id) conv.ai_draft = null; // something was written since
-  conv.ai_draft_image = conv.ai_draft ? (await extrasFor(conv, conv.ai_draft)).image_url || null : null;
+  const { image_url = null, photos = [] } = conv.ai_draft ? await extrasFor(conv, conv.ai_draft) : {};
+  Object.assign(conv, { ai_draft_image: image_url, ai_draft_pictures: photos.length });
 
   return ok(conv);
 });

@@ -3,6 +3,7 @@ import { member } from '#server/auth.js';
 import { fail, ok, route } from '#server/http.js';
 import { readOptions, saveOptions, withOptions } from '#server/services/productOptions.js';
 import { readStock } from '#server/services/stock.js';
+import { withPictures } from '#server/services/productImages.js';
 
 export const GET = route(member, async (req) => {
   const { category, available, search } = req.query;
@@ -13,7 +14,7 @@ export const GET = route(member, async (req) => {
   if (available === 'false') query = query.where({ is_available: false });
   if (search) query = query.where('name', 'ilike', `%${search}%`);
 
-  return ok(await withOptions(await query));
+  return ok(await withPictures(await withOptions(await query)));
 });
 
 export const POST = route(member, async (req) => {
@@ -37,7 +38,7 @@ export const POST = route(member, async (req) => {
       notes: notes || null,
     }).returning('*');
     await saveOptions(trx, req.businessId, created.id, options);
-    return (await withOptions([created], trx))[0];
+    return (await withPictures(await withOptions([created], trx), trx))[0];
   });
 
   return ok(product, 201);

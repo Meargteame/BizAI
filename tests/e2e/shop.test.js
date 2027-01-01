@@ -94,43 +94,70 @@ test('Pictures, channels and the Telegram shop in a browser', async (t) => {
     await seller.waitForPath('/dashboard');
   });
 
-  await t.test('the seller adds a picture to a product and removes it again', async () => {
-    const pictures = () => app.db('product_images').where({ business_id });
+  await t.test('the seller adds pictures to a product, puts another first and removes them', async () => {
+    const rows = () => app.db('product_images').where({ business_id }).orderBy('sort_order');
+    const addresses = async () => (await rows()).map((row) => `/api/public/images/${row.id}`);
+    const cover = async () => (await app.db('products').where({ id: shoes.id }).first()).image_url;
     const edit = () => seller.clickSelector('[aria-label="Edit Leather shoes"]');
     const closed = () => seller.waitFor('!document.querySelector("dialog")', 'the form to close');
+    const chosen = (count) => seller.waitFor(`document.querySelectorAll("dialog img.bz-thumb").length === ${count}`, `${count} pictures in the form`);
     await seller.goto(`${app.url}/products`);
     await edit();
     await seller.waitFor('!!document.querySelector("dialog input[type=file]")', 'the picture field');
-    await seller.evaluate(`new Promise((done) => {
-      const canvas = document.createElement('canvas');
-      canvas.width = 1600;
-      canvas.height = 1200;
-      canvas.getContext('2d').fillRect(100, 100, 800, 800);
-      canvas.toBlob((blob) => {
-        const files = new DataTransfer();
-        files.items.add(new File([blob], 'shoes.png', { type: 'image/png' }));
-        const input = document.querySelector('dialog input[type=file]');
-        input.files = files.files;
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-        done(true);
-      });
+    // Two photos at once, drawn in the browser
+    await seller.evaluate(`Promise.all(['#a33', '#36a'].map((color) => new Promise((done) => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 1600, height: 1200 });
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = color;
+      ctx.fillRect(100, 100, 800, 800);
+      canvas.toBlob((blob) => done(new File([blob], 'shoes.png', { type: 'image/png' })));
+    }))).then((made) => {
+      const files = new DataTransfer();
+      made.forEach((file) => files.items.add(file));
+      const input = document.querySelector('dialog input[type=file]');
+      input.files = files.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
     })`);
-    await seller.waitFor('!!document.querySelector("dialog img.bz-thumb")', 'the chosen picture');
+    await chosen(2);
+    await fitsTheScreen(seller);
+    await seller.evaluate('document.querySelector(".bz-pictures").scrollIntoView({ block: "center" }); true');
+    await seller.screenshot('product-pictures');
     await seller.click('Save changes');
     await closed();
     await seller.waitFor('document.querySelector(".bz-table img.bz-thumb")?.naturalWidth === 1000', 'the thumbnail');
-    assert.strictEqual((await pictures()).length, 1);
-    assert.match((await app.db('products').where({ id: shoes.id }).first()).image_url, /^\/api\/public\/images\//);
-    await fitsTheScreen(seller);
-    await seller.screenshot('products');
+    const added = await addresses();
+    assert.strictEqual(added.length, 2);
+    assert.strictEqual(await cover(), added[0]);
+
+    const page = await openShop('');
+    await page.click('Leather shoes');
+    await page.waitFor('document.querySelectorAll(".sh-dots button").length === 2', 'a dot for each picture');
+    await page.clickSelector('[aria-label="Picture 2"]');
+    await page.waitFor('document.querySelector(".sh-dots button:last-child").getAttribute("aria-pressed") === "true"', 'the second picture');
+    await page.waitFor('[...document.querySelectorAll(".sh-slides img")].filter((i) => i.naturalWidth).length === 2', 'both pictures');
+    await fitsTheScreen(page);
+    await page.screenshot('product-gallery');
 
     await edit();
-    await seller.click('Remove');
+    await chosen(2);
+    await seller.clickSelector('[aria-label="Put picture 2 first"]');
+    await seller.click('Save changes');
+    await closed();
+    assert.deepStrictEqual(await addresses(), [added[1], added[0]]);
+    assert.strictEqual(await cover(), added[1]);
+
+    await edit();
+    await chosen(2);
+    await seller.clickSelector('[aria-label="Remove picture 1"]');
+    await chosen(1);
+    await seller.clickSelector('[aria-label="Remove picture 1"]');
+    await chosen(0);
     await seller.click('Save changes');
     await closed();
     await seller.waitFor('!document.querySelector(".bz-table img.bz-thumb")', 'the thumbnail to go');
-    assert.strictEqual((await pictures()).length, 0);
-    assert.strictEqual((await app.db('products').where({ id: shoes.id }).first()).image_url, null);
+    assert.strictEqual((await rows()).length, 0);
+    assert.strictEqual(await cover(), null);
   });
 
   await t.test('the seller allows a waiting channel', async () => {
