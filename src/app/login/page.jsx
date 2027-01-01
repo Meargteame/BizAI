@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { takePlace } from '@/lib/lastPlace';
-import { startPreview } from '@/lib/preview';
 import SignInWith, { SignInProblemNote } from '@/components/SignInWith';
 import AuthLayout, { AuthField, AuthNotice, AuthSubmit } from '@/components/AuthLayout';
 
@@ -32,9 +31,8 @@ export default function LoginPage() {
       router.push(takePlace() || (result.hasBusiness ? '/dashboard' : '/onboarding')); // the place can be an invitation to a shop
     } catch (err) {
       const unreachable = !err.response || [502, 503, 504].includes(err.response.status);
-      setError(err.response?.data?.error || (!unreachable ? 'Could not sign in. Please try again.'
-        : process.env.NODE_ENV === 'development' ? 'The server is not answering, so accounts do not work right now. Use the white button to look around.'
-          : 'Sellumi.ai cannot be reached right now. Please try again in a moment.'));
+      setError(err.response?.data?.error
+        || (unreachable ? 'Sellumi.ai cannot be reached right now. Please try again in a moment.' : 'Could not sign in. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -50,27 +48,16 @@ export default function LoginPage() {
       panelTitle={<>Always There for<br />Your Customers</>}
       panelText="Sellumi.ai answers while you are busy. Sign in to see who needs you."
       panel={
-        <>
-          <div className="au-panel-head"><span className="lp-dot-orb" />Lucy Coffee<small>Example chat</small></div>
-          <div className="au-chat">
-            <div className="them">Hi, do you deliver to Bole?</div>
-            <div className="us">Yes, we deliver to Bole the same day.</div>
-            <div className="them">How much is it?</div>
-            <div className="us">1 kg of coffee is 850 Birr.</div>
-          </div>
-        </>
+        <ol className="au-steps">
+          {[['A customer asks', 'In Telegram or on your shop page'], ['Sellumi.ai answers', 'From your own products and prices'], ['You see who needs you', 'Orders, leads and bookings in one place']].map(([title, text], i) => (
+            <li key={title}><span>{i + 1}</span><div><b>{title}</b><small>{text}</small></div></li>
+          ))}
+        </ol>
       }
     >
-      {/* Development only: never shown in a production build */}
-      {process.env.NODE_ENV === 'development' && (
-        <>
-          <button type="button" className="lp-btn lp-btn--white au-enter" onClick={() => startPreview('owner')}>Open the dashboard now</button>
-          <p className="au-or">No account needed, sample data only. Or use your account:</p>
-        </>
-      )}
       <SignInWith onError={setError} />
       <form onSubmit={submit}>
-        <AuthField label="Email address" type="email" name="email" value={form.email} onChange={handle} placeholder="you@business.com" autoComplete="email" autoFocus={!process.env.NODE_ENV === 'development'} />
+        <AuthField label="Email address" type="email" name="email" value={form.email} onChange={handle} placeholder="you@business.com" autoComplete="email" />
         <AuthField label="Password" type="password" name="password" value={form.password} onChange={handle} placeholder="Your password" autoComplete="current-password" />
         <Link href="/forgot-password" className="au-forgot">Forgot password?</Link>
         <AuthSubmit loading={loading} loadingText="Signing in…">Sign in</AuthSubmit>

@@ -5,7 +5,7 @@ import { UserError } from '../http.js';
 
 const MAX = 30;
 const FORMAT = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])$/;
-const RESERVED = new Set(['bizai', 'sellumi', 'sellumiai', 'sellumi-ai', 'admin', 'administrator', 'support', 'help', 'official', 'security', 'billing', 'preview-coffee']);
+const RESERVED = new Set(['bizai', 'sellumi', 'sellumiai', 'sellumi-ai', 'admin', 'administrator', 'support', 'help', 'official', 'security', 'billing']);
 
 /** The business a username leads to, also one it had before. Customers do not find a shop that was paused, see shopStatus.js. */
 export async function findBusinessByUsername(username) {

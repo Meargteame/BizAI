@@ -45,10 +45,6 @@ test('Each business has its own daily AI budget', async (t) => {
       assert.strictEqual(res.status, 429, `${route} ${res.text}`);
       assert.strictEqual(res.body.code, 'ai_limit');
     }
-    const sim = await request('POST', '/api/integrations/simulate', {
-      token: first.token, body: { channel: 'telegram', customer_handle: '@a', message: 'Hi' },
-    });
-    assert.strictEqual(sim.body.data.ai_status, 'limited');
     assert.strictEqual(app.ai.calls.length, calls, 'the provider was not called');
 
     const { daily_budget } = (await request('GET', '/api/integrations/status', { token: first.token })).body.data.ai;

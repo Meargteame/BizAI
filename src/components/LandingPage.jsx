@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import {
-  SparklesIcon, MessagesIcon, UsersIcon, CalendarIcon, PackageIcon, HomeIcon,
+  SparklesIcon, UsersIcon, CalendarIcon, PackageIcon,
   GlobeIcon, SendIcon, PlusIcon, ZapIcon, ClockIcon, HeartIcon, PhoneIcon,
 } from '@/components/icons/Icons';
 
@@ -17,22 +17,18 @@ const BUSINESSES = [
   {
     icon: PackageIcon, name: 'Fashion & Shoes', short: 'Prices, sizes and colours, answered at once.',
     points: ['Give the right price for every item', 'Answer about the sizes and colours you listed', 'Collect a phone number for the order'],
-    ask: 'Do you have the black shoes in size 42?', answer: 'Yes, we do. They are 3,200 Birr.',
   },
   {
     icon: HeartIcon, name: 'Cosmetics & Perfume', short: 'The same questions, without typing them again.',
     points: ['Share prices and what is available', 'Explain delivery and payment', 'Call you when someone needs advice'],
-    ask: 'Do you deliver to Bole?', answer: 'Yes, we deliver to Bole the same day.',
   },
   {
     icon: PhoneIcon, name: 'Phones & Accessories', short: 'Changing prices, always from your latest list.',
     points: ['Paste a new price list when prices change', 'Say what is sold out', 'Pass serious buyers on to you'],
-    ask: 'How much is the Samsung A15?', answer: 'The Samsung A15 128GB is 18,500 Birr.',
   },
   {
     icon: CalendarIcon, name: 'Salons, Cafés & Services', short: 'Take booking requests at any hour.',
     points: ['Explain your services and prices', 'Take requests for a day and time', 'You confirm each one yourself'],
-    ask: 'Can I come on Friday at 4?', answer: 'Yes, we are open then. Send your request and the owner will confirm it.',
   },
 ];
 
@@ -75,8 +71,8 @@ function Features() {
 
       <article className="lp-tile">
         <div className="lp-art lp-art--ask" aria-hidden="true">
-          <div className="lp-beam"><Iris />Which coffee do you recommend?</div>
-          <div className="lp-stack"><span>Yirgacheffe. 1 kg is 850 Birr.</span><i /><i /><i /></div>
+          <div className="lp-beam"><Iris />Your customer asks</div>
+          <div className="lp-stack"><span>Answered from your price list</span><i /><i /><i /></div>
         </div>
         <h3>Answers From Your Own Information</h3>
         <p>Replies use your products, hours and common questions. Every price is checked before it is sent.</p>
@@ -85,9 +81,9 @@ function Features() {
       <article className="lp-tile lp-tile--lit">
         <div className="lp-art lp-art--lang" aria-hidden="true">
           <div className="lp-glass">
-            <p>Hello! How much is 1 kg of coffee?</p>
+            <p>A question in Amharic or English</p>
             <i /><i /><i /><i />
-            <div><Iris /><span>Hello! 1 kg of coffee is 850 Birr.</span></div>
+            <div><Iris /><span>The answer in the same language</span></div>
           </div>
         </div>
         <h3>Amharic and English</h3>
@@ -97,7 +93,7 @@ function Features() {
       <article className="lp-tile">
         <div className="lp-art lp-art--book" aria-hidden="true">
           <span className="lp-core lp-core--big"><CalendarIcon size={44} /></span>
-          <small><ClockIcon size={13} />Tomorrow, 10:00</small>
+          <small><ClockIcon size={13} />Day and time</small>
         </div>
         <h3>Leads and Appointments</h3>
         <p>Contact details and booking requests arrive in your dashboard to confirm.</p>
@@ -108,17 +104,12 @@ function Features() {
 
 function UseCases() {
   const [chosen, setChosen] = useState(0);
-  const { name, points, ask, answer } = BUSINESSES[chosen];
+  const { name, points } = BUSINESSES[chosen];
   return (
     <div className="lp-business">
       <div className="lp-business-main" aria-live="polite">
         <h3>{name}</h3>
         <ul>{points.map((point) => <li key={point}>{point}</li>)}</ul>
-        <div className="lp-talk" key={name}>
-          <small>Example chat</small>
-          <p className="them">{ask}</p>
-          <p className="us"><Iris />{answer}</p>
-        </div>
       </div>
       <div className="lp-business-list">
         {BUSINESSES.map(({ icon: Icon, name: title, short }, i) => (
@@ -126,44 +117,6 @@ function UseCases() {
             <Icon size={24} /><span><strong>{title}</strong>{short}</span>
           </button>
         ))}
-      </div>
-    </div>
-  );
-}
-
-function ProductPreview() {
-  const nav = [[HomeIcon, 'Dashboard'], [SparklesIcon, 'AI Co-Pilot'], [UsersIcon, 'Leads'], [CalendarIcon, 'Appointments'], [PackageIcon, 'Products'], [MessagesIcon, 'Conversations']];
-  const cards = [['Conversations today', 12], ['New leads today', 4], ['Upcoming appointments', 3], ['Need follow-up', 2]];
-  const chats = [['Abebe', 'Telegram', 'Do you deliver to Bole?'], ['Hana', 'Web', 'How much is it?'], ['Dawit', 'Web', 'Can I book a tasting?']];
-  return (
-    <div className="lp-frame" role="img" aria-label="Example of the Sellumi.ai dashboard showing chats, leads and appointments for a coffee shop">
-      <div className="lp-browser">
-        <div className="lp-browser-bar"><i /><i /><i /><span /></div>
-        <div className="lp-app">
-          <div className="lp-app-side">
-            <strong>Lucy Coffee</strong>
-            {nav.map(([Icon, label], i) => <div key={label} className={i === 0 ? 'on' : ''}><Icon size={14} />{label}</div>)}
-          </div>
-          <div className="lp-app-main">
-            <div className="lp-app-title">Overview <small>Example data</small></div>
-            <div className="lp-app-cards">
-              {cards.map(([label, value]) => <div key={label}><span>{label}</span><b>{value}</b></div>)}
-            </div>
-            <div className="lp-app-row">
-              <div className="lp-app-panel">
-                <h4>Recent conversations</h4>
-                {chats.map(([name, channel, text]) => (
-                  <div className="lp-app-chat" key={name}><b>{name}</b><em>{channel}</em><span>{text}</span></div>
-                ))}
-              </div>
-              <div className="lp-app-panel lp-app-ai">
-                <h4>AI Co-Pilot</h4>
-                <div className="lp-orb"><SparklesIcon size={24} /></div>
-                <p>Ask about your leads, or draft a follow-up</p>
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
   );
@@ -198,7 +151,6 @@ export default function LandingPage() {
               <a href="#how" className="lp-btn lp-btn--white">See How It Works</a>
             </div>
           </div>
-          <div className="lp-wrap"><ProductPreview /></div>
         </section>
 
         <section id="how" className="lp-section lp-wrap">
@@ -242,12 +194,7 @@ export default function LandingPage() {
           <div className="lp-folds" />
           <div className="lp-wrap lp-center">
             <h2>Step In Whenever<br />You Want</h2>
-            <div className="lp-takeover">
-              <header><span className="lp-initials">HB</span><strong>Hana Bekele</strong><small>Telegram · Example chat</small></header>
-              <p className="them">Can I speak to the owner about a monthly order?</p>
-              <p className="us">Hi Hana, this is Sara, the owner. How many kilos do you need?</p>
-              <footer><ClockIcon size={14} />You replied, so the AI stays quiet in this chat for 12 hours.</footer>
-            </div>
+            <p>Open a web or Telegram chat and type your reply. The AI then stays quiet in that chat for 12 hours.</p>
           </div>
         </section>
 

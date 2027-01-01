@@ -38,8 +38,7 @@ const redirects = async () => [
 
 export default (phase) => ({
   redirects,
-  // Pages named page.dev.jsx, such as the preview, only exist in development.
-  pageExtensions: phase === PHASE_DEVELOPMENT_SERVER ? ['dev.jsx', 'jsx', 'js'] : ['jsx', 'js'],
+  pageExtensions: ['jsx', 'js'],
   serverExternalPackages: ['knex', 'nodemailer'],
   turbopack: { root: import.meta.dirname },
   poweredByHeader: false,

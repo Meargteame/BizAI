@@ -14,7 +14,8 @@
     return scripts[scripts.length - 1];
   })();
 
-  const businessSlug = currentScript?.getAttribute('data-business') || 'lucy-coffee';
+  const businessSlug = currentScript?.getAttribute('data-business');
+  if (!businessSlug) return; // no shop named, nothing to show
   const scriptSrc = currentScript?.src || window.location.origin;
   const urlObj = new URL(scriptSrc, window.location.origin);
   const origin = urlObj.origin;

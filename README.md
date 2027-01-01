@@ -39,7 +39,6 @@ Telegram needs `CHANNEL_WEBHOOK_SECRET` and an https `PUBLIC_URL` on the server.
 | `src/app/api` | The API: one `route.js` per address |
 | `src/server` | Server code the API uses: database, migrations, AI, Telegram, email, sign-in and limits |
 | `src/components`, `src/lib`, `src/styles` | What the pages share |
-| `src/dev` | Sample data for the preview, left out of production builds |
 | `scripts` | Commands such as `npm run migrate` |
 | `tests` | Tests of single functions (`unit`), of the API (`integration`) and in a browser (`e2e`) |
 | `evaluation` | Questions for the real AI, with the right answers |
@@ -75,8 +74,8 @@ The reports in `docs/` were written before the move to Next.js. Where they say `
    - Schedule and manage customer tastings, consultations, and visits
    - Status updates: `Pending`, `Confirmed`, `Completed`, `Cancelled`. The customer hears about them in their chat
 
-5. **Live Customer Widget Simulator & Public Link**:
-   - Standalone customer view: `http://localhost:5180/c/lucy-coffee`
+5. **Live Customer Widget & Public Link**:
+   - Standalone customer view: `http://localhost:5180/shop/<your-shop>`
    - Real-time customer chat in English & Amharic
    - Lead capture form & direct appointment booking
 
@@ -94,7 +93,7 @@ npm install
 npm run migrate
 ```
 
-**Hosted database (Neon):** install the tool with `npm i -g neon`, then run `neon login`, `neon link` and `neon deploy`. That writes `DATABASE_URL` to `.env`. Run `npm run migrate` and start the app. [neon.ts](neon.ts) lists what the project uses at Neon, which is only the database. `npm run seed` refuses to run there, because it deletes everything. The tests still need a local PostgreSQL: set `TEST_DATABASE_ADMIN_URL=postgresql://postgres:root@localhost:5432/postgres` in `.env`.
+**Hosted database (Neon):** install the tool with `npm i -g neon`, then run `neon login`, `neon link` and `neon deploy`. That writes `DATABASE_URL` to `.env`. Run `npm run migrate` and start the app. [neon.ts](neon.ts) lists what the project uses at Neon, which is only the database. The tests still need a local PostgreSQL: set `TEST_DATABASE_ADMIN_URL=postgresql://postgres:root@localhost:5432/postgres` in `.env`.
 
 `npm run migrate:status` lists applied and pending migrations. To change the schema, add a new file to `src/server/db/migrations/`; never edit or rename one that has already shipped.
 
@@ -102,22 +101,7 @@ npm run migrate
 
 **Sign in with Google or Telegram:** set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, or `TELEGRAM_LOGIN_CLIENT_ID` and `TELEGRAM_LOGIN_CLIENT_SECRET`. `.env.example` says where to get them. A button appears only when its settings are filled in.
 
-**See the design without a database:** run `npm run dev` and open `http://localhost:5180/preview` (dashboard), `/preview/setup` (onboarding) or `/c/preview-coffee` (customer chat). These show sample data and exist only in development.
-
-### 2. Seed Realistic Sample Data
-> ⚠️ This **deletes everything** in the database first. It only runs against a local, non-production database.
-
-Populate realistic Ethiopian SME demo data (*Lucy Specialty Coffee & Roastery* in Bole Medhanialem):
-
-```bash
-npm run seed
-```
-
-**Default Demo Credentials:**
-- **Email:** `demo@bizai.et`
-- **Password:** `Password123!`
-
-### 3. Run the app
+### 2. Run the app
 ```bash
 npm run dev
 ```
@@ -134,10 +118,10 @@ Use `npm start`, not `next start`: it runs `server.js`, which adds each visitor'
 `npm run check:setup` says which settings are still missing, and tries the ones that are there. `npm run backup` saves a copy of the database, see [docs/vercel.md](docs/vercel.md#good-to-know).
 
 - **Owner Dashboard & AI Suite:** [http://localhost:5180](http://localhost:5180)
-- **Public Customer Assistant Page:** [http://localhost:5180/c/lucy-coffee](http://localhost:5180/c/lucy-coffee)
+- **Your shop page:** `http://localhost:5180/shop/<your-shop>`
 - **Health Check Endpoint:** [http://localhost:5180/api/health](http://localhost:5180/api/health) (answers 503 when the database cannot be reached)
 
-### 4. Link a WhatsApp Number (server administrator)
+### 3. Link a WhatsApp Number (server administrator)
 Messages are matched to a business by the number they were sent to, using the `phone_number_id` shown in Meta's WhatsApp settings. Messages to a number that is not linked are ignored. [docs/deploy.md](docs/deploy.md#whatsapp-optional) explains the setup at Meta.
 
 ```bash

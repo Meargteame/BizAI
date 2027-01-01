@@ -72,13 +72,4 @@ test('Access hardening', async (t) => {
     for (const error of started) assert.match(String(error), /JWT_SECRET must be a random value/);
   });
 
-  await t.test('the seed script refuses production and remote databases', async () => {
-    const before = (await app.db('users')).length;
-    const refusals = await Promise.all([
-      loads('scripts/seed.js', { NODE_ENV: 'production' }),
-      loads('scripts/seed.js', { DATABASE_URL: 'postgresql://u:p@db.example.invalid:5432/x' }),
-    ]);
-    for (const error of refusals) assert.match(String(error), /Refusing to seed/);
-    assert.strictEqual((await app.db('users')).length, before);
-  });
 });

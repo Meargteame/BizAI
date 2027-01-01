@@ -22,7 +22,7 @@ function runScript(file, env) {
   return r.stdout + r.stderr;
 }
 
-async function startTestApp({ seed = false, env = {}, realServer = REAL_SERVER } = {}) {
+async function startTestApp({ env = {}, realServer = REAL_SERVER } = {}) {
   try { process.loadEnvFile(path.join(ROOT, '.env')); } catch { /* there is none */ }
   const adminUrl = new URL(process.env.TEST_DATABASE_ADMIN_URL || process.env.DATABASE_URL
     || 'postgresql://postgres:root@localhost:5432/bizai'); // the app's own default
@@ -79,7 +79,7 @@ async function startTestApp({ seed = false, env = {}, realServer = REAL_SERVER }
     const log = console.log;
     console.log = () => {};
     try { await migrate(); } finally { console.log = log; }
-    if (seed) runScript('seed.js', { ...process.env, NODE_ENV: 'test' });
+
 
     const { default: db } = await import('#server/db/connection.js');
     const server = realServer

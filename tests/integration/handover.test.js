@@ -191,8 +191,8 @@ test('Owners can take over a conversation', async (t) => {
   await t.test('only real customer conversations can be answered', async () => {
     const own = (await as(first, 'POST', '', { title: 'notes' })).body.data;
     assert.strictEqual((await as(first, 'POST', `/${own.id}/reply`, { content: 'x' })).status, 409);
-    const sim = (await request('POST', '/api/integrations/simulate', { token: first.token, body: { channel: 'telegram', message: 'Hi' } })).body.data;
-    assert.match((await as(first, 'POST', `/${sim.conversation_id}/reply`, { content: 'x' })).body.error, /a test/);
+    const [old] = await db('conversations').insert({ business_id: first.business.id, channel: 'telegram', is_public: true, title: 'Saved before replies' }).returning('*');
+    assert.match((await as(first, 'POST', `/${old.id}/reply`, { content: 'x' })).body.error, /a test/);
     const { conversation_id: id } = await chat('Hello');
     for (const content of ['', '   ', 5, undefined, 'x'.repeat(4001)]) {
       assert.strictEqual((await as(first, 'POST', `/${id}/reply`, { content })).status, 422);

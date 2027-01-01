@@ -1,15 +1,10 @@
 import axios from 'axios';
 import { rememberPlace } from './lastPlace';
-import { previewMode } from './preview';
 
 const api = axios.create({
   baseURL: '/api',
   headers: { 'Content-Type': 'application/json' },
 });
-
-if (process.env.NODE_ENV === 'development' && previewMode) {
-  api.defaults.adapter = async (config) => (await import('@/dev/sampleApi')).default(config);
-}
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('bizai_token');

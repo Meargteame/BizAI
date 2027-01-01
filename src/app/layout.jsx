@@ -1,4 +1,3 @@
-import PreviewReminder from '@/components/PreviewReminder';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { HIDE_FOR_OWNERS } from '@/lib/hideForOwners';
 import '@/styles/bizai.css';
@@ -24,7 +23,6 @@ export default function RootLayout({ children }) {
       </head>
       <body>
         <AuthProvider>
-          <PreviewReminder />
           {children}
         </AuthProvider>
       </body>

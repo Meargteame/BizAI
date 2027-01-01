@@ -101,8 +101,6 @@
 .au-notice { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; padding: 13px 16px; border-radius: 12px; font-size: 14.5px; color: #a5f3cb; background: rgba(60, 220, 140, 0.09); border: 1px solid rgba(90, 230, 160, 0.32); }
 .au-sub strong { color: #fff; font-weight: 500; overflow-wrap: anywhere; }
 .au-steps li.now { border-color: rgba(111, 233, 245, 0.6); }
-.au-enter { width: 100%; min-height: 50px; border: 0; font-size: 16px; cursor: pointer; }
-.au-or { margin: 14px 0 22px; text-align: center; font-size: 14px; }
 
 .au-legal { margin-top: 14px; font-size: 13px; text-align: center; }
 .au-legal a { color: inherit; text-decoration: underline; }

@@ -1,8 +1,6 @@
 /** What only the built Next.js server can get wrong. */
 import test from 'node:test';
 import assert from 'node:assert';
-import fs from 'node:fs';
-import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { startTestApp, aiReply, ROOT } from '../helpers/testApp.js';
 
@@ -79,16 +77,6 @@ test('The production server', async (t) => {
     assert.doesNotMatch(await policy('/login'), /telegram/);
     assert.match(await policy(`/c/${owner.business.slug}?widget=1`), /frame-ancestors \*$/);
     assert.strictEqual((await request('GET', '/login')).headers.get('x-content-type-options'), 'nosniff');
-  });
-
-  await t.test('the preview with sample data is not part of the build', async () => {
-    assert.strictEqual((await request('GET', '/preview')).status, 404);
-    const files = fs.readdirSync(path.join(ROOT, '.next', 'static'), { recursive: true })
-      .map((f) => path.join(ROOT, '.next', 'static', f)).filter((f) => f.endsWith('.js'));
-    assert.ok(files.length > 5);
-    for (const file of files) {
-      assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /Open the dashboard now|Preview with sample data|Accounts do not work right now/i, file);
-    }
   });
 
   await t.test('it refuses to start with an unsafe JWT secret', () => {
