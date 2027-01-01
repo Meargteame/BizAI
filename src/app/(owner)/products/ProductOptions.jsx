@@ -14,6 +14,10 @@ export default function ProductOptions({ options, onChange, onTyped }) {
   const [text, setText] = useState('');
   const type = (value) => { setText(value); onTyped(value); };
   const add = () => { onChange(addNames(options, text)); type(''); };
+  const isZero = (stock) => stock !== '' && stock !== null && stock !== undefined && Number(stock) === 0;
+  // Zero is sold out, and a new number makes it available again
+  const count = (at, o, stock) => set(at, { stock, ...(isZero(stock) ? { is_available: false } : isZero(o.stock) && Number(stock) > 0 && { is_available: true }) });
+  const toggle = (at, o) => set(at, { is_available: !o.is_available, ...(!o.is_available && isZero(o.stock) && { stock: null }) });
   const set = (at, change) => onChange(options.map((o, i) => (i === at ? { ...o, ...change } : o)));
 
   return (
@@ -25,7 +29,8 @@ export default function ProductOptions({ options, onChange, onTyped }) {
             <li key={o.id || o.name}>
               <span className="bz-truncate" title={o.name}>{o.name}</span>
               <input className="bz-input" type="number" min="0" step="0.01" inputMode="decimal" value={o.price ?? ''} onChange={(e) => set(i, { price: e.target.value === '' ? null : e.target.value })} placeholder="Same price" aria-label={`Own price of ${o.name}`} />
-              <button type="button" className={`bz-btn bz-btn--sm ${o.is_available ? 'bz-btn--secondary' : 'bz-btn--ghost'}`} aria-pressed={!o.is_available} aria-label={`${o.name} is sold out`} onClick={() => set(i, { is_available: !o.is_available })}>{o.is_available ? 'In stock' : 'Sold out'}</button>
+              <input className="bz-input" type="number" min="0" max="99999" step="1" inputMode="numeric" value={o.stock ?? ''} onChange={(e) => count(i, o, e.target.value)} placeholder="How many" aria-label={`How many of ${o.name} you have`} />
+              <button type="button" className={`bz-btn bz-btn--sm ${o.is_available ? 'bz-btn--secondary' : 'bz-btn--ghost'}`} aria-pressed={!o.is_available} aria-label={`${o.name} is sold out`} onClick={() => toggle(i, o)}>{o.is_available ? 'In stock' : 'Sold out'}</button>
               <button type="button" className="bz-btn bz-btn--ghost bz-btn--icon-sm" aria-label={`Remove ${o.name}`} onClick={() => onChange(options.filter((_, at) => at !== i))}><XIcon size={15} /></button>
             </li>
           ))}

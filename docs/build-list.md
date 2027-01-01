@@ -42,7 +42,7 @@ Everything still to build, in this order. An item is ticked only when it is buil
 Done one at a time, from the top.
 - [ ] 6.2 More than one photo for each product
 - [ ] 6.3 Delivery prices by area, added to the total before the customer orders
-- [ ] 6.4 How many are left: counted down by confirmed orders, sold out at zero
+- [x] 6.4 How many are left: counted down by confirmed orders, sold out at zero
 
 ## Group 7: after the first shops use it
 What those shops ask for can change this order.

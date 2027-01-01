@@ -213,7 +213,7 @@ export default function ShopPage() {
 
       {opened && (
         <ProductSheet
-          key={opened.id} product={opened} slug={slug} telegram={telegram} canOrder={canOrder} onClose={closeSheet}
+          key={opened.id} product={opened} slug={slug} telegram={telegram} canOrder={canOrder} lines={lines} onClose={closeSheet}
           onAdd={(line) => { changeCart(addLine(cart, line)); setOpen(null); }}
         />
       )}

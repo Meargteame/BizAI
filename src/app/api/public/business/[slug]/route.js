@@ -2,6 +2,7 @@ import db from '#server/db/connection.js';
 import { fail, ok, route } from '#server/http.js';
 import { isAIEnabled } from '#server/services/ai.js';
 import { pageLimit } from '#server/lib/publicApi.js';
+import { fewLeft } from '#server/services/stock.js';
 import { getConnection } from '#server/services/telegram.js';
 import { findBusinessByUsername } from '#server/services/usernames.js';
 
@@ -15,14 +16,18 @@ export const GET = route(pageLimit, async (req) => {
     return fail(404, 'Business not found');
   }
 
-  const products = await db('products')
+  const rows = await db('products')
     .where({ business_id: business.id, is_available: true })
-    .select('id', 'name', 'description', 'category', 'price', 'currency', 'image_url')
+    .select('id', 'name', 'description', 'category', 'price', 'currency', 'image_url', 'stock', 'is_available')
     .orderBy('name', 'asc');
 
   const options = await db('product_options').where({ business_id: business.id }).orderBy('sort_order')
-    .select('id', 'product_id', 'name', 'price', 'is_available');
-  for (const product of products) product.options = options.filter((o) => o.product_id === product.id).map((o) => ({ id: o.id, name: o.name, price: o.price, is_available: o.is_available }));
+    .select('id', 'product_id', 'name', 'price', 'is_available', 'stock');
+  // `left` is only there when there are few
+  const products = rows.map(({ stock, is_available, ...product }) => {
+    const own = options.filter((o) => o.product_id === product.id).map((o) => ({ id: o.id, name: o.name, price: o.price, is_available: o.is_available, left: fewLeft(o) }));
+    return { ...product, left: own.length ? null : fewLeft({ stock, is_available }), options: own };
+  });
 
   const faqs = await db('faqs')
     .where({ business_id: business.id })

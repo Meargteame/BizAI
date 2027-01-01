@@ -8,7 +8,8 @@ import { sameName } from './productImport.js';
  *
  * Resolves to { added, updated }: rows after the change, `updated` also with
  * `before`, the price, availability and description they had, and with
- * `keptDescription` when the new details were not taken over.
+ * `keptDescription` when the new details were not taken over. One that was sold
+ * out and is offered again is not counted until the owner says how many.
  */
 export async function saveProducts(trx, businessId, products) {
   // One at a time for each shop, so that the same products sent twice are added once
@@ -26,7 +27,7 @@ export async function saveProducts(trx, businessId, products) {
       const isOwners = !!description && description !== imported_description;
       const isNews = !!details && details !== description && details !== imported_description;
       [known[at]] = await trx('products').where({ id: known[at].id, business_id: businessId })
-        .update({ is_available, updated_at: new Date(), ...(p.price !== null && { price: p.price, currency: p.currency }), ...(isNews && !isOwners && { description: details, imported_description: details }) }).returning(columns);
+        .update({ is_available, updated_at: new Date(), ...(is_available && { stock: trx.raw('case when is_available and stock > 0 then stock end') }), ...(p.price !== null && { price: p.price, currency: p.currency }), ...(isNews && !isOwners && { description: details, imported_description: details }) }).returning(columns);
       updated.push({ ...known[at], before: { price, currency, is_available: wasAvailable, description }, ...(isNews && isOwners && { keptDescription: details }) });
     } else if (!p.knownOnly) {
       const [row] = await trx('products').insert({

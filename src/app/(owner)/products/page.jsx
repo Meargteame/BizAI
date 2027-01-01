@@ -24,11 +24,15 @@ function ProductModal({ product, onClose, onSaved }) {
     category: product?.category || '',
     description: product?.description || '',
     is_available: product?.is_available !== false,
+    stock: product?.stock ?? '',
     options: product?.options || [],
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  // Zero is sold out, and a new number makes it available again
+  const count = (stock) => setForm(f => ({ ...f, stock, ...(Number(f.stock) === 0 && f.stock !== '' && Number(stock) > 0 && { is_available: true }), ...(stock !== '' && Number(stock) === 0 && { is_available: false }) }));
+  const offer = (is_available) => setForm(f => ({ ...f, is_available, ...(is_available && f.stock !== '' && Number(f.stock) === 0 && { stock: '' }) }));
   const handle = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
   const submit = async (e) => {
@@ -40,6 +44,10 @@ function ProductModal({ product, onClose, onSaved }) {
     try {
       const payload = { ...form, price: form.price === '' ? null : Number(form.price) };
       if (typed.current.trim()) payload.options = addNames(form.options, typed.current); // typed, but "Add" was not pressed
+      // Only numbers that were changed here: customers may have bought some in the meantime
+      const isSame = (now, before) => before && String(now ?? '') === String(before.stock ?? '');
+      if (isSame(form.stock, product)) delete payload.stock;
+      payload.options = payload.options.map(({ stock, ...o }) => (isSame(stock, product?.options?.find((b) => b.id === o.id)) ? o : { ...o, stock }));
       if (id) {
         await api.put(`/products/${id}`, payload);
       } else {
@@ -98,10 +106,16 @@ function ProductModal({ product, onClose, onSaved }) {
 
             <ProductOptions options={form.options} onChange={options => handle('options', options)} onTyped={(text) => { typed.current = text; }} />
 
+            {form.options.length === 0 && (
+              <Field label="How many do you have?">
+                <input className="bz-input" type="number" min="0" max="99999" step="1" inputMode="numeric" value={form.stock} onChange={e => count(e.target.value)} placeholder="Leave empty if you do not count" />
+              </Field>
+            )}
+
             <ProductPicture current={product?.image_url} picture={picture} onChange={setPicture} onBusy={setReading} />
 
             <label className="bz-checkbox-row">
-              <input type="checkbox" checked={form.is_available} onChange={e => handle('is_available', e.target.checked)} />
+              <input type="checkbox" checked={form.is_available} onChange={e => offer(e.target.checked)} />
               <span className="bz-text-sm">Available for sale</span>
             </label>
           </div>
@@ -189,7 +203,7 @@ export default function ProductsPage() {
                       <Thumb key={p.image_url} url={p.image_url} />
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontWeight: 500 }}>{p.name}</div>
-                        {p.options?.length > 0 && <div className="bz-text-sm bz-text-secondary bz-clip">{p.options.map((o, i) => <span key={o.id}>{i > 0 && ' · '}{o.is_available ? o.name : <s>{o.name}</s>}</span>)}</div>}
+                        {p.options?.length > 0 && <div className="bz-text-sm bz-text-secondary bz-clip">{p.options.map((o, i) => <span key={o.id}>{i > 0 && ' · '}{o.is_available ? o.name : <s>{o.name}</s>}{o.stock > 0 && ` (${o.stock})`}</span>)}</div>}
                         {p.description && <div className="bz-text-sm bz-text-secondary bz-clip" title={p.description}>{p.description}</div>}
                       </div>
                     </div>
@@ -197,7 +211,7 @@ export default function ProductsPage() {
                   <td className={`bz-text-secondary ${p.category ? 'bz-cell-wide' : 'bz-cell-blank'}`}>{p.category || '—'}</td>
                   <td className="bz-num" style={{ fontWeight: 600 }}>{Number(p.price) ? `${Number(p.price).toLocaleString()} ${p.currency || 'ETB'}` : '—'}</td>
                   <td>
-                    <span className={`bz-badge bz-badge--${p.is_available ? 'success' : 'muted'}`}>{p.is_available ? 'Available' : 'Unavailable'}</span>
+                    <span className={`bz-badge bz-badge--${p.is_available ? 'success' : 'muted'}`}>{p.options?.length > 0 || p.stock === null || p.stock === undefined ? (p.is_available ? 'Available' : 'Unavailable') : p.stock === 0 ? 'Sold out' : `${p.stock} left${p.is_available ? '' : ', hidden'}`}</span>
                   </td>
                   <td className="bz-cell-actions">
                     <button type="button" className="bz-btn bz-btn--ghost bz-btn--icon-sm" onClick={() => setModal(p)} aria-label={`Edit ${p.name}`} title="Edit"><EditIcon size={15} /></button>

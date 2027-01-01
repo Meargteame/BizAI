@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import api from '@/lib/api';
-import { MAX_QUANTITY, totalOf } from '@/lib/cart';
+import { totalOf } from '@/lib/cart';
 import { savedChat } from '@/lib/chatStore';
 import { BottomSheet, formatPrice, Stepper } from './parts';
 
@@ -54,7 +54,7 @@ export default function Checkout({ business, slug, telegram, lines, onQuantity, 
         {lines.map((l) => (
           <li key={`${l.product_id} ${l.option_id}`}>
             <span><b>{l.name}</b>{l.option && <small>{l.option}</small>}<small>{formatPrice(l.price === null ? null : l.price * l.quantity, l.currency)}</small></span>
-            <Stepper name={l.name} value={l.quantity} min={0} max={MAX_QUANTITY} onChange={(q) => onQuantity(l, q)} />
+            <Stepper name={l.name} value={l.quantity} min={0} max={l.left} onChange={(q) => onQuantity(l, q)} />
           </li>
         ))}
       </ul>

@@ -6,6 +6,7 @@ import config from '../config.js';
 import db from '../db/connection.js';
 import * as budget from './aiBudget.js';
 import { aiTerms, shopProblem } from './shopStatus.js';
+import { fewLeft } from './stock.js';
 import { reportProblem } from '../lib/alerts.js';
 import { TIME_ZONE } from '../lib/time.js';
 import { ethiopianTime } from '../../lib/ethiopianTime.js';
@@ -25,9 +26,12 @@ async function loadShop(businessId) {
 
 const priceOf = ({ price, currency }, business) => `${Number(price)} ${currency || business.currency || 'ETB'}`;
 
+/** " (only 2 left)", or an empty text when there are enough or the shop does not count. */
+const leftText = (item) => (fewLeft(item) ? ` (only ${fewLeft(item)} left)` : '');
+
 /** "38, 39 (sold out), 40 for 1600 ETB", or an empty text. */
 export const describeOptions = (product, business) => (product.options || [])
-  .map((o) => `${o.name}${o.price === null ? '' : ` for ${priceOf({ price: o.price, currency: product.currency }, business)}`}${o.is_available ? '' : ' (sold out)'}`).join(', ');
+  .map((o) => `${o.name}${o.price === null ? '' : ` for ${priceOf({ price: o.price, currency: product.currency }, business)}`}${o.is_available ? leftText(o) : ' (sold out)'}`).join(', ');
 
 /**
  * The same as text for the AI. `listed` limits the products to these; the AI
@@ -70,6 +74,7 @@ function describeShop({ business, products, faqs, policies }, listed = products)
       if (p.price) context += ` — ${priceOf(p, business)}`;
       if (p.description) context += ` (${p.description})`;
       if (p.category) context += ` [${p.category}]`;
+      if (!p.options?.length) context += leftText(p);
       if (p.options?.length) context += ` Options: ${describeOptions(p, business)}`;
       context += '\n';
     }

@@ -6,10 +6,12 @@
 import config from '../config.js';
 import db from '../db/connection.js';
 import { UserError } from '../http.js';
+import { later } from '../lib/later.js';
 import { isUuid } from '../lib/tenant.js';
 import { findReplyProblem, markHandled, sendToCustomer } from './inbox.js';
 import { cutText, orderAlertLimit, tellOwner } from './ownerAlerts.js';
 import { sameName } from './productImport.js';
+import { checkStock, returnStock, takeStock } from './stock.js';
 
 export const MAX_ITEMS = 30;
 const MAX_QUANTITY = 999;
@@ -71,7 +73,7 @@ export async function readItems(business, wanted) {
   if (!Array.isArray(wanted) || !wanted.length) throw new UserError(422, 'Choose at least one product.');
   if (wanted.length > MAX_ITEMS) throw new UserError(422, `At most ${MAX_ITEMS} different products fit in one order.`);
   const [products, options] = await Promise.all([
-    db('products').where({ business_id: business.id }).select('id', 'name', 'price', 'currency', 'is_available'),
+    db('products').where({ business_id: business.id }).select('id', 'name', 'price', 'currency', 'is_available', 'stock'),
     db('product_options').where({ business_id: business.id }).orderBy('sort_order'),
   ]);
   const lines = [];
@@ -91,10 +93,11 @@ export async function readItems(business, wanted) {
     else {
       lines.push({
         product_id: product.id, option_id: option?.id || null, name: product.name, option: option?.name || null,
-        price: option?.price ?? product.price, currency: product.currency || business.currency || 'ETB', quantity,
+        price: option?.price ?? product.price, currency: product.currency || business.currency || 'ETB', quantity, stock: option ? option.stock : product.stock,
       });
     }
   }
+  checkStock(lines);
   if (new Set(lines.map((l) => l.currency)).size > 1) throw new UserError(422, 'These products have prices in different currencies. Please order them one by one.');
   return lines;
 }
@@ -250,17 +253,27 @@ export async function tellChat(business, conversationId, text) {
 /** Resolves to { order, warning }. `seen` is the updated_at of the order as the owner saw it. With `silent` the customer gets no message. Throws a UserError when the order is no longer where this is possible. */
 export async function changeOrder(business, id, action, { silent = false, seen = null } = {}) {
   const { from, to, paid } = ACTIONS[action];
-  const query = db('orders').where({ business_id: business.id, id }).whereIn('status', from);
-  if (seen) query.whereRaw("date_trunc('milliseconds', updated_at) = ?", [seen]);
-  if (paid !== undefined) query[paid ? 'whereNull' : 'whereNotNull']('paid_at');
-  const [changed] = await query.update({
-    updated_at: new Date(), ...(to && { status: to }), ...(action === 'confirm' && { confirmed_at: new Date() }), ...(paid !== undefined && { paid_at: paid ? new Date() : null }),
-  }).returning('id');
+  const { changed, soldOut } = await db.transaction(async (trx) => {
+    await trx('businesses').where({ id: business.id }).forUpdate().first('id'); // first, like in placeOrder()
+    const query = trx('orders').where({ business_id: business.id, id }).whereIn('status', from);
+    if (seen) query.whereRaw("date_trunc('milliseconds', updated_at) = ?", [seen]);
+    if (paid !== undefined) query[paid ? 'whereNull' : 'whereNotNull']('paid_at');
+    const [row] = await query.update({
+      updated_at: new Date(), ...(to && { status: to }), ...(action === 'confirm' && { confirmed_at: new Date() }), ...(paid !== undefined && { paid_at: paid ? new Date() : null }),
+    }).returning(['id', 'number']);
+    const items = row && ['confirm', 'cancel'].includes(action) ? await loadItems([id], trx) : [];
+    if (action === 'cancel') await returnStock(trx, business.id, items);
+    return { changed: !!row, soldOut: action === 'confirm' ? await takeStock(trx, business.id, row, items) : [] };
+  });
   const order = await findOrder(business.id, id);
   if (!order) throw new UserError(404, 'Order not found');
   if (!changed && seen && from.includes(order.status) && order.updated_at.getTime() !== seen.getTime()) throw new UserError(409, `Order #${order.number} has changed. Look at it again, then confirm it.`);
   if (!changed) throw new UserError(409, `Order #${order.number} is ${STATUS_TEXT[order.status]}${order.paid_at ? ' and paid' : ''} already.`);
 
+  if (soldOut.length) {
+    later(() => tellOwner(business, `Sold out now: ${cutText(soldOut.join(', '), 500)}. Customers cannot order it until you change the number under Products.`, [[{ text: 'Open products', url: `${config.publicUrl}/products` }]])
+      .catch((err) => console.error('Owner alert error:', err.message)));
+  }
   if (action === 'confirm' && order.customer_id) {
     await db('leads').where({ business_id: business.id, customer_id: order.customer_id }).update({ status: 'converted', updated_at: new Date() });
   }

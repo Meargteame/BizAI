@@ -2,6 +2,7 @@ import db from '#server/db/connection.js';
 import { member } from '#server/auth.js';
 import { fail, ok, route } from '#server/http.js';
 import { readOptions, saveOptions, withOptions } from '#server/services/productOptions.js';
+import { readStock } from '#server/services/stock.js';
 
 export const GET = route(member, async (req) => {
   const product = await db('products').where({ id: req.params.id, business_id: req.businessId }).first();
@@ -24,12 +25,18 @@ export const PUT = route(member, async (req) => {
   if (image_url !== undefined) updates.image_url = image_url;
   if (notes !== undefined) updates.notes = notes;
 
+  const stock = readStock(req.body.stock, product.name);
+  if (stock !== undefined) updates.stock = stock;
+
   const options = req.body.options === undefined ? null : readOptions(req.body.options);
 
   const updated = await db.transaction(async (trx) => {
-    const [row] = await trx('products').where({ id: req.params.id, business_id: req.businessId }).update(updates).returning('*');
-    if (options) await saveOptions(trx, req.businessId, row.id, options);
-    return (await withOptions([row], trx))[0];
+    await trx('businesses').where({ id: req.businessId }).forUpdate().first('id'); // first, like when an order is confirmed
+    const mine = () => trx('products').where({ id: req.params.id, business_id: req.businessId });
+    await mine().update(updates);
+    await mine().where({ stock: 0 }).update({ is_available: false }); // also when the last one was sold while this was being edited
+    if (options) await saveOptions(trx, req.businessId, product.id, options);
+    return (await withOptions([await mine().first()], trx))[0];
   });
   return ok(updated);
 });
@@ -38,6 +45,9 @@ export const DELETE = route(member, async (req) => {
   const product = await db('products').where({ id: req.params.id, business_id: req.businessId }).first();
   if (!product) return fail(404, 'Product not found');
 
-  await db('products').where({ id: req.params.id, business_id: req.businessId }).del();
+  await db.transaction(async (trx) => {
+    await trx('businesses').where({ id: req.businessId }).forUpdate().first('id');
+    await trx('products').where({ id: req.params.id, business_id: req.businessId }).del();
+  });
   return Response.json({ success: true, message: 'Product deleted' });
 });

@@ -5,6 +5,7 @@
  */
 import db from '../db/connection.js';
 import { later } from '../lib/later.js';
+import { fewLeft } from './stock.js';
 import { reportProblem } from '../lib/alerts.js';
 import { UserError } from '../http.js';
 import { normalizePhone, storePhone } from './contacts.js';
@@ -47,6 +48,7 @@ function findProduct({ products, business }, { query }) {
       name: p.name,
       price: p.price === null ? 'unknown, the customer must ask the shop' : `${Number(p.price)} ${p.currency || business.currency || 'ETB'}`,
       available: p.is_available,
+      ...(!p.options?.length && fewLeft(p) && { only_left: fewLeft(p) }),
       ...(p.is_available && publicPicture(p.image_url) && { has_picture: true }),
       ...(p.description && { description: p.description }),
       ...(p.options?.length && { options: describeOptions(p, business) }),

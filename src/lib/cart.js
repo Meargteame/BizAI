@@ -25,7 +25,8 @@ export function fillCart(cart, products) {
     const option = options.find((o) => o.id === line.option_id) || null;
     if (options.length ? !option?.is_available : line.option_id) return [];
     const price = option?.price ?? product.price;
-    return [{ ...line, name: product.name, option: option?.name || null, currency: product.currency || 'ETB', price: price === null || price === undefined || price === '' ? null : Number(price) }];
+    const left = (option || product).left ?? MAX_QUANTITY;
+    return [{ ...line, quantity: Math.min(line.quantity, left), left, name: product.name, option: option?.name || null, currency: product.currency || 'ETB', price: price === null || price === undefined || price === '' ? null : Number(price) }];
   });
 }
 

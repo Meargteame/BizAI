@@ -65,6 +65,8 @@ Nothing is final until you confirm it. Customers pay you directly, and you check
 
 Sizes and colours: open a product under **Products** and add them. You can mark each one as sold out.
 
+Do you have only a few of something? Write the number under **How many**. Every order you confirm is taken off, and a cancelled one is put back. At zero it is sold out, and you get a message. Customers see the number only when 5 or fewer are left. Leave it empty if you do not want to count. If you also sell in a shop, change the number there yourself.
+
 To stop taking orders, open **Settings** and take the tick off **Take orders**.
 
 ## Your shop window

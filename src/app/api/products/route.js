@@ -2,6 +2,7 @@ import db from '#server/db/connection.js';
 import { member } from '#server/auth.js';
 import { fail, ok, route } from '#server/http.js';
 import { readOptions, saveOptions, withOptions } from '#server/services/productOptions.js';
+import { readStock } from '#server/services/stock.js';
 
 export const GET = route(member, async (req) => {
   const { category, available, search } = req.query;
@@ -20,6 +21,7 @@ export const POST = route(member, async (req) => {
   if (!name) return fail(422, 'Product name is required');
 
   const options = readOptions(req.body.options || []);
+  const stock = readStock(req.body.stock, name) ?? null;
 
   const product = await db.transaction(async (trx) => {
     const [created] = await trx('products').insert({
@@ -29,7 +31,8 @@ export const POST = route(member, async (req) => {
       category: category || null,
       price: price != null ? price : null,
       currency: currency || req.business.currency || 'ETB',
-      is_available: is_available !== false,
+      is_available: is_available !== false && stock !== 0,
+      stock,
       image_url: image_url || null,
       notes: notes || null,
     }).returning('*');

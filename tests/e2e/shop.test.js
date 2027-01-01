@@ -233,6 +233,42 @@ test('Pictures, channels and the Telegram shop in a browser', async (t) => {
     await app.db('businesses').where({ id: business_id }).update({ shop_notice: null, shop_first_product: null, shop_hidden: [], phone: null, location: null });
   });
 
+  await t.test('the seller says how many there are, and the customer cannot take more', async () => {
+    const cup = await owner('POST', '/products', { name: 'Clay cup', price: 100 });
+    await seller.goto(`${app.url}/products`);
+    await seller.clickSelector('[aria-label="Edit Clay cup"]');
+    await seller.type('input[max="99999"]', '2');
+    await seller.screenshot('stock-product');
+    await seller.click('Save changes');
+    await seller.waitForText('2 left');
+    assert.strictEqual((await app.db('products').where({ id: cup.id }).first()).stock, 2);
+
+    const page = await openShop('');
+    await page.click('Clay cup');
+    await page.waitForText('Only 2 left');
+    await page.clickSelector('[aria-label="One more"]');
+    assert.ok(await page.evaluate('document.querySelector("[aria-label=\'One more\']").disabled'));
+    await page.screenshot('stock-sheet');
+    await page.click('Add · 200 Birr');
+    await page.click('Clay cup');
+    await page.waitForText('all in your order already');
+    assert.ok(!(await page.hasText('Add ·')));
+    await page.evaluate('sessionStorage.clear(); true');
+
+    await seller.clickSelector('[aria-label="Edit Clay cup"]');
+    await seller.type('#new-options', 'Small, Large with handle');
+    await seller.click('Add');
+    await seller.type('[aria-label="How many of Small you have"]', '0');
+    await seller.waitForText('Sold out');
+    await fitsTheScreen(seller);
+    await seller.screenshot('stock-sizes');
+    await seller.click('Save changes');
+    await seller.waitFor('!document.querySelector("#new-options")', 'the saved product');
+    const sizes = await app.db('product_options').where({ product_id: cup.id }).orderBy('sort_order').select('stock', 'is_available');
+    assert.deepStrictEqual(sizes, [{ stock: 0, is_available: false }, { stock: null, is_available: true }]);
+    await owner('DELETE', `/products/${cup.id}`);
+  });
+
   await t.test('the seller confirms the order', async () => {
     await seller.goto(`${app.url}/dashboard`);
     await seller.waitForText('1 new order');
