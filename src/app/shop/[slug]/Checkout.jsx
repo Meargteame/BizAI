@@ -78,6 +78,7 @@ export default function Checkout({ business, slug, telegram, lines, onQuantity, 
         <Field label="Where to deliver" optional autoComplete="street-address" placeholder="Area, building, landmark" maxLength={500} {...field('address')} />
         <Field label="Note" optional maxLength={1000} {...field('note')} />
         {business.delivery_info && <p className="sh-hint">{business.delivery_info}</p>}
+        {business.return_info && <p className="sh-hint"><b>Returns and refunds:</b> {business.return_info}</p>}
         <div role="alert">{error && <p className="sh-error">{error}</p>}</div>
         <div className="sh-actions">
           <button type="submit" className="sh-btn" disabled={sending || !telegram}>{sending ? 'Sending…' : 'Send order'}</button>

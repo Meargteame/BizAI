@@ -12,6 +12,7 @@ let business = {
   id: '1', name: 'Lucy Coffee', slug: PREVIEW_SHOP, business_type: 'Café / Coffee Shop', currency: 'ETB',
   description: 'Freshly roasted Ethiopian coffee, with same-day delivery in Addis Ababa.',
   location: 'Bole, Addis Ababa', takes_orders: true,
+  return_info: 'Unopened coffee can be returned within 7 days.',
   delivery_areas: [{ name: 'Bole', price: 150 }, { name: 'Kality', price: 250 }],
   delivery_info: 'We deliver in Addis Ababa for 150 Birr, usually the same day.', payment_info: 'Telebirr 0911 00 00 00 (Sara Kebede), or cash on delivery.', phone: '+251 911 000 000', email: 'hello@example.com', website: '',
   opening_hours: {

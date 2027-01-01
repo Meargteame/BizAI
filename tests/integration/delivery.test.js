@@ -62,6 +62,17 @@ test('Delivery areas', async (t) => {
     assert.deepStrictEqual([o.delivery_area, Number(o.delivery_fee), Number(o.total)], ['Kality', 0, 300]);
   });
 
+  await t.test('return terms are shown to customers and known to the AI', async () => {
+    assert.strictEqual((await api('PUT', '/business', { return_info: 'x'.repeat(1001) })).status, 422);
+    await api('PUT', '/business', { return_info: '  Return within 7 days. We take 50 Birr. ' });
+    const page = (await request('GET', `/api/public/business/${slug}`)).body.data.business;
+    assert.strictEqual(page.return_info, 'Return within 7 days. We take 50 Birr.');
+    const { buildBusinessContext, factsOf, loadShop } = await import('#server/services/ai.js');
+    const { findWrongAmounts } = await import('#server/services/priceCheck.js');
+    assert.match(await buildBusinessContext(business_id), /Returns and refunds: Return within 7 days/);
+    assert.deepStrictEqual(findWrongAmounts('For a return we take 50 Birr.', factsOf(await loadShop(business_id))), []);
+  });
+
   await t.test('the AI knows the prices, and may say them', async () => {
     const { buildBusinessContext, factsOf, loadShop } = await import('#server/services/ai.js');
     const { findWrongAmounts } = await import('#server/services/priceCheck.js');

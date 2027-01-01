@@ -73,6 +73,8 @@ Do you have only a few of something? Write the number under **How many**. Every 
 
 Delivery price: open **Settings**, **Business profile**, **Delivery price by area**, and write each area with its price. Customers choose their area when they order, and the price is added to the total. You can still change it before you confirm.
 
+Returns and refunds: write your terms under **Settings**, **Business profile**. Customers see them before they order, and the AI knows them.
+
 To stop taking orders, open **Settings** and take the tick off **Take orders**.
 
 ## Your shop window

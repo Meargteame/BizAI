@@ -55,10 +55,10 @@ export const PUT = route(member, ownerOnly, async (req) => {
   const {
     name, business_type, description, location, phone, email, website,
     opening_hours, currency, onboarding_completed,
-    ai_tone, ai_language_preference, ai_can_capture_leads, ai_can_create_appointments, ai_draft_channels, delivery_info, payment_info, takes_orders, ai_enabled, weekly_report, shop_template, shop_notice, shop_first_product, shop_hidden, delivery_areas,
+    ai_tone, ai_language_preference, ai_can_capture_leads, ai_can_create_appointments, ai_draft_channels, delivery_info, payment_info, return_info, takes_orders, ai_enabled, weekly_report, shop_template, shop_notice, shop_first_product, shop_hidden, delivery_areas,
   } = req.body;
-  if ([delivery_info, payment_info].some((t) => t !== undefined && t !== null && (typeof t !== 'string' || t.length > MAX_INFO))) {
-    return fail(422, `Write at most ${MAX_INFO} characters about delivery and about payment`);
+  if ([delivery_info, payment_info, return_info].some((t) => t !== undefined && t !== null && (typeof t !== 'string' || t.length > MAX_INFO))) {
+    return fail(422, `Write at most ${MAX_INFO} characters about delivery, payment and returns`);
   }
   if (ai_draft_channels !== undefined && !(Array.isArray(ai_draft_channels) && ai_draft_channels.every((c) => DRAFT_CHANNELS.includes(c)))) {
     return fail(422, `Drafts are possible for: ${DRAFT_CHANNELS.join(', ')}`);
@@ -104,6 +104,7 @@ export const PUT = route(member, ownerOnly, async (req) => {
   if (takes_orders !== undefined) updates.takes_orders = takes_orders === true;
   if (delivery_info !== undefined) updates.delivery_info = delivery_info?.trim() || null;
   if (payment_info !== undefined) updates.payment_info = payment_info?.trim() || null;
+  if (return_info !== undefined) updates.return_info = return_info?.trim() || null;
   if (ai_draft_channels !== undefined) updates.ai_draft_channels = [...new Set(ai_draft_channels)];
 
   updates.updated_at = new Date();

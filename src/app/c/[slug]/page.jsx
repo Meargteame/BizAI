@@ -204,6 +204,7 @@ function ShopInfo({ business, products, onAsk, onClose }) {
       )}
       {business.delivery_info && <section><h2>Delivery</h2><p>{business.delivery_info}</p></section>}
       {business.payment_info && <section><h2>How to pay</h2><p>{business.payment_info}</p></section>}
+      {business.return_info && <section><h2>Returns and refunds</h2><p>{business.return_info}</p></section>}
       {days.length > 0 && (
         <details className="ct-hours">
           <summary><ClockIcon size={17} /><span>Opening hours{now && <small>Today: {hoursText(now)}</small>}</span></summary>

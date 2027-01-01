@@ -59,6 +59,7 @@ function BusinessTab({ business, refreshBusiness }) {
     delivery_info: business?.delivery_info || '',
     delivery_areas: business?.delivery_areas || [],
     payment_info: business?.payment_info || '',
+    return_info: business?.return_info || '',
     takes_orders: business?.takes_orders !== false,
     ai_enabled: business?.ai_enabled !== false,
     weekly_report: business?.weekly_report !== false,
@@ -138,6 +139,9 @@ function BusinessTab({ business, refreshBusiness }) {
           <DeliveryAreas areas={form.delivery_areas} currency={business?.currency || 'ETB'} onChange={(areas) => h('delivery_areas', areas)} />
           <Field label="How customers pay">
             <textarea className="bz-textarea" rows={3} maxLength={1000} value={form.payment_info} onChange={e => h('payment_info', e.target.value)} placeholder="e.g. Telebirr 0911 22 33 44 (Abeba Kebede), or cash on delivery." />
+          </Field>
+          <Field label="Returns and refunds">
+            <textarea className="bz-textarea" rows={3} maxLength={1000} value={form.return_info} onChange={e => h('return_info', e.target.value)} placeholder="e.g. You can return it within 7 days if it was not used. We pay you back by Telebirr." />
           </Field>
           <label className="bz-checkbox-row">
             <input type="checkbox" checked={form.takes_orders} onChange={e => h('takes_orders', e.target.checked)} />

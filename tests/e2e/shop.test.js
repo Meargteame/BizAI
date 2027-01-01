@@ -305,6 +305,7 @@ test('Pictures, channels and the Telegram shop in a browser', async (t) => {
     await seller.type('[aria-label="Price for area 1"]', '150');
     await fitsTheScreen(seller);
     await seller.screenshot('delivery-settings');
+    await seller.type('textarea[placeholder^="e.g. You can return"]', 'Return it within 7 days.');
     await seller.click('Save changes');
     await seller.waitForText('Saved');
     assert.deepStrictEqual((await app.db('businesses').where({ id: business_id }).first()).delivery_areas, [{ name: 'Bole', price: 150 }]);
@@ -314,13 +315,14 @@ test('Pictures, channels and the Telegram shop in a browser', async (t) => {
     await page.click('Add · 1,500 Birr');
     await page.click('See my order · 1');
     await page.waitForText('Total, without delivery');
+    await page.waitForText('Return it within 7 days.');
     await page.evaluate(`(() => { const s = document.querySelector('.sh-field select'); s.value = 'Bole'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
     await page.waitForText('Delivery to Bole: 150 Birr');
     await page.waitForText('1,650 Birr');
     await fitsTheScreen(page);
     await page.screenshot('delivery-checkout');
     await page.evaluate('sessionStorage.clear(); true');
-    await app.db('businesses').where({ id: business_id }).update({ delivery_areas: '[]' });
+    await app.db('businesses').where({ id: business_id }).update({ delivery_areas: '[]', return_info: null });
   });
 
   await t.test('the seller confirms the order', async () => {

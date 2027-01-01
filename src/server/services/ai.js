@@ -54,6 +54,7 @@ function describeShop({ business, products, faqs, policies }, listed = products)
   if (business.delivery_info) context += `Delivery: ${business.delivery_info}\n`;
   for (const line of areaLines(business)) context += `${line}\n`;
   if (business.payment_info) context += `How to pay: ${business.payment_info}\n`;
+  if (business.return_info) context += `Returns and refunds: ${business.return_info}\n`;
   if (business.shop_notice) context += `Message to all customers right now: ${business.shop_notice}\n`;
 
   if (business.opening_hours) {
@@ -115,7 +116,8 @@ function factsOf({ business, products, faqs, policies }, moreTexts = []) {
     texts: [
       business.description, business.location,
       ...products.flatMap((p) => (p.options || []).filter((o) => o.price !== null).map((o) => `${p.name} ${o.name}: ${priceOf({ price: o.price, currency: p.currency }, business)}`)),
-      business.delivery_info && `Delivery: ${business.delivery_info}`, business.payment_info && `How to pay: ${business.payment_info}`, business.shop_notice, ...areaLines(business),
+      business.delivery_info && `Delivery: ${business.delivery_info}`, business.payment_info && `How to pay: ${business.payment_info}`, business.shop_notice,
+      business.return_info && `Returns and refunds: ${business.return_info}`, ...areaLines(business),
       ...faqs.map((f) => `${f.question.replace(/[?.።፧\s]+$/, '')}: ${f.answer}`), // one sentence, so both stay together
       ...policies.map((p) => `${p.title}: ${p.content}`),
       ...moreTexts,
