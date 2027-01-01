@@ -165,7 +165,7 @@ function ProductStep({ businessType, product, setProduct, loading, onSubmit, onS
 
 function DoneStep({ onTelegram, onDashboard }) {
   const username = useUsername();
-  const start = `${window.location.origin}/c/`;
+  const start = `${window.location.origin}/shop/`;
   const url = start + username.current;
   const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -182,7 +182,7 @@ function DoneStep({ onTelegram, onDashboard }) {
   return (
     <div className="ob-done">
       <button type="button" className="lp-btn lp-btn--blue au-submit" onClick={onTelegram}>Connect Telegram</button>
-      <h2>Your chat page is ready too</h2>
+      <h2>Your shop page is ready too</h2>
       {editing ? (
         <form className="ob-username" onSubmit={save}>
           <label htmlFor="username">Username</label>
@@ -202,7 +202,7 @@ function DoneStep({ onTelegram, onDashboard }) {
       </div>}
       <div className="ob-share">
         <a href={`https://t.me/share/url?url=${encodeURIComponent(url)}`} target="_blank" rel="noopener noreferrer"><SendIcon size={16} />Share on Telegram</a>
-        <a href={url} target="_blank" rel="noopener noreferrer">Open chat page</a>
+        <a href={url} target="_blank" rel="noopener noreferrer">Open shop page</a>
       </div>
       <button type="button" className="ob-skip" onClick={onDashboard}>Go to dashboard</button>
     </div>

@@ -243,7 +243,7 @@ function Thread({ conv, draft, setDraft, onBack, onChanged }) {
               <div className="bz-row--between">
                 <PhotoButton disabled={busy} onPick={(p) => { setPhoto(p); setError(''); }} onError={setError} />
                 <span className="bz-text-xs bz-text-muted" style={{ flex: 1 }}>
-                  {detail.channel === 'web_widget' && 'They see this only while your chat page is open in their browser.'}
+                  {detail.channel === 'web_widget' && 'They see this only while your shop page is open in their browser.'}
                 </span>
                 <button type="button" className="bz-btn bz-btn--primary" disabled={busy || !(draft.trim() || photo)} onClick={send}>
                   <SendIcon size={14} /> Send reply
@@ -331,7 +331,7 @@ export default function ConversationsPage() {
 
       {!conversations ? <ListState loading={!failed} onRetry={load} /> : all.length === 0 ? (
         <div className="bz-card">
-          <Empty icon={MessagesIcon} title="No conversations yet">Customer chats from your chat page and Telegram appear here.</Empty>
+          <Empty icon={MessagesIcon} title="No conversations yet">Customer chats from your shop page and Telegram appear here.</Empty>
         </div>
       ) : (
         <div className={`bz-inbox${open ? ' bz-inbox--open' : ''}`}>

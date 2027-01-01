@@ -9,8 +9,8 @@ import {
 
 const STEPS = [
   { icon: UsersIcon, title: 'Paste Your Products', text: 'Copy posts from your Telegram channel or your price list. Sellumi.ai finds the products and prices, and you check them.' },
-  { icon: ZapIcon, title: 'Connect Telegram', text: 'Use your own Telegram account or a bot. You also get a chat page link for Instagram and TikTok.' },
-  { icon: SparklesIcon, title: 'Let It Answer', text: 'In your own account, Sellumi.ai writes drafts and you send them. Your bot and chat page can answer by themselves.' },
+  { icon: ZapIcon, title: 'Connect Telegram', text: 'Use your own Telegram account or a bot. You also get a shop page link for Instagram and TikTok.' },
+  { icon: SparklesIcon, title: 'Let It Answer', text: 'In your own account, Sellumi.ai writes drafts and you send them. Your bot and shop page can answer by themselves.' },
 ];
 
 const BUSINESSES = [
@@ -40,9 +40,9 @@ const FAQS = [
   ['Does it speak Amharic?', 'Yes. Customers can write in Amharic or English, and Sellumi.ai answers in the language they used.'],
   ['Do I need coding skills?', 'No. You paste your products and share a link. To connect Telegram you create a bot in Telegram and paste in its token.'],
   ['Can I reply to customers myself?', 'Yes. Open a web or Telegram chat and send your reply. The AI then pauses in that chat for 12 hours.'],
-  ['Can I check answers before they are sent?', 'Yes. Sellumi.ai can write a draft and wait for your OK, on your chat page, your Telegram bot or your own Telegram account.'],
+  ['Can I check answers before they are sent?', 'Yes. Sellumi.ai can write a draft and wait for your OK, on your shop page, your Telegram bot or your own Telegram account.'],
   ['Can it give a wrong price?', 'Every amount in an answer is compared with the prices and texts you entered before it is sent. If one does not match, you get the question instead.'],
-  ['Does it work with WhatsApp?', 'Not for replies yet. Sellumi.ai answers on your chat page, your website and Telegram.'],
+  ['Does it work with WhatsApp?', 'Not for replies yet. Sellumi.ai answers on your shop page, your website and Telegram.'],
   ['How does it know about my business?', 'It uses the products, prices, hours and questions you enter. Update them whenever something changes.'],
 ];
 
@@ -217,7 +217,7 @@ export default function LandingPage() {
             ))}
           </div>
           <div className="lp-strip">
-            <strong>Your chat page is ready as soon as you finish setup.</strong>
+            <strong>Your shop page is ready as soon as you finish setup.</strong>
             <Link href="/register" className="lp-btn lp-btn--blue">Get Started</Link>
           </div>
         </section>
@@ -273,7 +273,7 @@ export default function LandingPage() {
           <section className="lp-center">
             <span className="lp-iris lp-iris--big" />
             <h2>Never Miss a Customer</h2>
-            <p>Set up your assistant and share your chat page today.</p>
+            <p>Set up your assistant and share your shop page today.</p>
             <Link href="/register" className="lp-btn lp-btn--white">Create Your Account</Link>
           </section>
           <footer className="lp-footer">

@@ -31,7 +31,7 @@ const Scribble = ({ className }) => <svg className={className} viewBox="0 0 100 
 const Loop = ({ className }) => <svg className={className} viewBox="0 0 100 80" fill="none" stroke="currentColor" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 34C20 4 74-2 86 24c8 19-12 36-38 44M62 48 46 69l24 7" /></svg>;
 
 const Logo = ({ business }) => <span className="sh-logo" aria-hidden="true">{initial(business.name)}</span>;
-const ChatLink = ({ chat }) => chat && <Link className="sh-dark" href={chat}>Chat with us</Link>;
+const ChatLink = ({ chat }) => chat && <Link className="sh-dark" href={chat} scroll={false}>Chat with us</Link>;
 const Nav = ({ business, chat }) => <div className="sh-nav"><Logo business={business} /><ChatLink chat={chat} /></div>;
 const Browse = ({ products, onBrowse }) => products.length > 0 && <button type="button" className="sh-dark sh-browse" onClick={onBrowse}><span>Browse products</span><i><Arrow /></i></button>;
 const About = ({ business }) => business.description && <p>{business.description}</p>;
@@ -244,7 +244,7 @@ export function Ending({ chat }) {
   return (
     <section className="sh-end">
       <h2>Not sure which one? <em>Just ask.</em></h2>
-      <Link className="sh-dark" href={chat}>Chat with us</Link>
+      <Link className="sh-dark" href={chat} scroll={false}>Chat with us</Link>
     </section>
   );
 }
@@ -254,7 +254,7 @@ export function Rail({ business, chat }) {
   if (!chat && !phone) return null;
   return (
     <nav className="sh-rail" aria-label="Contact">
-      {chat && <Link href={chat} aria-label="Chat with us"><MessagesIcon size={20} /></Link>}
+      {chat && <Link href={chat} scroll={false} aria-label="Chat with us"><MessagesIcon size={20} /></Link>}
       {phone && <a href={phone} aria-label="Call the shop"><PhoneIcon size={20} /></a>}
     </nav>
   );

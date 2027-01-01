@@ -91,7 +91,7 @@ export default function IntegrationsPage() {
 
   const { telegram, whatsapp, web_widget: widget, ai } = status;
   const { shared_bot: shared, shared_bot_down: sharedDown, connected: ownBot, accounts, channels } = telegram;
-  const chatUrl = `${window.location.origin}/c/${business.slug}`;
+  const chatUrl = `${window.location.origin}/shop/${business.slug}`;
   const privacyUrl = `${new URL(widget.portal_url).origin}/privacy`;
   // The shared bot only knows whose channel it is when it knows the person.
   const knowsMe = accounts.some((a) => a.approved) || (telegram.alerts && telegram.alerts_bot === shared);
@@ -147,7 +147,7 @@ export default function IntegrationsPage() {
         </Group>
 
         <Group title="Other places">
-          <Item id="chat" icon={MessagesIcon} title="Chat page" text={<>A link to share anywhere. <a className="bz-link" href={chatUrl} target="_blank" rel="noopener noreferrer">See it</a></>}>
+          <Item id="chat" icon={MessagesIcon} title="Shop page" text={<>Your products and the chat, at one link. <a className="bz-link" href={chatUrl} target="_blank" rel="noopener noreferrer">See it</a></>}>
             <CopyButton text={chatUrl} label="Copy link" />
           </Item>
           <Item id="website" icon={GlobeIcon} title="Your website" text="Add a chat button to it">{button('website')}</Item>

@@ -24,7 +24,7 @@ export default async function PrivacyPage() {
           <li><strong>An AI reads your messages.</strong> To write an answer, the newest messages of the chat are sent to Google&apos;s Gemini AI, together with the shop&apos;s information. Do not write passwords, card numbers or health details in a chat.</li>
           <li><strong>The AI can be wrong,</strong> and it decides nothing about you: the shop itself confirms orders and bookings. You can always ask for a person in the chat.</li>
           <li><strong>If you are under 16,</strong> ask a parent before you write.</li>
-          <li><strong>On the chat page</strong>, your browser remembers the chat for 30 days, so that you find it again. Your internet address is used to limit misuse. Only a scrambled form of it is saved, and not with your chat.</li>
+          <li><strong>On the shop page</strong>, your browser remembers the chat for 30 days, so that you find it again. Your internet address is used to limit misuse. Only a scrambled form of it is saved, and not with your chat.</li>
         </ul>
 
         <h2>If you use Sellumi.ai for your shop</h2>

@@ -41,7 +41,7 @@ function WindowForm({ business, refreshBusiness }) {
     <form className="bz-settings-section" onSubmit={save}>
       <div>
         <h2 className="bz-settings-section-title">What customers see</h2>
-        <p className="bz-settings-section-desc">For every design, and only in the shop window. Your chat page still shows your phone number, location and hours, and the AI tells them to customers.</p>
+        <p className="bz-settings-section-desc">For every design. The chat still shows your phone number, location and hours, and the AI tells them to customers.</p>
       </div>
       <div className="bz-card bz-stack">
         <Field label="Message at the top">

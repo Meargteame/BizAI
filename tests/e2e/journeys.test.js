@@ -62,7 +62,7 @@ test('Core journeys in a browser', async (t) => {
     await page.click('Edit');
     await page.type('#username', 'Abeba');
     await page.click('Save');
-    await page.waitForText('/c/abeba');
+    await page.waitForText('/shop/abeba');
     assert.ok(await app.db('businesses').where({ slug: 'abeba' }).first());
     await page.click('Go to dashboard');
     await page.waitForPath('/dashboard');

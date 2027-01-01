@@ -12,7 +12,7 @@ import { BriefcaseIcon, PackageIcon, SendIcon } from '@/components/icons/Icons';
 const STEPS = [
   { icon: BriefcaseIcon, title: 'Describe your business', text: 'Location, phone and opening hours' },
   { icon: PackageIcon, title: 'Add what you sell', text: 'Products and prices in Birr' },
-  { icon: SendIcon, title: 'Share your chat page', text: 'Send the link or connect Telegram' },
+  { icon: SendIcon, title: 'Share your shop page', text: 'Send the link or connect Telegram' },
 ];
 
 export default function RegisterPage() {

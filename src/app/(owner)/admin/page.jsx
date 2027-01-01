@@ -48,7 +48,7 @@ function Shop({ shop, defaultLimit, hasBilling, onSave, onClose }) {
           <Fact name="Owner">{shop.owner_name}{shop.owner_email && <>, <a className="bz-link" href={`mailto:${shop.owner_email}`}>{shop.owner_email}</a></>}</Fact>
           {shop.phone && <Fact name="Phone"><a className="bz-link" href={`tel:${shop.phone.replace(/\s/g, '')}`}>{shop.phone}</a></Fact>}
           <Fact name="Since">{day(shop.created_at)}</Fact>
-          <Fact name="Page"><a className="bz-link" href={`/c/${shop.slug}`} target="_blank" rel="noopener noreferrer">{shop.slug}</a></Fact>
+          <Fact name="Page"><a className="bz-link" href={`/shop/${shop.slug}`} target="_blank" rel="noopener noreferrer">{shop.slug}</a></Fact>
           <Fact name="Telegram">{[shop.bot && `bot ${shop.bot}`, shop.accounts > 0 && plural(shop.accounts, 'account')].filter(Boolean).join(', ') || 'Not connected'}</Fact>
           <Fact name="Products">{shop.products}</Fact>
           <Fact name="AI cost, 7 days">{usd(shop.ai_cost)}</Fact>

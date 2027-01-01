@@ -6,7 +6,7 @@ import Gallery from './Gallery';
 import { BottomSheet, cardPrice, formatPrice, isSoldOut, Stepper } from './parts';
 
 /** One product, with what the customer can do about it. `telegram` is undefined until Telegram's script has run. */
-export default function ProductSheet({ product, slug, telegram, canOrder, lines, onAdd, onClose }) {
+export default function ProductSheet({ product, slug, telegram, canOrder, lines, onAdd, onClose, onAsk }) {
   const options = product.options || [];
   const [optionId, setOptionId] = useState(options.length === 1 && options[0].is_available ? options[0].id : null);
   const [quantity, setQuantity] = useState(1);
@@ -70,7 +70,7 @@ export default function ProductSheet({ product, slug, telegram, canOrder, lines,
           <button type="button" className={isWaiting ? 'sh-btn' : quiet} disabled={sending} onClick={() => (isWaiting ? telegram.close() : ask())}>
             {isWaiting ? 'Back to the chat' : sending ? 'Sending…' : 'Ask a question'}
           </button>
-        ) : <Link className={quiet} href={`/c/${slug}?product=${product.id}`}>Ask a question</Link>)}
+        ) : <Link className={quiet} href={`/shop/${slug}?chat=1&product=${product.id}`} scroll={false} onClick={onAsk}>Ask a question</Link>)}
       </div>
     </BottomSheet>
   );

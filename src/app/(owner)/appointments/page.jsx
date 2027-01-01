@@ -169,7 +169,7 @@ export default function AppointmentsPage() {
       {!data ? <ListState loading={loading} onRetry={reload} /> : days.length === 0 ? (
         <div className="bz-card">
           <Empty icon={CalendarIcon} title={appointments.length === 0 ? 'No appointments yet' : show === 'upcoming' ? 'Nothing coming up' : 'No appointments here'}>
-            Customers can book through your chat page, or you can add a booking yourself.
+            Customers can book through your shop page, or you can add a booking yourself.
           </Empty>
         </div>
       ) : (

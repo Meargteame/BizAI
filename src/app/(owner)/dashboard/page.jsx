@@ -76,7 +76,7 @@ function ShareShop({ telegram, chatUrl }) {
         <ShareLink icon={SendIcon} title="Telegram bot" url={telegram?.connected ? `https://t.me/${telegram.bot_username}` : null}>
           {telegram && <Link href="/integrations" className="bz-btn bz-btn--primary bz-btn--sm">{telegram.needs_reconnect ? 'Connect again' : 'Create my bot'}</Link>}
         </ShareLink>
-        <ShareLink icon={GlobeIcon} title="Chat page" url={chatUrl} />
+        <ShareLink icon={GlobeIcon} title="Shop page" url={chatUrl} />
       </div>
     </section>
   );
@@ -130,7 +130,7 @@ export default function DashboardPage() {
   const yesterday = daily.data?.at(-2);
   const quiet = daily.data?.every((d) => !d.conversations && !d.leads);
   const chats = inbox.data?.filter((c) => !isOwnChat(c));
-  const publicUrl = business?.slug ? `${window.location.origin}/c/${business.slug}` : null;
+  const publicUrl = business?.slug ? `${window.location.origin}/shop/${business.slug}` : null;
   const change = (today, before) => (cards && yesterday ? today - before : 0);
 
   return (

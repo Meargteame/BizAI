@@ -298,7 +298,7 @@ test('Pictures, channels and the Telegram shop in a browser', async (t) => {
 
   await t.test('the seller sets delivery prices, and the total includes them', async () => {
     await seller.goto(`${app.url}/settings`);
-    await seller.waitForText('Your chat page');
+    await seller.waitForText('Your shop page');
     await seller.waitFor('document.fonts.status === "loaded"', 'the fonts'); // nothing moves any more
     await seller.click('Add an area');
     await seller.type('[aria-label="Area 1"]', 'Bole');
@@ -347,19 +347,28 @@ test('Pictures, channels and the Telegram shop in a browser', async (t) => {
     const page = await openShop('');
     await page.click('Leather shoes');
     await page.waitFor('!!document.querySelector("dialog a")', 'the link to the chat');
-    assert.strictEqual(await page.evaluate('document.querySelector("dialog a").getAttribute("href")'), `/c/${slug}?product=${shoes.id}`);
+    assert.strictEqual(await page.evaluate('document.querySelector("dialog a").getAttribute("href")'), `/shop/${slug}?chat=1&product=${shoes.id}`);
     await page.click('Add · 1,500 Birr');
     await page.reload(); // the basket survives it
     await page.click('See my order · 1');
     await page.type('.sh-form input[autocomplete=name]', 'Sara');
     await page.type('.sh-form input[type=tel]', '0922334455');
     await page.click('Send order');
-    await page.waitForPath(`/c/${slug}`);
-    await page.waitForText('We have your order #2');
+    await page.waitForPath(`/shop/${slug}`);
+    await page.waitForText('We have your order #2'); // in the chat, over the products
+    await page.screenshot('chat-over-shop');
+    await page.type('.ct-input textarea', 'half a question');
+    await page.clickSelector('[aria-label="Back to the shop"]');
+    await page.waitFor('document.querySelector(".sh-chat").hidden && location.search === ""', 'the products again');
+    assert.strictEqual(await page.evaluate('document.documentElement.style.overflow'), '');
+    await page.click('Chat with us');
+    await page.waitFor('!document.querySelector(".sh-chat").hidden', 'the chat again');
+    assert.strictEqual(await page.evaluate('document.querySelector(".ct-input textarea").value'), 'half a question');
 
     await page.evaluate('sessionStorage.clear(); true'); // as in a new tab
     await page.goto('about:blank');
     await page.goto(`${app.url}/c/${slug}`);
     await page.waitForText('We have your order #2');
+    assert.strictEqual(await page.evaluate('location.pathname + location.search'), `/shop/${slug}?chat=1`, 'the old address of the chat still works');
   });
 });

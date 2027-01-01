@@ -24,7 +24,7 @@ export const GET = route(member, async (req) => {
     ai: { enabled: isAIEnabled(), answers: business.ai_enabled, model: config.llmModel, daily_budget: await budget.status(business.id) },
     web_widget: {
       enabled: true,
-      portal_url: `${baseUrl}/c/${business.slug}`,
+      portal_url: `${baseUrl}/shop/${business.slug}`,
       embed_code: `<script src="${baseUrl}/widget.js" data-business="${business.slug}"></script>`,
     },
     telegram: {

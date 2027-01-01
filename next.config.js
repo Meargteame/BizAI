@@ -31,7 +31,13 @@ const securityHeaders = async () => [
   { source: '/((?!c/|shop/).*)', headers: [{ key: 'Content-Security-Policy', value: contentPolicy("'self'") }] },
 ];
 
+/** One page for each shop. The chat's old address still opens it, and widget.js keeps the chat alone. */
+const redirects = async () => [
+  { source: '/c/:slug', missing: [{ type: 'query', key: 'widget' }], destination: '/shop/:slug?chat=1', permanent: false },
+];
+
 export default (phase) => ({
+  redirects,
   // Pages named page.dev.jsx, such as the preview, only exist in development.
   pageExtensions: phase === PHASE_DEVELOPMENT_SERVER ? ['dev.jsx', 'jsx', 'js'] : ['jsx', 'js'],
   serverExternalPackages: ['knex', 'nodemailer'],

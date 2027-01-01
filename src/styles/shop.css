@@ -157,3 +157,6 @@
 .sh-dots button { width: 28px; height: 28px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
 .sh-dots button::before { content: ''; display: block; width: 8px; height: 8px; margin: auto; border-radius: 50%; background: currentColor; opacity: .3; }
 .sh-dots button[aria-pressed="true"]::before { opacity: 1; }
+
+/* The chat, over the products */
+.sh-chat { position: fixed; inset: 0; z-index: 10; overscroll-behavior: contain; }

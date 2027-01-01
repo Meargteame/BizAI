@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Script from 'next/script';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import ShopChat from '@/components/chat/ShopChat';
 import api from '@/lib/api';
 import { addLine, fillCart, setQuantity, totalOf } from '@/lib/cart';
 import { saveChat } from '@/lib/chatStore';
@@ -36,11 +37,20 @@ export default function ShopPage() {
   const [category, setCategory] = useState('');
   const [sort, setSort] = useState('name');
   const [isList, setList] = useState(false);
-  const [open, setOpen] = useState(params.get('product')); // the product's id; "Order" under a product in Telegram leads straight to it
+  const isChat = params.get('chat') === '1'; // the chat lies over the products
+  const asked = params.get('product'); // with the chat, what it is about
+  const [open, setOpen] = useState(isChat ? null : asked); // the product's id; "Order" under a product in Telegram leads straight to it
   const [cart, setCart] = useState([]);
   const [isCheckout, setCheckout] = useState(false);
   const [sent, setSent] = useState(null); // the order that was just sent from inside Telegram
   const shelf = useRef(null);
+  // The chat stays once it was opened, so that closing it loses nothing that is typed
+  const [hadChat, setHadChat] = useState(isChat);
+  if (isChat && !hadChat) setHadChat(true);
+  const [chatNumber, setChatNumber] = useState(0); // a new one after an order, to load the chat that it went to
+  const chatBox = useRef(null);
+  const opener = useRef(null); // what opened the chat gets the keyboard back
+  const wasShop = useRef(false); // true when the products were seen first: then closing the chat is going back
   // These stay the same, for Telegram's back button
   const closeSheet = useCallback(() => setOpen(null), []);
   const closeCheckout = useCallback(() => setCheckout(false), []);
@@ -59,6 +69,30 @@ export default function ShopPage() {
     const timer = setTimeout(() => setTelegram((t) => t || { initData: '' }), 5000);
     return () => clearTimeout(timer);
   }, []);
+
+  const closeChat = useCallback(() => {
+    if (wasShop.current) router.back();
+    else router.replace(`/shop/${slug}`, { scroll: false });
+  }, [router, slug]);
+
+  // While the chat is open, the shop behind it stays where it is
+  const isLoaded = !!shop;
+  useEffect(() => {
+    if (!isChat) {
+      wasShop.current = true;
+      return undefined;
+    }
+    const page = document.documentElement;
+    page.style.overflow = 'hidden';
+    const escape = (e) => { if (e.key === 'Escape') closeChat(); };
+    window.addEventListener('keydown', escape);
+    chatBox.current?.focus({ preventScroll: true });
+    return () => {
+      page.style.overflow = '';
+      window.removeEventListener('keydown', escape);
+      setTimeout(() => opener.current?.focus({ preventScroll: true })); // after the shop can be used again
+    };
+  }, [isChat, closeChat, isLoaded]);
 
   const changeCart = (next) => {
     setCart(next);
@@ -118,7 +152,7 @@ export default function ShopPage() {
   const found = sorted(items.filter((p) => (!category || p.category === category)
     && (!words || `${p.name} ${p.description || ''} ${p.category || ''}`.toLowerCase().includes(words))), sort);
   const status = hides('hours') ? null : openStatus(business.opening_hours, shopClock());
-  const chat = telegram && !telegram.initData ? `/c/${slug}` : null; // inside Telegram the chat is already behind the shop
+  const chat = telegram && !telegram.initData ? `/shop/${slug}?chat=1` : null; // inside Telegram the chat is already behind the shop
   const opened = products.find((p) => p.id === open);
   const lines = canOrder ? fillCart(cart, products) : [];
   const count = lines.reduce((sum, l) => sum + l.quantity, 0);
@@ -134,7 +168,9 @@ export default function ShopPage() {
     changeCart([]);
     if (result.conversation_id) { // in a browser the shop answers on the chat page
       saveChat(slug, result.conversation_id);
-      router.push(`/c/${slug}`);
+      setCheckout(false);
+      setChatNumber((n) => n + 1);
+      router.push(`/shop/${slug}?chat=1`, { scroll: false });
       return;
     }
     setCheckout(false);
@@ -143,7 +179,8 @@ export default function ShopPage() {
   };
 
   return (
-    <div className={`sh sht-${template}${count ? ' sh--cart' : ''}${isList ? ' sh--list' : ''}`}>
+    <>
+    <div inert={isChat} onClickCapture={(e) => { opener.current = e.target.closest('a, button'); }} className={`sh sht-${template}${count ? ' sh--cart' : ''}${isList ? ' sh--list' : ''}`}>
       {script}
       {look.font && <link rel="stylesheet" href={look.font} />}
       {business.shop_notice && <aside className="sh-notice" aria-label="Message from the shop">{business.shop_notice}</aside>}
@@ -211,13 +248,13 @@ export default function ShopPage() {
         </button>
       )}
 
-      {opened && (
+      {opened && !isChat && (
         <ProductSheet
           key={opened.id} product={opened} slug={slug} telegram={telegram} canOrder={canOrder} lines={lines} onClose={closeSheet}
-          onAdd={(line) => { changeCart(addLine(cart, line)); setOpen(null); }}
+          onAdd={(line) => { changeCart(addLine(cart, line)); setOpen(null); }} onAsk={closeSheet}
         />
       )}
-      {isCheckout && count > 0 && (
+      {isCheckout && count > 0 && !isChat && (
         <Checkout
           business={business} slug={slug} telegram={telegram} lines={lines} onClose={closeCheckout} onSent={orderSent}
           onQuantity={(line, quantity) => {
@@ -228,5 +265,11 @@ export default function ShopPage() {
         />
       )}
     </div>
+    {hadChat && (
+      <div className="sh-chat" role="dialog" aria-label={`Chat with ${business.name}`} tabIndex={-1} ref={chatBox} hidden={!isChat}>
+        <ShopChat key={chatNumber} slug={slug} productId={asked} onClose={closeChat} />
+      </div>
+    )}
+    </>
   );
 }

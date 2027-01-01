@@ -146,3 +146,9 @@
   .ct-share span { display: none; }
 }
 @media (max-width: 380px) { .ct-cta { grid-template-columns: minmax(0, 1fr); } }
+
+/* Loading or failing over the shop page: light, like the chat */
+.sh-chat .ct-state { background: #fff; color: #1c1c1e; }
+.sh-chat .ct-state h1, .sh-chat .ct-state p { color: inherit; }
+.sh-chat .ct-info-close { display: inline-flex; color: #1c1c1e; }
+.sh-chat .ct-list { overscroll-behavior: contain; }

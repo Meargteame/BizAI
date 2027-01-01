@@ -54,7 +54,7 @@ In your own Telegram, the AI only writes a **draft**. Nothing is sent until you 
 
 Open **Conversations**. Press **Send draft**, **Edit** or **Skip**. After **Edit**, change the text and press **Send reply**. In the alert on Telegram you can press **Send** or **Skip**.
 
-To see drafts for your bot or chat page too, open **Settings**, **Business profile**, **Ask me before sending**. Tick them and press **Save changes**.
+To see drafts for your bot or shop page too, open **Settings**, **Business profile**, **Ask me before sending**. Tick them and press **Save changes**.
 
 ## What "Order" means
 
@@ -90,12 +90,12 @@ Open **Settings**, **Shop window**. There you can:
 
 - write a **message at the top**, such as "Closed for Timkat". The AI knows it too. Empty it when it is over.
 - choose the **product to show first**. In many designs it also gets the big picture.
-- take the tick off what customers should not see there: your phone number, location, opening status, or products with every size sold out. Your chat page still shows the phone number, location and hours.
+- take the tick off what customers should not see there: your phone number, location, opening status, or products with every size sold out. The chat still shows the phone number, location and hours.
 - choose one of the **designs**. You see each one with your own products before you save.
 
 ## Appointments
 
-A customer asks for a time on your chat page. Press **Confirm** or **Cancel** in Telegram or under **Appointments**. The customer gets a message. If you change the time later, they hear that too.
+A customer asks for a time on your shop page, in the chat. Press **Confirm** or **Cancel** in Telegram or under **Appointments**. The customer gets a message. If you change the time later, they hear that too.
 
 ## Let somebody help you
 
@@ -123,6 +123,6 @@ Open **Help** in the menu. There you can also write to us.
 - **Your shop's bot:** press **Manage** and **Disconnect** on **Integrations**. **/stop** does not stop this bot.
 - **Your channel:** press **Manage** and **Remove** on **Integrations**.
 - **Alerts:** press **Manage** and **Turn off alerts** on **Integrations**.
-- **Everything, including your chat page:** open **Settings**, **Account**, and press **Delete account**. This deletes your shop for good.
+- **Everything, including your shop page:** open **Settings**, **Account**, and press **Delete account**. This deletes your shop for good.
 
 Chats saved before stay in Sellumi until you delete them.

@@ -4,7 +4,7 @@ import { channelLabel } from '../../src/lib/format.js';
 import { forgetPlace, rememberPlace, takePlace } from '../../src/lib/lastPlace.js';
 
 test('leads from the contact form are shown as coming from the chat page', () => {
-  assert.strictEqual(channelLabel('web_form'), 'Chat page');
+  assert.strictEqual(channelLabel('web_form'), 'Shop page');
 });
 
 test('the page an owner wanted is remembered through signing in, once', () => {

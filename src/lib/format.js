@@ -53,7 +53,7 @@ export const CHANNELS = {
   telegram: { label: 'Telegram', visitor: 'Telegram customer', color: '#4AA8E8' },
   telegram_business: { label: 'My Telegram', visitor: 'Telegram customer', color: '#7FB6F5' },
   whatsapp: { label: 'WhatsApp', visitor: 'WhatsApp customer', color: '#5CC86B' },
-  web_widget: { label: 'Chat page', visitor: 'Chat page visitor', color: '#2CCFDA' },
+  web_widget: { label: 'Shop page', visitor: 'Shop page visitor', color: '#2CCFDA' },
   ai_assistant: { label: 'AI Co-Pilot', visitor: 'You', color: '#A9ACAF' },
   manual: { label: 'Added by you', color: '#A9ACAF' },
 };

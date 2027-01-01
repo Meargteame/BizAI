@@ -19,7 +19,7 @@ const DRAFT_CHANNELS = [
   ['telegram_business', 'My own Telegram account'],
   ['telegram', 'Telegram bot'],
   ['whatsapp', 'WhatsApp'],
-  ['web_widget', 'Chat page'],
+  ['web_widget', 'Shop page'],
 ];
 
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
@@ -41,7 +41,7 @@ function Username() {
         </Field></div>
         {changed && <button type="button" className="bz-btn bz-btn--secondary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Change'}</button>}
       </div>
-      <div className="bz-text-sm bz-text-secondary" style={{ overflowWrap: 'anywhere' }}>Your chat page: {window.location.origin}/c/{value || current}. Links you already shared keep working.</div>
+      <div className="bz-text-sm bz-text-secondary" style={{ overflowWrap: 'anywhere' }}>Your shop page: {window.location.origin}/shop/{value || current}. Links you already shared keep working.</div>
       {error && <div className="bz-error-box" role="alert">{error}</div>}
     </div>
   );
@@ -193,7 +193,7 @@ function BusinessTab({ business, refreshBusiness }) {
             <input type="checkbox" checked={form.ai_can_create_appointments} onChange={e => h('ai_can_create_appointments', e.target.checked)} />
             <div>
               <div style={{ fontWeight: 500 }}>Customers can ask for an appointment</div>
-              <div className="bz-text-sm bz-text-secondary">Shows a booking form on your chat page</div>
+              <div className="bz-text-sm bz-text-secondary">Shows a booking form on your shop page</div>
             </div>
           </label>
           <fieldset className="bz-fieldset">
