@@ -1,0 +1,74 @@
+/** Delivery prices by area: the shop's list sets them, never the customer. */
+import test from 'node:test';
+import assert from 'node:assert';
+import crypto from 'node:crypto';
+import { startTestApp } from '../helpers/testApp.js';
+
+test('Delivery areas', async (t) => {
+  const app = await startTestApp();
+  t.after(() => app.close());
+  const { request, db } = app;
+  const shop = await app.createOwner('delivery');
+  const { id: business_id, slug } = shop.business;
+  const api = (method, route, body) => request(method, `/api${route}`, { token: shop.token, body });
+  const save = (delivery_areas) => api('PUT', '/business', { delivery_areas });
+  const cup = (await api('POST', '/products', { name: 'Cup', price: 100 })).body.data;
+  const chat = crypto.randomUUID();
+  const form = (more, conversation_id = crypto.randomUUID()) => request('POST', `/api/public/shop/${slug}/order`, { body: {
+    name: 'Sara', phone: '0911223344', conversation_id, items: [{ product_id: cup.id, quantity: 2 }], ...more,
+  } });
+  const order = async (res) => {
+    assert.strictEqual(res.status, 201, res.text);
+    const row = await db('orders').where({ business_id, number: res.body.data.number }).first();
+    return { ...row, fee: Number(row.delivery_fee), sum: Number(row.total) };
+  };
+
+  await t.test('the owner writes the list', async () => {
+    const res = await save([{ name: '  Bole ', price: '150' }, { name: '', price: '' }, { name: 'Kality', price: 0 }]);
+    assert.deepStrictEqual(res.body.data.delivery_areas, [{ name: 'Bole', price: 150 }, { name: 'Kality', price: 0 }]);
+    for (const wrong of ['x', null, [{ name: 'Bole' }], [{ price: 5 }], [{ name: 'A', price: -1 }], [{ name: 'A', price: 'much' }],
+      [{ name: 'A', price: 1 }, { name: ' a', price: 2 }], [{ name: 'x'.repeat(101), price: 1 }], Array.from({ length: 41 }, (_, i) => ({ name: `a${i}`, price: 1 }))]) {
+      assert.strictEqual((await save(wrong)).status, 422, JSON.stringify(wrong)?.slice(0, 60));
+    }
+    assert.strictEqual((await db('businesses').where({ id: business_id }).first()).delivery_areas.length, 2);
+  });
+
+  await t.test('the price of the chosen area is added, whatever the customer sends', async () => {
+    const o = await order(await form({ area: 'bole', delivery_fee: 1, price: 1 }, chat));
+    assert.deepStrictEqual([o.delivery_area, o.fee, o.sum], ['Bole', 150, 350]);
+    const free = await order(await form({ area: 'Kality' }));
+    assert.deepStrictEqual([free.delivery_area, free.fee, free.sum], ['Kality', 0, 200]);
+    const none = await order(await form({}));
+    assert.deepStrictEqual([none.delivery_area, none.fee, none.sum], [null, 0, 200]);
+    const res = await form({ area: 'Mars' });
+    assert.deepStrictEqual([res.status, res.body.error], [422, 'There is no delivery area "Mars". The areas are: Bole, Kality.']);
+    const messages = await db('messages').where({ conversation_id: chat, role: 'system' }).pluck('content');
+    assert.match(messages.at(-1), /Delivery \(Bole\): 150 ETB\nTotal: 350 ETB/);
+  });
+
+  await t.test('a price the owner corrected stays while the area is the same', async () => {
+    const { placeOrder, readItems } = await import('#server/services/orders.js');
+    const business = await db('businesses').where({ id: business_id }).first();
+    const conv = await db('conversations').where({ id: chat }).first();
+    const lines = await readItems(business, [{ product_id: cup.id, quantity: 3 }]);
+    const again = async (details) => (await placeOrder(business, conv, lines, details, { replace: true })).order;
+    const first = await db('orders').where({ business_id, conversation_id: chat }).first();
+    assert.strictEqual((await api('PUT', `/orders/${first.id}`, { delivery_fee: 120 })).status, 200);
+    let o = await again({ address: 'Behind the church' });
+    assert.deepStrictEqual([o.delivery_area, Number(o.delivery_fee), Number(o.total)], ['Bole', 120, 420]);
+    o = await again({ area: 'Bole' });
+    assert.strictEqual(Number(o.delivery_fee), 120);
+    o = await again({ area: 'Kality' });
+    assert.deepStrictEqual([o.delivery_area, Number(o.delivery_fee), Number(o.total)], ['Kality', 0, 300]);
+  });
+
+  await t.test('the AI knows the prices, and may say them', async () => {
+    const { buildBusinessContext, factsOf, loadShop } = await import('#server/services/ai.js');
+    const { findWrongAmounts } = await import('#server/services/priceCheck.js');
+    assert.match(await buildBusinessContext(business_id), /Delivery to Bole: 150 ETB\nDelivery to Kality: 0 ETB/);
+    const facts = factsOf(await loadShop(business_id));
+    assert.deepStrictEqual(findWrongAmounts('Delivery to Bole is 150 ETB.', facts), []);
+    assert.deepStrictEqual(findWrongAmounts('2 x 100 = 200 ETB, plus 150 ETB delivery to Bole, 350 ETB in total.', facts), []);
+    assert.strictEqual(findWrongAmounts('Delivery to Bole is 90 ETB.', facts).length, 1);
+  });
+});

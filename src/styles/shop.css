@@ -139,7 +139,7 @@
 .sh .sh-total { display: flex; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid rgba(128, 140, 180, .3); }
 .sh-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .sh-field { display: grid; gap: 6px; font-size: 14px; }
-.sh-field input { width: 100%; min-height: 48px; padding: 0 14px; font: inherit; font-size: 16px; color: var(--sh-text); background: var(--sh-card); border: 1px solid var(--sh-edge, #6c6c76); border-radius: 12px; }
+.sh-field input, .sh-field select { width: 100%; min-height: 48px; padding: 0 14px; font: inherit; font-size: 16px; color: var(--sh-text); background: var(--sh-card); border: 1px solid var(--sh-edge, #6c6c76); border-radius: 12px; }
 .sh-field input::placeholder { color: var(--sh-dim); }
 .sh .sh-hint { font-size: 13.5px; color: var(--sh-dim); }
 .sh-hint a, .sh-foot a { text-decoration: underline; text-underline-offset: 3px; }

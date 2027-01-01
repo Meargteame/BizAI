@@ -8,6 +8,7 @@ import useLoad from '@/lib/useLoad';
 import useQuery from '@/lib/useQuery';
 import useUsername from '@/lib/useUsername';
 import AccountTab from './AccountTab';
+import DeliveryAreas from './DeliveryAreas';
 import LookTab from './LookTab';
 import PlanTab from './PlanTab';
 import TeamTab from './TeamTab';
@@ -56,6 +57,7 @@ function BusinessTab({ business, refreshBusiness }) {
     email: business?.email || '',
     website: business?.website || '',
     delivery_info: business?.delivery_info || '',
+    delivery_areas: business?.delivery_areas || [],
     payment_info: business?.payment_info || '',
     takes_orders: business?.takes_orders !== false,
     ai_enabled: business?.ai_enabled !== false,
@@ -133,6 +135,7 @@ function BusinessTab({ business, refreshBusiness }) {
           <Field label="Delivery">
             <textarea className="bz-textarea" rows={3} maxLength={1000} value={form.delivery_info} onChange={e => h('delivery_info', e.target.value)} placeholder="e.g. We deliver in Addis Ababa for 150 Birr, usually the same day. You can also pick it up in Bole." />
           </Field>
+          <DeliveryAreas areas={form.delivery_areas} currency={business?.currency || 'ETB'} onChange={(areas) => h('delivery_areas', areas)} />
           <Field label="How customers pay">
             <textarea className="bz-textarea" rows={3} maxLength={1000} value={form.payment_info} onChange={e => h('payment_info', e.target.value)} placeholder="e.g. Telebirr 0911 22 33 44 (Abeba Kebede), or cash on delivery." />
           </Field>

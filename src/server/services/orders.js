@@ -8,6 +8,7 @@ import db from '../db/connection.js';
 import { UserError } from '../http.js';
 import { later } from '../lib/later.js';
 import { isUuid } from '../lib/tenant.js';
+import { areaNamed } from './delivery.js';
 import { findReplyProblem, markHandled, sendToCustomer } from './inbox.js';
 import { cutText, orderAlertLimit, tellOwner } from './ownerAlerts.js';
 import { sameName } from './productImport.js';
@@ -103,7 +104,7 @@ export async function readItems(business, wanted) {
 }
 
 const signatureOf = (order, items) => JSON.stringify([
-  order.phone || null, order.address || null, order.note || null,
+  order.phone || null, order.address || null, order.note || null, order.delivery_area || null,
   items.map((i) => [i.product_id, i.option_id, i.quantity]).sort((a, b) => String(a).localeCompare(String(b))),
 ]);
 
@@ -114,7 +115,8 @@ const signatureOf = (order, items) => JSON.stringify([
  * same order twice in a row counts once.
  * Resolves to { order, isNew, isChanged }.
  */
-export async function placeOrder(business, conv, lines, { name = null, phone = null, address = null, note = null }, { replace = false } = {}) {
+export async function placeOrder(business, conv, lines, { name = null, phone = null, address = null, note = null, area = null }, { replace = false } = {}) {
+  const place = areaNamed(business, area);
   return db.transaction(async (trx) => {
     await trx('businesses').where({ id: business.id }).forUpdate().first('id'); // one at a time, so that every number is used once
     const { customer_id } = await trx('conversations').where({ id: conv.id }).first('customer_id');
@@ -126,8 +128,10 @@ export async function placeOrder(business, conv, lines, { name = null, phone = n
     const kept = replace && open ? before : {};
     const details = {
       customer_name: name || kept.customer_name || customer?.name || null, phone: phone || kept.phone || customer?.phone || null,
-      address: address || kept.address || null, note: note || kept.note || null,
+      address: address || kept.address || null, note: note || kept.note || null, delivery_area: place?.name || kept.delivery_area || null,
     };
+    // A price the shop has corrected stays, as long as the area is the same
+    const fee = place && place.name !== kept.delivery_area ? place.price : Number(kept.delivery_fee || 0);
     // What the shop has corrected stays, also when the customer adds an address or changes how many.
     if (replace) {
       const before = (l) => openItems.find((i) => i.product_id === l.product_id && i.option_id === l.option_id)?.price;
@@ -136,7 +140,7 @@ export async function placeOrder(business, conv, lines, { name = null, phone = n
     const isSame = open && signatureOf(open, openItems) === signatureOf(details, lines);
     if (isSame && (replace || isRecent)) return { order: { ...before, items: openItems }, isNew: false, isChanged: false };
 
-    const values = { ...details, customer_id, currency: (replace && open?.currency) || lines[0].currency, total: totalOf(lines, kept.delivery_fee), updated_at: new Date() };
+    const values = { ...details, customer_id, currency: (replace && open?.currency) || lines[0].currency, delivery_fee: fee, total: totalOf(lines, fee), updated_at: new Date() };
     let order;
     if (replace && open) {
       [order] = await trx('orders').where({ id: open.id }).update(values).returning('*');
@@ -163,7 +167,7 @@ export function orderText(order) {
     `${HEADLINES[order.status]} #${order.number}${order.customer_name ? ` from ${cutText(order.customer_name, max)}` : ''}`,
     ...order.items.slice(0, 15).map((i) => itemLine({ ...i, name: cutText(i.name, max) }, currency)),
     order.items.length > 15 && `and ${order.items.length - 15} more`,
-    Number(order.delivery_fee) > 0 && `Delivery: ${money(order.delivery_fee, currency)}`,
+    (order.delivery_area || Number(order.delivery_fee) > 0) && `Delivery${order.delivery_area ? ` to ${order.delivery_area}` : ''}: ${money(order.delivery_fee, currency)}`,
     `Total: ${order.total === null ? 'a price is missing' : money(order.total, currency)}${order.paid_at ? ' · paid 💵' : ''}`,
     '',
     order.phone && `Phone: ${order.phone}`,
@@ -227,7 +231,7 @@ export async function customerText(business, order, action, languageHint = null)
   return [
     t[action](order.number, business.name),
     withItems && ['', ...order.items.map((i) => itemLine(i, order.currency)),
-      Number(order.delivery_fee) > 0 && `${t.delivery}: ${money(order.delivery_fee, order.currency)}`,
+      (order.delivery_area || Number(order.delivery_fee) > 0) && `${t.delivery}${order.delivery_area ? ` (${order.delivery_area})` : ''}: ${money(order.delivery_fee, order.currency)}`,
       order.total !== null && `${t.total}: ${money(order.total, order.currency)}`].filter((line) => line !== false).join('\n'),
     action === 'confirm' && business.payment_info && `\n${t.pay}: ${business.payment_info}`,
     action === 'confirm' && ['telegram', 'telegram_business'].includes(order.channel) && t.receipt,
@@ -343,7 +347,7 @@ export const amountsOf = (o) => `Order #${o.number}: ${o.items.map((i) => itemLi
   o.total === null ? 'The total is not known yet' : `Total: ${money(o.total, o.currency)}`}.`;
 
 export const describeOrder = (o) => `${amountsOf(o)} ${
-  o.address ? `To: ${JSON.stringify(cutText(o.address, 200))}. ` : ''}It is ${STATUS_TEXT[o.status]}${SOLD.includes(o.status) ? (o.paid_at ? ', and paid' : ', and not paid yet') : ''}.`;
+  o.delivery_area ? `Delivery area: ${o.delivery_area}. ` : ''}${o.address ? `To: ${JSON.stringify(cutText(o.address, 200))}. ` : ''}It is ${STATUS_TEXT[o.status]}${SOLD.includes(o.status) ? (o.paid_at ? ', and paid' : ', and not paid yet') : ''}.`;
 
 /** A photo in a chat with an unpaid order is probably the receipt. Resolves to that order, or null. */
 export async function linkReceipt(businessId, conversationId, messageId) {

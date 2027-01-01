@@ -69,6 +69,8 @@ Sizes and colours: open a product under **Products** and add them. You can mark 
 
 Do you have only a few of something? Write the number under **How many**. Every order you confirm is taken off, and a cancelled one is put back. At zero it is sold out, and you get a message. Customers see the number only when 5 or fewer are left. Leave it empty if you do not want to count. If you also sell in a shop, change the number there yourself.
 
+Delivery price: open **Settings**, **Business profile**, **Delivery price by area**, and write each area with its price. Customers choose their area when they order, and the price is added to the total. You can still change it before you confirm.
+
 To stop taking orders, open **Settings** and take the tick off **Take orders**.
 
 ## Your shop window

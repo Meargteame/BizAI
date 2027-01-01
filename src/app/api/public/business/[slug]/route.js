@@ -7,7 +7,7 @@ import { fewLeft } from '#server/services/stock.js';
 import { getConnection } from '#server/services/telegram.js';
 import { findBusinessByUsername } from '#server/services/usernames.js';
 
-const PUBLIC = ['name', 'slug', 'business_type', 'description', 'location', 'phone', 'email', 'website', 'opening_hours', 'delivery_info', 'payment_info', 'currency', 'ai_tone', 'ai_can_capture_leads', 'ai_can_create_appointments', 'takes_orders', 'shop_template', 'shop_notice', 'shop_first_product', 'shop_hidden'];
+const PUBLIC = ['name', 'slug', 'business_type', 'description', 'location', 'phone', 'email', 'website', 'opening_hours', 'delivery_info', 'payment_info', 'currency', 'ai_tone', 'ai_can_capture_leads', 'ai_can_create_appointments', 'takes_orders', 'shop_template', 'shop_notice', 'shop_first_product', 'shop_hidden', 'delivery_areas'];
 
 // Get public business profile, catalog, FAQs, policies
 export const GET = route(pageLimit, async (req) => {

@@ -7,6 +7,7 @@ import db from '../db/connection.js';
 import * as budget from './aiBudget.js';
 import { aiTerms, shopProblem } from './shopStatus.js';
 import { fewLeft } from './stock.js';
+import { areaLines } from './delivery.js';
 import { reportProblem } from '../lib/alerts.js';
 import { TIME_ZONE } from '../lib/time.js';
 import { ethiopianTime } from '../../lib/ethiopianTime.js';
@@ -51,6 +52,7 @@ function describeShop({ business, products, faqs, policies }, listed = products)
   if (business.website) context += `Website: ${business.website}\n`;
   if (business.currency) context += `Currency: ${business.currency}\n`;
   if (business.delivery_info) context += `Delivery: ${business.delivery_info}\n`;
+  for (const line of areaLines(business)) context += `${line}\n`;
   if (business.payment_info) context += `How to pay: ${business.payment_info}\n`;
   if (business.shop_notice) context += `Message to all customers right now: ${business.shop_notice}\n`;
 
@@ -113,7 +115,7 @@ function factsOf({ business, products, faqs, policies }, moreTexts = []) {
     texts: [
       business.description, business.location,
       ...products.flatMap((p) => (p.options || []).filter((o) => o.price !== null).map((o) => `${p.name} ${o.name}: ${priceOf({ price: o.price, currency: p.currency }, business)}`)),
-      business.delivery_info && `Delivery: ${business.delivery_info}`, business.payment_info && `How to pay: ${business.payment_info}`, business.shop_notice,
+      business.delivery_info && `Delivery: ${business.delivery_info}`, business.payment_info && `How to pay: ${business.payment_info}`, business.shop_notice, ...areaLines(business),
       ...faqs.map((f) => `${f.question.replace(/[?.።፧\s]+$/, '')}: ${f.answer}`), // one sentence, so both stay together
       ...policies.map((p) => `${p.title}: ${p.content}`),
       ...moreTexts,

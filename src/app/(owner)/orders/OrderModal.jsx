@@ -97,7 +97,7 @@ export default function OrderModal({ order, onChanged, onClose }) {
           {order.items.map((i) => (
             <li key={i.id}><span>{i.quantity} × {i.name}{i.option && ` (${i.option})`}</span><span>{i.price === null ? 'no price' : money(i.price * i.quantity, currency)}</span></li>
           ))}
-          {Number(order.delivery_fee) > 0 && <li><span>Delivery</span><span>{money(order.delivery_fee, currency)}</span></li>}
+          {(order.delivery_area || Number(order.delivery_fee) > 0) && <li><span>Delivery{order.delivery_area && ` to ${order.delivery_area}`}</span><span>{money(order.delivery_fee, currency)}</span></li>}
           <li><strong>Total</strong><strong>{order.total === null ? 'a price is missing' : money(order.total, currency)}</strong></li>
         </ul>
         <dl className="bz-order-facts">

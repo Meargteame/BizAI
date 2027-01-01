@@ -1,6 +1,7 @@
 import db from '#server/db/connection.js';
 import { member, ownerOnly, signedIn } from '#server/auth.js';
 import { fail, ok, route } from '#server/http.js';
+import { readAreas } from '#server/services/delivery.js';
 import { DRAFT_CHANNELS } from '#server/services/drafts.js';
 import { forOwner } from '#server/services/shopStatus.js';
 import { chooseUsername } from '#server/services/usernames.js';
@@ -54,7 +55,7 @@ export const PUT = route(member, ownerOnly, async (req) => {
   const {
     name, business_type, description, location, phone, email, website,
     opening_hours, currency, onboarding_completed,
-    ai_tone, ai_language_preference, ai_can_capture_leads, ai_can_create_appointments, ai_draft_channels, delivery_info, payment_info, takes_orders, ai_enabled, weekly_report, shop_template, shop_notice, shop_first_product, shop_hidden,
+    ai_tone, ai_language_preference, ai_can_capture_leads, ai_can_create_appointments, ai_draft_channels, delivery_info, payment_info, takes_orders, ai_enabled, weekly_report, shop_template, shop_notice, shop_first_product, shop_hidden, delivery_areas,
   } = req.body;
   if ([delivery_info, payment_info].some((t) => t !== undefined && t !== null && (typeof t !== 'string' || t.length > MAX_INFO))) {
     return fail(422, `Write at most ${MAX_INFO} characters about delivery and about payment`);
@@ -74,6 +75,8 @@ export const PUT = route(member, ownerOnly, async (req) => {
     return fail(422, 'The product you want to show first is no longer in your list. Choose another one.');
   }
   if (name !== undefined && isEmpty(name)) return fail(422, 'Business name is required');
+
+  const areas = delivery_areas === undefined ? undefined : readAreas(delivery_areas);
 
   const updates = {};
   if (name !== undefined) updates.name = name.trim();
@@ -97,6 +100,7 @@ export const PUT = route(member, ownerOnly, async (req) => {
   if (notice !== undefined) updates.shop_notice = notice || null;
   if (shop_first_product !== undefined) updates.shop_first_product = shop_first_product;
   if (shop_hidden !== undefined) updates.shop_hidden = [...new Set(shop_hidden)];
+  if (areas !== undefined) updates.delivery_areas = JSON.stringify(areas);
   if (takes_orders !== undefined) updates.takes_orders = takes_orders === true;
   if (delivery_info !== undefined) updates.delivery_info = delivery_info?.trim() || null;
   if (payment_info !== undefined) updates.payment_info = payment_info?.trim() || null;

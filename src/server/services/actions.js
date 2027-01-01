@@ -92,7 +92,7 @@ async function createOrder({ business, conversationId, asked, channel, onOrder }
     const lines = await readItems(business, args.items);
     if (given.phone) await storePhone(business.id, conversationId, { phone: given.phone, name, interest: lines.map((l) => `${l.quantity} × ${l.name}`).join(', ').slice(0, 500) });
     const { order, isNew, isChanged } = await placeOrder(business, conv, lines, {
-      name, phone: given.phone, address: text(args.address, 500), note: text(args.note, 1000),
+      name, phone: given.phone, address: text(args.address, 500), note: text(args.note, 1000), area: text(args.area, 100),
     }, { replace: true });
     if (isNew || isChanged) {
       later(() => alertOrder(business, order, { intro: isChanged ? 'The customer has changed this order:' : null }).catch((err) => console.error('Owner alert error:', err.message)));
@@ -148,7 +148,7 @@ const ACTIONS = {
           },
         },
         phone: string('Their phone number as they wrote it'), name: string('Their name, if they gave it'),
-        address: string('Where to deliver it, in their words'), note: string('Anything else the shop has to know, in a few words'),
+        address: string('Where to deliver it, in their words'), area: string('The exact delivery area from the shop\'s list, when the customer\'s place is in it. Leave it out otherwise: the shop then sets the price.'), note: string('Anything else the shop has to know, in a few words'),
       },
       required: ['items'],
     },

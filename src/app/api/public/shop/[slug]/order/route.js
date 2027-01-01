@@ -16,7 +16,7 @@ export const POST = route(publicLimit, async (req) => {
   const business = await findBusinessByUsername(req.params.slug);
   if (!business) return fail(404, 'Shop not found');
   const { items, init_data, product_id } = req.body;
-  const details = { name: line(req.body.name, 255), phone: normalizePhone(req.body.phone), address: line(req.body.address, 500), note: line(req.body.note, 1000) };
+  const details = { name: line(req.body.name, 255), phone: normalizePhone(req.body.phone), address: line(req.body.address, 500), note: line(req.body.note, 1000), area: line(req.body.area, 100) };
   if (items !== undefined) {
     if (!business.takes_orders) return fail(409, 'This shop takes no orders here. Please ask in the chat.');
     if (!details.phone) return fail(422, 'Please write your full phone number, such as 0911 22 33 44.');

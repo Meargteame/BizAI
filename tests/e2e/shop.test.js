@@ -296,6 +296,33 @@ test('Pictures, channels and the Telegram shop in a browser', async (t) => {
     await owner('DELETE', `/products/${cup.id}`);
   });
 
+  await t.test('the seller sets delivery prices, and the total includes them', async () => {
+    await seller.goto(`${app.url}/settings`);
+    await seller.waitForText('Your chat page');
+    await seller.waitFor('document.fonts.status === "loaded"', 'the fonts'); // nothing moves any more
+    await seller.click('Add an area');
+    await seller.type('[aria-label="Area 1"]', 'Bole');
+    await seller.type('[aria-label="Price for area 1"]', '150');
+    await fitsTheScreen(seller);
+    await seller.screenshot('delivery-settings');
+    await seller.click('Save changes');
+    await seller.waitForText('Saved');
+    assert.deepStrictEqual((await app.db('businesses').where({ id: business_id }).first()).delivery_areas, [{ name: 'Bole', price: 150 }]);
+
+    const page = await openShop('');
+    await page.click('Leather shoes');
+    await page.click('Add · 1,500 Birr');
+    await page.click('See my order · 1');
+    await page.waitForText('Total, without delivery');
+    await page.evaluate(`(() => { const s = document.querySelector('.sh-field select'); s.value = 'Bole'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+    await page.waitForText('Delivery to Bole: 150 Birr');
+    await page.waitForText('1,650 Birr');
+    await fitsTheScreen(page);
+    await page.screenshot('delivery-checkout');
+    await page.evaluate('sessionStorage.clear(); true');
+    await app.db('businesses').where({ id: business_id }).update({ delivery_areas: '[]' });
+  });
+
   await t.test('the seller confirms the order', async () => {
     await seller.goto(`${app.url}/dashboard`);
     await seller.waitForText('1 new order');

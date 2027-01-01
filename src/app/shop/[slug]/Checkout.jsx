@@ -19,14 +19,17 @@ function Field({ label, optional, ...input }) {
 export default function Checkout({ business, slug, telegram, lines, onQuantity, onSent, onClose }) {
   const isTelegram = !!telegram?.initData;
   const [form, setForm] = useState(() => {
-    const { name = '', phone = '', address = '' } = savedDetails();
-    return { name, phone, address, note: '' };
+    const { name = '', phone = '', address = '', area = '' } = savedDetails();
+    return { name, phone, address, area, note: '' };
   });
   // The chat this order belongs to. A new one gets its ID here, so that sending the form again is still the same order.
   const [chat] = useState(() => savedChat(slug) || crypto.randomUUID?.());
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const total = totalOf(lines);
+  const areas = business.delivery_areas || [];
+  const area = areas.find((a) => a.name === form.area); // one from last time may be gone
+  const withDelivery = area && total.price !== null ? total.price + area.price : total.price;
   const field = (key) => ({ value: form[key], onChange: (e) => setForm((f) => ({ ...f, [key]: e.target.value })) });
 
   const send = async (e) => {
@@ -35,11 +38,11 @@ export default function Checkout({ business, slug, telegram, lines, onQuantity, 
     setError('');
     try {
       const { data } = await api.post(`/public/shop/${slug}/order`, {
-        ...form, items: lines.map(({ product_id, option_id, quantity }) => ({ product_id, option_id, quantity })),
+        ...form, area: area?.name, items: lines.map(({ product_id, option_id, quantity }) => ({ product_id, option_id, quantity })),
         ...(isTelegram ? { init_data: telegram.initData } : { conversation_id: chat }),
       });
-      const { name, phone, address } = form;
-      try { localStorage.setItem(DETAILS, JSON.stringify({ name, phone, address })); } catch { /* not allowed */ }
+      const { name, phone, address, area: chosen } = form;
+      try { localStorage.setItem(DETAILS, JSON.stringify({ name, phone, address, area: chosen })); } catch { /* not allowed */ }
       onSent(data.data);
     } catch (err) {
       setError(err.response?.data?.error || 'Your order was not sent. Check your internet and try again.');
@@ -58,10 +61,20 @@ export default function Checkout({ business, slug, telegram, lines, onQuantity, 
           </li>
         ))}
       </ul>
-      <p className="sh-total"><span>Total{business.delivery_info ? ', without delivery' : ''}</span><strong>{total.price === null ? 'The shop tells you' : formatPrice(total.price, total.currency)}</strong></p>
+      {area && <p className="sh-hint">Delivery to {area.name}: {area.price ? formatPrice(area.price, total.currency) : 'free'}</p>}
+      <p className="sh-total"><span>Total{!area && (business.delivery_info || areas.length > 0) ? ', without delivery' : ''}</span><strong>{withDelivery === null ? 'The shop tells you' : formatPrice(withDelivery, total.currency)}</strong></p>
       <form className="sh-form" onSubmit={send}>
         {!isTelegram && <Field label="Your name" autoComplete="name" maxLength={255} required {...field('name')} />}
         <Field label="Phone number" type="tel" inputMode="tel" autoComplete="tel" placeholder="0911 22 33 44" maxLength={50} required {...field('phone')} />
+        {areas.length > 0 && (
+          <label className="sh-field">
+            <span>Delivery area</span>
+            <select {...field('area')} value={area ? form.area : ''}>
+              <option value="">Another place, or I pick it up</option>
+              {areas.map((a) => <option key={a.name} value={a.name}>{a.name} · {a.price ? formatPrice(a.price, total.currency) : 'free'}</option>)}
+            </select>
+          </label>
+        )}
         <Field label="Where to deliver" optional autoComplete="street-address" placeholder="Area, building, landmark" maxLength={500} {...field('address')} />
         <Field label="Note" optional maxLength={1000} {...field('note')} />
         {business.delivery_info && <p className="sh-hint">{business.delivery_info}</p>}
