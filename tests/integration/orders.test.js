@@ -186,6 +186,21 @@ test('Orders', async (t) => {
     assert.strictEqual((await api('POST', `/orders/${order.id}/status`, { action: 'paid' }, other)).status, 404);
   });
 
+  await t.test('a transaction number counts for one order only', async () => {
+    const [first, second] = await db('orders').where({ business_id: businessId }).orderBy('number').limit(2);
+    for (const o of [first, second]) await db('orders').where({ id: o.id }).update({ status: 'confirmed', paid_at: null });
+    const pay = (o, body) => api('POST', `/orders/${o.id}/status`, { action: 'paid', ...body });
+    for (const reference of ['ab', 'x'.repeat(41), 5, 'Dear Sara, you sent ETB 500.']) assert.strictEqual((await pay(first, { reference })).status, 422, String(reference));
+    assert.strictEqual((await pay(first, { reference: ' ft27\u200b 01abc. ' })).body.data.order.payment_ref, 'FT2701ABC');
+    const again = await pay(second, { reference: 'FT2701ABC' });
+    assert.deepStrictEqual([again.status, again.body.usedBefore], [409, first.number]);
+    assert.strictEqual((await db('orders').where({ id: second.id }).first()).paid_at, null, 'nothing was saved');
+    assert.strictEqual((await pay(second, { reference: 'FT2701ABC', anyway: true })).status, 200);
+    await api('POST', `/orders/${first.id}/status`, { action: 'unpaid' });
+    assert.strictEqual((await db('orders').where({ id: first.id }).first()).payment_ref, null);
+    assert.strictEqual((await pay(first, {})).status, 200, 'the number is not needed');
+  });
+
   const initData = (id) => {
     const fields = { auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify({ id, first_name: 'Hana', language_code: 'am' }) };
     const signed = Object.entries(fields).map(([k, v]) => `${k}=${v}`).sort().join('\n');
@@ -281,8 +296,10 @@ test('Orders', async (t) => {
     assert.deepStrictEqual([cards.sales.count, cards.sales.total], [3, 2951 + 1500 + 900]);
     assert.strictEqual(cards.new_orders, 1);
     const conv = await db('conversations').where({ external_chat_id: '9' }).first();
+    await db('orders').where({ business_id: businessId, number: 4 }).update({ payment_ref: 'FT2701XYZ' });
     await api('DELETE', `/conversations/${conv.id}`);
     const left = await orders();
+    assert.ok(left.every((o) => o.number !== 4 || o.payment_ref === null), 'nothing leads back to the payer');
     assert.ok(!left.some((o) => o.number === 3), 'an open order goes');
     const sold = left.find((o) => o.number === 4);
     assert.deepStrictEqual([sold.customer_name, sold.phone, sold.address, Number(sold.total)], [null, null, null, 1500]);

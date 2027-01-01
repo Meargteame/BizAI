@@ -27,7 +27,7 @@ test('Downloads for the shop', async (t) => {
     { conversation_id: theirs.id, role: 'user', content: 'Only Hana wrote this' },
   ]);
   const order = async (number, more) => (await db('orders').insert({ business_id, number, channel: 'web_widget', currency: 'ETB', status: 'new', total: 3000, ...more }).returning('*'))[0];
-  const saras = await order(1, { customer_id: customer.id, conversation_id: first.id, customer_name: '=HYPERLINK("http://bad.example")', phone: '+251911223344', address: 'Bole, "Edna" Mall' });
+  const saras = await order(1, { customer_id: customer.id, conversation_id: first.id, customer_name: '=HYPERLINK("http://bad.example")', phone: '+251911223344', address: 'Bole, "Edna" Mall', payment_ref: 'FT2701ABC' });
   await db('order_items').insert({ order_id: saras.id, name: 'Shoes', quantity: 2, price: 1500 });
   await order(2, { customer_id: stranger.id, conversation_id: theirs.id, customer_name: 'Hana' });
   await db('appointments').insert({ business_id, customer_id: customer.id, service: 'Haircut', date: '2027-03-05', start_time: '10:00', status: 'pending' });
@@ -39,7 +39,7 @@ test('Downloads for the shop', async (t) => {
     assert.match(res.headers.get('content-disposition'), /attachment/);
     assert.strictEqual(res.headers.get('cache-control'), 'no-store');
     const text = res.bytes.toString('utf8');
-    for (const part of ['Name: Sara', 'Phone: +251911223344', 'how much are the shoes?', 'ሰላም', '(Came from the product: Red shoes)', 'Shop (AI): 1500 ETB', '2 × Shoes', 'Total: 3000 ETB', '2027-03-05 10:00, pending', 'Interest: Boots']) assert.ok(text.includes(part), `${part} in:\n${text}`);
+    for (const part of ['Name: Sara', 'Phone: +251911223344', 'how much are the shoes?', 'ሰላም', '(Came from the product: Red shoes)', 'Shop (AI): 1500 ETB', '2 × Shoes', 'Total: 3000 ETB', 'Transaction number: FT2701ABC', '2027-03-05 10:00, pending', 'Interest: Boots']) assert.ok(text.includes(part), `${part} in:\n${text}`);
     assert.ok(!text.includes('Hana'), text);
   });
 
@@ -49,7 +49,8 @@ test('Downloads for the shop', async (t) => {
     assert.match(res.headers.get('content-type'), /text\/csv/);
     assert.deepStrictEqual([...res.bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
     const [head, one, two] = res.bytes.subarray(3).toString('utf8').split('\r\n');
-    assert.match(head, /^Order,Date,Status,Paid on,Customer,Phone/);
+    assert.match(head, /^Order,Date,Status,Paid on,Transaction number,Customer,Phone/);
+    assert.ok(one.includes(',FT2701ABC,'), one);
     assert.ok(one.includes('"\t=HYPERLINK(""http://bad.example"")"'), one);
     assert.ok(one.includes('"\t+251911223344"') && one.includes('"Bole, ""Edna"" Mall"') && one.includes('2 × Shoes'), one);
     assert.match(two, /^2,.*Hana/);

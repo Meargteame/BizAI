@@ -60,18 +60,22 @@ export default function OrderModal({ order, onChanged, onClose }) {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const [reference, setReference] = useState('');
+  const [usedBefore, setUsedBefore] = useState(false);
   const { currency } = order;
 
-  const act = async (action) => {
+  const act = async (action, anyway = false) => {
+    setUsedBefore(false);
     if (action === 'cancel' && !window.confirm(`Cancel order #${order.number}? The customer gets a message.`)) return;
     setBusy(true);
     setProblem('');
     try {
-      const { data } = await api.post(`/orders/${order.id}/status`, { action, ...(action === 'confirm' && { seen: order.updated_at }) });
+      const { data } = await api.post(`/orders/${order.id}/status`, { action, ...(action === 'confirm' && { seen: order.updated_at }), ...(action === 'paid' && { reference, anyway }) });
       onChanged(data.data.order);
       if (data.data.warning) setProblem(data.data.warning);
     } catch (err) {
       setProblem(err.response?.data?.error || 'This did not work. Please try again.');
+      setUsedBefore(!!err.response?.data?.usedBefore);
       onChanged(null); // it may have changed meanwhile, for example in Telegram
     }
     setBusy(false);
@@ -105,6 +109,7 @@ export default function OrderModal({ order, onChanged, onClose }) {
           {order.phone && <div><dt>Phone</dt><dd><a href={`tel:${order.phone.replace(/[^+\d]/g, '')}`}>{order.phone}</a></dd></div>}
           {order.address && <div><dt>Address</dt><dd>{order.address}</dd></div>}
           {order.note && <div><dt>Note</dt><dd>{order.note}</dd></div>}
+          {order.payment_ref && <div><dt>Transaction</dt><dd>{order.payment_ref}</dd></div>}
         </dl>
         {order.receipt && order.conversation_id && (
           <div>
@@ -112,7 +117,13 @@ export default function OrderModal({ order, onChanged, onClose }) {
             <Attachment conversationId={order.conversation_id} messageId={order.receipt_message_id} attachment={order.receipt} />
           </div>
         )}
+        {can(order, 'paid') && (
+          <Field label="Transaction number of the payment, if you have it">
+            <input className="bz-input" maxLength={500} autoCapitalize="characters" autoComplete="off" spellCheck={false} value={reference} onChange={(e) => { setReference(e.target.value); setUsedBefore(false); }} placeholder="From the telebirr or bank message" />
+          </Field>
+        )}
         {problem && <div className="bz-alert bz-alert--warning" role="alert">{problem}</div>}
+        {usedBefore && <button type="button" className="bz-btn bz-btn--secondary" disabled={busy} onClick={() => act('paid', true)}>The money arrived: mark as paid anyway</button>}
         {steps.length > 0 && (
           <div className="bz-order-steps">
             {steps.map(([action, label], i) => (

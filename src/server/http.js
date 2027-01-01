@@ -11,9 +11,10 @@ export const empty = (status) => new Response(null, { status });
 
 /** An error whose message is meant for the person using the app. */
 export class UserError extends Error {
-  constructor(status, message) {
+  constructor(status, message, extra = {}) {
     super(message);
     this.status = status;
+    this.extra = extra; // more for the screen that asked
   }
 }
 
@@ -93,7 +94,7 @@ export function route(...args) {
       response = await respond();
     } catch (err) {
       if (err instanceof UserError) {
-        response = fail(err.status, err.message);
+        response = fail(err.status, err.message, err.extra);
       } else {
         reportProblem(`${request.method} ${nameOf(url.pathname)}`, err);
         response = fail(500, errorMessage);

@@ -254,17 +254,31 @@ export async function tellChat(business, conversationId, text) {
   }
 }
 
-/** Resolves to { order, warning }. `seen` is the updated_at of the order as the owner saw it. With `silent` the customer gets no message. Throws a UserError when the order is no longer where this is possible. */
-export async function changeOrder(business, id, action, { silent = false, seen = null } = {}) {
+/** "ft 2701 abc" and "FT2701ABC" are one number. Null when there is none. */
+function readReference(value) {
+  if (value === undefined || value === null || value === '') return null;
+  // Spaces, unseen characters and a full stop come along when copying.
+  const reference = typeof value === 'string' ? value.replace(/[\s\u200B-\u200F\u2060\uFEFF]+/g, '').replace(/\.+$/, '').toUpperCase() : '';
+  // Anything else is more than the number, such as the whole message of the bank.
+  if (!/^[A-Z0-9/-]{4,40}$/.test(reference)) throw new UserError(422, 'Check the transaction number: copy it from the message of telebirr or your bank.');
+  return reference;
+}
+
+/** Resolves to { order, warning }. `seen` is the updated_at of the order as the owner saw it. With `silent` the customer gets no message. `reference` is the transaction number of a payment; one that another order has is refused unless `anyway`. Throws a UserError when the order is no longer where this is possible. */
+export async function changeOrder(business, id, action, { silent = false, seen = null, reference = null, anyway = false } = {}) {
   const { from, to, paid } = ACTIONS[action];
+  const ref = action === 'paid' ? readReference(reference) : null;
   const { changed, soldOut } = await db.transaction(async (trx) => {
     await trx('businesses').where({ id: business.id }).forUpdate().first('id'); // first, like in placeOrder()
     const query = trx('orders').where({ business_id: business.id, id }).whereIn('status', from);
     if (seen) query.whereRaw("date_trunc('milliseconds', updated_at) = ?", [seen]);
     if (paid !== undefined) query[paid ? 'whereNull' : 'whereNotNull']('paid_at');
     const [row] = await query.update({
-      updated_at: new Date(), ...(to && { status: to }), ...(action === 'confirm' && { confirmed_at: new Date() }), ...(paid !== undefined && { paid_at: paid ? new Date() : null }),
+      updated_at: new Date(), ...(to && { status: to }), ...(action === 'confirm' && { confirmed_at: new Date() }), ...(paid !== undefined && { paid_at: paid ? new Date() : null, payment_ref: ref }),
     }).returning(['id', 'number']);
+    const twin = row && ref && !anyway && await trx('orders').where({ business_id: business.id, payment_ref: ref }).whereNot({ id }).first('number');
+    // Nothing is saved then
+    if (twin) throw new UserError(409, `This transaction number was already used for order #${twin.number}. Check in telebirr or your bank that the money really arrived.`, { usedBefore: twin.number });
     const items = row && ['confirm', 'cancel'].includes(action) ? await loadItems([id], trx) : [];
     if (action === 'cancel') await returnStock(trx, business.id, items);
     return { changed: !!row, soldOut: action === 'confirm' ? await takeStock(trx, business.id, row, items) : [] };

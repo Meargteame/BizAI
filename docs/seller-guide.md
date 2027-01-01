@@ -63,7 +63,7 @@ A customer can order in a chat with the AI, or in your shop window with **Order*
 1. You get a message in Telegram (step 5 turns this on), and the order appears under **Orders**.
 2. Press **Confirm** or **Cancel**. Before confirming, you can press **Change** under **Orders** to correct something or add the delivery price.
 3. The customer gets a message. After **Confirm** it also says how to pay, if you wrote that in **Settings**.
-4. Press **On the way**, **Delivered** and **Paid** when it happens.
+4. Press **On the way**, **Delivered** and **Paid** when it happens. Before you press **Paid**, you can write the transaction number of the payment. You are warned if another order already has it.
 
 Nothing is final until you confirm it. Customers pay you directly, and you check the money yourself: a photo of a receipt is no proof.
 

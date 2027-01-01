@@ -38,7 +38,7 @@ async function erase(trx, businessId, customerId, conv = null) {
     .update({ event_data: trx.raw("event_data - 'chat_id' - 'conversation_id' - 'customer_id' - 'lead_id' - 'appointment_id'") });
   // What was sold stays in the shop's numbers, without anything about the person.
   await orders().whereIn('status', ['new', 'cancelled']).del();
-  await orders().update({ customer_name: null, phone: null, address: null, note: null, customer_id: null, conversation_id: null });
+  await orders().update({ customer_name: null, phone: null, address: null, note: null, payment_ref: null, customer_id: null, conversation_id: null });
   await mine('conversations').whereIn('id', chats).del(); // with their messages
   await mine('appointments').whereIn('id', appointments).del();
   await mine('leads').whereIn('id', leads).del();

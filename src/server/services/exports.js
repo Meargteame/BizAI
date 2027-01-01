@@ -40,7 +40,7 @@ export async function customerCopy(business, conversationId) {
       ...section('Orders', orders.map((o) => fields([
         ['Order', `#${o.number}, ${at(o.created_at)}, ${o.status}${o.paid_at ? `, paid ${at(o.paid_at)}` : ''}`], ['Products', itemsText(o)],
         ['Total', o.total === null ? '' : `${amount(o.total)} ${o.currency}`], ['Name', o.customer_name], ['Phone', o.phone],
-        ['Delivery area', o.delivery_area], ['Address', o.address], ['Note', o.note],
+        ['Delivery area', o.delivery_area], ['Address', o.address], ['Note', o.note], ['Transaction number', o.payment_ref],
       ]).join('\n'))),
       ...section('Bookings', appointments.map((a) => fields([
         ['Booking', `${day(a.date)} ${a.start_time?.slice(0, 5) || ''}, ${a.status}`], ['Service', a.service], ['Name', a.customer_name], ['Phone', a.customer_phone], ['Notes', a.notes],
@@ -62,7 +62,7 @@ const cell = (value) => {
 };
 
 const COLUMNS = [
-  ['Order', (o) => o.number], ['Date', (o) => at(o.created_at)], ['Status', (o) => o.status], ['Paid on', (o) => at(o.paid_at)],
+  ['Order', (o) => o.number], ['Date', (o) => at(o.created_at)], ['Status', (o) => o.status], ['Paid on', (o) => at(o.paid_at)], ['Transaction number', (o) => o.payment_ref],
   ['Customer', (o) => o.customer_name], ['Phone', (o) => o.phone], ['Delivery area', (o) => o.delivery_area], ['Address', (o) => o.address],
   ['Products', itemsText], ['Delivery price', (o) => amount(o.delivery_fee)], ['Total', (o) => amount(o.total)], ['Currency', (o) => o.currency],
   ['From', (o) => o.channel], ['Note', (o) => o.note],
