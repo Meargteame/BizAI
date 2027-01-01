@@ -195,6 +195,7 @@ test('Pictures, channels and the Telegram shop in a browser', async (t) => {
 
   await t.test('the seller chooses a shop design, and customers see it', async () => {
     await seller.goto(`${app.url}/settings?tab=design`);
+    await seller.waitFor('document.querySelectorAll("select.bz-select option").length === 3 && document.fonts.status === "loaded" && !!document.querySelector("iframe").contentDocument?.querySelector(".sh-card")', 'the settings with the preview'); // nothing moves any more
     await seller.click('Bakery');
     await seller.click('Use Bakery');
     await seller.waitForText('Bakery is in use');
@@ -203,6 +204,33 @@ test('Pictures, channels and the Telegram shop in a browser', async (t) => {
     const page = await openShop('');
     await page.waitFor('!!document.querySelector(".sht-bakery")', 'the chosen design');
     await app.db('businesses').where({ id: business_id }).update({ shop_template: 'pop' });
+  });
+
+  await t.test('the seller sets what the shop window says and shows', async () => {
+    await app.db('businesses').where({ id: business_id }).update({ phone: '0911223344', location: 'Piassa' });
+    await seller.goto(`${app.url}/settings?tab=design`);
+    await seller.waitFor('document.querySelectorAll("select.bz-select option").length === 3 && document.fonts.status === "loaded" && !!document.querySelector("iframe").contentDocument?.querySelector(".sh-card")', 'the settings with the preview'); // nothing moves any more
+    await seller.type('input[maxlength="160"]', 'Closed for Timkat, back on Thursday');
+    await seller.evaluate(`(() => { const s = document.querySelector('select.bz-select'); s.value = [...s.options].find((o) => o.text.startsWith('Traditional')).value; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+    await seller.clickSelector('.bz-fieldset input[type=checkbox]'); // the phone number
+    await seller.click('Save changes');
+    await seller.waitForText('Saved');
+    await fitsTheScreen(seller);
+    await seller.screenshot('shop-settings');
+
+    const page = await openShop('');
+    await page.waitForText('Closed for Timkat, back on Thursday');
+    await page.waitForText('Piassa');
+    assert.ok(!(await page.hasText('0911223344')));
+    assert.match(await page.evaluate('document.querySelector(".sh-card b").textContent'), /^Traditional/);
+    await page.cdp('Fetch.disable');
+    for (const { id } of SHOP_TEMPLATES) {
+      await page.goto(`${app.url}/shop/${slug}?look=${id}`);
+      await page.waitFor(`!!document.querySelector('.sht-${id} .sh-notice')`, `the message in ${id}`);
+      await fitsTheScreen(page);
+      await page.screenshot(`message-${id}`);
+    }
+    await app.db('businesses').where({ id: business_id }).update({ shop_notice: null, shop_first_product: null, shop_hidden: [], phone: null, location: null });
   });
 
   await t.test('the seller confirms the order', async () => {

@@ -418,7 +418,7 @@ export default function SettingsPage() {
   const setTab = (id) => change({ tab: id === TABS[0].id ? null : id, problem: null }, { replace: true });
 
   const TABS = [
-    ...(isHelper ? [] : [{ id: 'business', label: 'Business profile' }, { id: 'hours', label: 'Opening hours' }, { id: 'design', label: 'Shop design' }]),
+    ...(isHelper ? [] : [{ id: 'business', label: 'Business profile' }, { id: 'hours', label: 'Opening hours' }, { id: 'design', label: 'Shop window' }]),
     { id: 'faqs', label: 'FAQs' },
     ...(business?.plan?.has_billing && !isHelper ? [{ id: 'plan', label: 'Plan' }] : []),
     { id: 'team', label: 'Team' },

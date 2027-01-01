@@ -590,3 +590,7 @@
   .sht-night:not(.sh--list) .sh-thumb { display: none; }
   .sht-night:not(.sh--list) .sh-card .sh-price { grid-column: 1 / -1; }
 }
+
+/* ── The message at the top, where its own colour would melt into the top ── */
+.sht-loud .sh-notice { color: #0b0b0d; background: #aaff00; }
+.sht-bakery .sh-notice { color: #0a2f86; background: #d9f24f; }

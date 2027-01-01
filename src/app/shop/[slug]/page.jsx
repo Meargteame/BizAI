@@ -107,11 +107,17 @@ export default function ShopPage() {
 
   const { business, products = [] } = shop;
   const canOrder = business.takes_orders !== false;
-  const categories = [...new Set(products.map((p) => p.category).filter(Boolean))];
+  const hides = (id) => business.shop_hidden?.includes(id);
+  const shown = { ...business, phone: hides('phone') ? null : business.phone, location: hides('location') ? null : business.location };
+  // A link to one product, and the basket, still find the others
+  const visible = hides('sold_out') ? products.filter((p) => !isSoldOut(p)) : products;
+  const isFirst = (p) => p.id === business.shop_first_product;
+  const items = [...visible.filter(isFirst), ...visible.filter((p) => !isFirst(p))];
+  const categories = [...new Set(visible.map((p) => p.category).filter(Boolean))];
   const words = search.trim().toLowerCase();
-  const found = sorted(products.filter((p) => (!category || p.category === category)
+  const found = sorted(items.filter((p) => (!category || p.category === category)
     && (!words || `${p.name} ${p.description || ''} ${p.category || ''}`.toLowerCase().includes(words))), sort);
-  const status = openStatus(business.opening_hours, shopClock());
+  const status = hides('hours') ? null : openStatus(business.opening_hours, shopClock());
   const chat = telegram && !telegram.initData ? `/c/${slug}` : null; // inside Telegram the chat is already behind the shop
   const opened = products.find((p) => p.id === open);
   const lines = canOrder ? fillCart(cart, products) : [];
@@ -140,20 +146,21 @@ export default function ShopPage() {
     <div className={`sh sht-${template}${count ? ' sh--cart' : ''}${isList ? ' sh--list' : ''}`}>
       {script}
       {look.font && <link rel="stylesheet" href={look.font} />}
+      {business.shop_notice && <aside className="sh-notice" aria-label="Message from the shop">{business.shop_notice}</aside>}
       <header className="sh-hero">
-        <look.Hero business={business} products={products} categories={categories} status={status} chat={chat} onBrowse={showProducts} onOpen={setOpen} />
+        <look.Hero business={shown} products={items} categories={categories} status={status} chat={chat} onBrowse={showProducts} onOpen={setOpen} />
       </header>
-      {look.rail && <Rail business={business} chat={chat} />}
+      {look.rail && <Rail business={shown} chat={chat} />}
 
       <main className="sh-shelf" ref={shelf}>
         <div className="sh-wrap">
           <h2>{category || 'Products'} <small>({found.length})</small></h2>
-          {products.length > 0 && (
+          {items.length > 0 && (
             <div className="sh-tools">
               {categories.length > 1 && (
                 <div className="sh-chips" role="group" aria-label="Categories">
                   {['', ...categories].map((c) => (
-                    <button type="button" key={c} aria-pressed={category === c} onClick={() => setCategory(c)}>{c || 'All'}<small>{c ? products.filter((p) => p.category === c).length : products.length}</small></button>
+                    <button type="button" key={c} aria-pressed={category === c} onClick={() => setCategory(c)}>{c || 'All'}<small>{c ? items.filter((p) => p.category === c).length : items.length}</small></button>
                   ))}
                 </div>
               )}
@@ -172,7 +179,7 @@ export default function ShopPage() {
           {found.length > 0 ? (
             <ul className="sh-grid">
               {found.map((p) => {
-                const tone = `sh-tone${products.indexOf(p) % TONES}`;
+                const tone = `sh-tone${items.indexOf(p) % TONES}`;
                 return (
                   <li key={p.id}>
                     <button type="button" className={`sh-card${isSoldOut(p) ? ' sh-card--out' : ''}`} onClick={() => setOpen(p.id)}>
@@ -189,14 +196,14 @@ export default function ShopPage() {
               })}
             </ul>
           ) : (
-            <p className="sh-empty" role="status">{products.length ? 'Nothing matches your search.' : 'This shop has no products to show yet.'}</p>
+            <p className="sh-empty" role="status">{items.length ? 'Nothing matches your search.' : 'This shop has no products to show yet.'}</p>
           )}
           {look.faqs && <Questions faqs={shop.faqs} />}
           {look.ending && <Ending chat={chat} />}
         </div>
       </main>
 
-      <Foot business={business} wordmark={look.wordmark} />
+      <Foot business={shown} wordmark={look.wordmark} />
 
       {count > 0 && (
         <button type="button" className="sh-btn sh-cart" onClick={() => setCheckout(true)}>

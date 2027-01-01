@@ -22,3 +22,12 @@ export const SHOP_TEMPLATES = [
 
 export const DEFAULT_TEMPLATE = 'pop';
 export const isShopTemplate = (id) => SHOP_TEMPLATES.some((t) => t.id === id);
+
+/** What a seller can leave out of the shop window. */
+export const SHOP_DETAILS = [
+  { id: 'phone', name: 'Phone number' },
+  { id: 'location', name: 'Location' },
+  { id: 'hours', name: 'Open or closed now', about: 'Some designs never show it' },
+  { id: 'sold_out', name: 'Products with every size sold out', about: 'Products you hide are never shown' },
+];
+export const MAX_NOTICE = 160;

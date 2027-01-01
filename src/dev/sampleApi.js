@@ -18,7 +18,7 @@ let business = {
     friday: day('07:30', '21:00'), saturday: day('08:30', '21:00'), sunday: day('09:00', '18:00', true),
   },
   ai_tone: 'friendly', ai_language_preference: 'auto', ai_can_capture_leads: true, ai_can_create_appointments: true, ai_draft_channels: ['telegram_business'], onboarding_completed: true,
-  ai_enabled: true, weekly_report: true,
+  ai_enabled: true, weekly_report: true, shop_template: 'pop', shop_notice: null, shop_first_product: null, shop_hidden: [],
   plan: { problem: null, reason: null, contact: 'help@example.com', until: ago(-12 * 1440), is_trial: true, days_left: 12, has_billing: true },
 };
 if (previewMode === 'new') business = null;

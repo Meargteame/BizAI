@@ -67,6 +67,15 @@ Sizes and colours: open a product under **Products** and add them. You can mark 
 
 To stop taking orders, open **Settings** and take the tick off **Take orders**.
 
+## Your shop window
+
+Open **Settings**, **Shop window**. There you can:
+
+- write a **message at the top**, such as "Closed for Timkat". The AI knows it too. Empty it when it is over.
+- choose the **product to show first**. In many designs it also gets the big picture.
+- take the tick off what customers should not see there: your phone number, location, opening status, or products with every size sold out. Your chat page still shows the phone number, location and hours.
+- choose one of the **designs**. You see each one with your own products before you save.
+
 ## Appointments
 
 A customer asks for a time on your chat page. Press **Confirm** or **Cancel** in Telegram or under **Appointments**. The customer gets a message. If you change the time later, they hear that too.
