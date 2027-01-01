@@ -76,7 +76,7 @@ export default function ShopPage() {
 
   if (problem) {
     return (
-      <div className="sh sh-state">
+      <div className="sh sh-state sh-state--plain">
         {script}
         <h1>{problem === 'missing' ? 'Shop not found' : 'This page could not load'}</h1>
         <p>{problem === 'missing' ? 'This link may be wrong, or the shop is no longer here.' : 'Check your internet connection and try again.'}</p>
@@ -86,13 +86,18 @@ export default function ShopPage() {
   }
 
   if (!shop) {
-    return <div className="sh sh-state" role="status">{script}<span className="sh-spinner" />Loading…</div>;
+    return <div className="sh sh-state sh-state--plain" role="status">{script}<span className="sh-spinner" />Loading…</div>;
   }
+
+  // ?look= shows another template before the seller chooses it
+  const template = [params.get('look'), shop.business.shop_template, DEFAULT_TEMPLATE].find(isShopTemplate);
+  const look = LOOKS[template];
 
   if (sent) {
     return (
-      <main className="sh sh-state">
+      <main className={`sh sht-${template} sh-state`}>
         {script}
+        {look.font && <link rel="stylesheet" href={look.font} />}
         <h1>Order #{sent.number} is sent</h1>
         <p>{sent.sent ? `${shop.business.name} answers you in the chat.` : `Press Start in the chat, so that ${shop.business.name} can answer you there.`}</p>
         <button type="button" className="sh-btn" onClick={() => telegram.close()}>Back to the chat</button>
@@ -106,9 +111,6 @@ export default function ShopPage() {
   const words = search.trim().toLowerCase();
   const found = sorted(products.filter((p) => (!category || p.category === category)
     && (!words || `${p.name} ${p.description || ''} ${p.category || ''}`.toLowerCase().includes(words))), sort);
-  // ?look= shows another template before the seller chooses it
-  const template = [params.get('look'), business.shop_template, DEFAULT_TEMPLATE].find(isShopTemplate);
-  const look = LOOKS[template];
   const status = openStatus(business.opening_hours, shopClock());
   const chat = telegram && !telegram.initData ? `/c/${slug}` : null; // inside Telegram the chat is already behind the shop
   const opened = products.find((p) => p.id === open);

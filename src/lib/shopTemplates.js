@@ -7,7 +7,7 @@ export const SHOP_TEMPLATES = [
   { id: 'catalogue', name: 'Catalogue', about: 'Categories at the side and sorting, for many products', colours: ['#ffffff', '#e6e1fb', '#2a00d8'] },
   { id: 'gallery', name: 'Gallery', about: 'A fan of pictures under a big name, for art and fashion', colours: ['#f3f3f3', '#1b1b1b', '#2563eb'] },
   { id: 'soft', name: 'Soft', about: 'Calm rounded cards on pale blue', colours: ['#f4f9fe', '#ffffff', '#0b78bd'] },
-  { id: 'story', name: 'Story', about: 'One product at a time, for a shop with only a few', colours: ['#ffffff', '#111114', '#d8430f'] },
+  { id: 'story', name: 'Story', about: 'One product at a time, for a shop with only a few', colours: ['#ffffff', '#111114', '#c93d0c'] },
   { id: 'studio', name: 'Studio', about: 'Bold capitals, blue and lime, outlined cards', colours: ['#edeae7', '#3d38e6', '#cdf253'] },
   { id: 'class', name: 'Classroom', about: 'Friendly purple and orange, for courses and services', colours: ['#ffffff', '#7a6196', '#ffb55e'] },
   { id: 'pulse', name: 'Pulse', about: 'Quiet grey with soft colour cards and large tiles', colours: ['#eeeeee', '#ffffff', '#ec4fa5'] },

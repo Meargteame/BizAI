@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import Link from 'next/link';
 import { MapPinIcon, MessagesIcon, PhoneIcon } from '@/components/icons/Icons';
-import { phoneLink, Picture } from './parts';
+import { initial, phoneLink, Picture } from './parts';
 
 /** What each template is made of. Colours, type and the card's layout are in shop-looks.css. */
 const font = (family) => `https://fonts.googleapis.com/css2?family=${family}&display=swap`;
@@ -30,13 +30,13 @@ const Burst = ({ className }) => <svg className={className} viewBox="0 0 24 24" 
 const Scribble = ({ className }) => <svg className={className} viewBox="0 0 100 80" fill="none" stroke="currentColor" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 62C22 20 44 2 50 14c6 13-24 46-12 56 11 8 30-22 50-30M68 32l22 6-10 21" /></svg>;
 const Loop = ({ className }) => <svg className={className} viewBox="0 0 100 80" fill="none" stroke="currentColor" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 34C20 4 74-2 86 24c8 19-12 36-38 44M62 48 46 69l24 7" /></svg>;
 
-const Logo = ({ business }) => <span className="sh-logo" aria-hidden="true">{business.name[0]?.toUpperCase()}</span>;
+const Logo = ({ business }) => <span className="sh-logo" aria-hidden="true">{initial(business.name)}</span>;
 const ChatLink = ({ chat }) => chat && <Link className="sh-dark" href={chat}>Chat with us</Link>;
 const Nav = ({ business, chat }) => <div className="sh-nav"><Logo business={business} /><ChatLink chat={chat} /></div>;
 const Browse = ({ products, onBrowse }) => products.length > 0 && <button type="button" className="sh-dark sh-browse" onClick={onBrowse}><span>Browse products</span><i><Arrow /></i></button>;
 const About = ({ business }) => business.description && <p>{business.description}</p>;
 /** Decoration: the same products are in the list below. */
-const Tile = ({ product, index, className, children }) => <span className={`${className} sh-tone${index % TONES}`}><Picture product={product} />{children}</span>;
+const Tile = ({ product, index, className, children }) => <span aria-hidden="true" className={`${className} sh-tone${index % TONES}`}><Picture product={product} />{children}</span>;
 
 /** "Lucy" and "Coffee", so that a template can give them two colours. */
 function split(name) {
@@ -134,9 +134,9 @@ function PhotoHero({ business, products, status, chat, onBrowse }) {
       <div className="sh-split">
         <div className="sh-intro"><h1>{business.name}</h1><About business={business} /><Browse products={products} onBrowse={onBrowse} /></div>
         {star && (
-          <div className="sh-photo" aria-hidden="true">
-            <svg viewBox="0 0 300 240" fill="none" stroke="currentColor" strokeWidth="34" strokeLinecap="round"><path d="M20 90C70 10 190 0 170 70 150 130 20 150 50 196c34 46 130-60 230-76" /></svg>
-            <Tile product={star} index={0} className="sh-snap" /><em>{status?.text || star.name}</em>
+          <div className="sh-photo">
+            <svg aria-hidden="true" viewBox="0 0 300 240" fill="none" stroke="currentColor" strokeWidth="34" strokeLinecap="round"><path d="M20 90C70 10 190 0 170 70 150 130 20 150 50 196c34 46 130-60 230-76" /></svg>
+            <Tile product={star} index={0} className="sh-snap" /><em aria-hidden={status ? undefined : true}>{status?.text || star.name}</em>
           </div>
         )}
       </div>

@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import api from '@/lib/api';
-import { DEFAULT_TEMPLATE, SHOP_TEMPLATES } from '@/lib/shopTemplates';
+import { DEFAULT_TEMPLATE, isShopTemplate, SHOP_TEMPLATES } from '@/lib/shopTemplates';
 
 /** The seller tries the designs with their own products, and chooses one. */
 export default function LookTab({ business, refreshBusiness }) {
-  const current = business?.shop_template || DEFAULT_TEMPLATE;
+  const current = isShopTemplate(business?.shop_template) ? business.shop_template : DEFAULT_TEMPLATE;
   const [chosen, setChosen] = useState(current);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');

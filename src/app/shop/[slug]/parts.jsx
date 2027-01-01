@@ -5,6 +5,9 @@ export function formatPrice(price, currency) {
   return `${Number(price).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${!currency || currency === 'ETB' ? 'Birr' : currency}`;
 }
 
+/** The first letter. An emoji is two characters long. */
+export const initial = (name) => [...name.trim()][0]?.toUpperCase();
+
 function pricesOf(product) {
   const options = product.options?.filter((o) => o.is_available) || [];
   return (options.length ? options.map((o) => o.price ?? product.price) : [product.price]).filter((p) => p !== null && p !== undefined && p !== '').map(Number);
@@ -33,7 +36,7 @@ export const isSoldOut = (product) => product.options?.length > 0 && !product.op
 /** The product's picture, or its first letter when there is none or it does not load. */
 export function Picture({ product }) {
   const [broken, setBroken] = useState(false);
-  if (!product.image_url || broken) return <span className="sh-picture" aria-hidden="true">{product.name[0]?.toUpperCase()}</span>;
+  if (!product.image_url || broken) return <span className="sh-picture" aria-hidden="true">{initial(product.name)}</span>;
   return <img className="sh-picture" src={product.image_url} alt="" loading="lazy" onError={() => setBroken(true)} />;
 }
 
