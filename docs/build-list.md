@@ -45,7 +45,7 @@ Done one at a time, from the top.
 - [x] 6.4 How many are left: counted down by confirmed orders, sold out at zero
 - [ ] 6.5 Return, refund and delivery terms, shown to the customer before they order [1]
 - [ ] 6.6 The payment's transaction number saved with the order, with a warning when it was used before [2]
-- [ ] 6.7 A reminder to the seller about orders and bookings that wait, and a warning when their Telegram alerts are off (found in the code)
+- [x] 6.7 A reminder to the seller about orders and bookings that wait, and a warning when their Telegram alerts are off (found in the code)
 - [ ] 6.8 A copy of one customer's data, and the orders as a spreadsheet [3]
 
 ## Group 7: after the first shops use it

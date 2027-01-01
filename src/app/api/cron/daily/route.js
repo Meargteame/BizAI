@@ -3,6 +3,7 @@ import { empty, ok, route } from '#server/http.js';
 import { safeEqual } from '#server/lib/webhookAuth.js';
 import { rateLimit } from '#server/rateLimit.js';
 import { answerAllForgotten } from '#server/services/answerSoon.js';
+import { sendReminders } from '#server/services/reminders.js';
 import { startTrials } from '#server/services/shopStatus.js';
 import { sendWeeklyReports } from '#server/services/weeklyReport.js';
 
@@ -19,6 +20,7 @@ export const GET = route(async (req) => {
 }, limit, async () => {
   await startTrials();
   await answerAllForgotten();
+  await sendReminders();
   await sendWeeklyReports();
   return ok({});
 });

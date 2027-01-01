@@ -37,7 +37,7 @@ export function describePlan(shop) {
   };
 }
 
-const INTERNAL = ['ai_daily_limit_usd', 'pause_reason', 'paused_at', 'paid_until', 'trial_ends_at', 'reported_on'];
+const INTERNAL = ['ai_daily_limit_usd', 'pause_reason', 'paused_at', 'paid_until', 'trial_ends_at', 'reported_on', 'reminded_on'];
 /** A business as its own pages get it. */
 export const forOwner = (business) => ({ ...Object.fromEntries(Object.entries(business).filter(([key]) => !INTERNAL.includes(key))), plan: describePlan(business) });
 

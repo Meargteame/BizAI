@@ -233,6 +233,9 @@ test('Core journeys in a browser', async (t) => {
     await owner.waitForText('@abeba_salon_bot');
     await owner.screenshot('integrations');
     assert.ok(!(await owner.evaluate('document.querySelector("input[aria-label=\\"Bot token\\"]")')));
+    await owner.goto(`${app.url}/dashboard`);
+    await owner.waitForText('Alerts are off');
+    await owner.screenshot('alerts-off');
   });
 
   await t.test('a customer writes to the owner personally, and the owner sends the draft', async () => {

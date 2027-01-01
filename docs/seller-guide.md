@@ -44,6 +44,8 @@ New posts with a clear price are saved under **Products**. If you edit such a po
 
 On **Integrations**, next to **Alerts on your phone**, press **Set up**, then **Turn on in Telegram**, then **Start**. You get a message when a customer orders, needs you or waits for an answer. To answer the customer, reply to that message in Telegram.
 
+If orders or bookings still wait for your OK, you get a reminder in the morning, for up to a week. While alerts are off, the **Dashboard** says so.
+
 ## 6. Check answers before they are sent
 
 In your own Telegram, the AI only writes a **draft**. Nothing is sent until you say so.

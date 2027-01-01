@@ -43,6 +43,17 @@ function AiNotice({ ai }) {
   return text && <div className="bz-notice" role="status"><div className="bz-notice-text"><AlertIcon size={16} /><span>{text}</span></div></div>;
 }
 
+/** Without alerts the owner hears of an order only while this page is open. */
+function AlertsNotice({ telegram }) {
+  if (!telegram || telegram.alerts || !(telegram.shared_bot || telegram.connected)) return null;
+  return (
+    <div className="bz-notice" role="status">
+      <div className="bz-notice-text"><AlertIcon size={16} /><span>Alerts are off: your phone stays quiet when a customer orders.</span></div>
+      <Link href="/integrations" className="bz-link">Turn them on <ArrowRightIcon size={15} /></Link>
+    </div>
+  );
+}
+
 function ShareLink({ icon: Icon, title, url, children }) {
   return (
     <div className="bz-share-link">
@@ -125,6 +136,7 @@ export default function DashboardPage() {
   return (
     <Layout title="Dashboard" subtitle={`Welcome back, ${user?.name?.split(' ')[0]}`}>
       <AiNotice ai={status?.ai} />
+      {user?.role !== 'helper' && <AlertsNotice telegram={status?.telegram} />}
       <Notice newOrders={newOrders} waiting={waiting} followUps={cards?.follow_ups} />
 
       <div className="bz-dash">
