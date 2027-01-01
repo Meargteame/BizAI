@@ -37,3 +37,28 @@ Everything still to build, in this order. An item is ticked only when it is buil
 - [x] 5.1 Bookings: the customer hears that a booking is confirmed or cancelled
 - [x] 5.2 Helpers: inviting a person to the shop
 - [ ] 5.3 Checking telebirr payments automatically (needs access from telebirr or a partner first)
+
+## Group 6: before launch
+Done one at a time, from the top.
+- [ ] 6.1 Amharic for customers: the shop window and the chat page in Amharic or English, chosen by the customer
+- [ ] 6.2 More than one photo for each product
+- [ ] 6.3 Delivery prices by area, added to the total before the customer orders
+- [ ] 6.4 How many are left: counted down by confirmed orders, sold out at zero
+
+## Group 7: after the first shops use it
+What those shops ask for can change this order.
+- [ ] 7.1 Sale prices: the old price crossed out, with an end date
+- [ ] 7.2 Sharing: the shop's name and picture when its link is sent, and a QR code to print
+- [ ] 7.3 "Order again" for returning customers
+- [ ] 7.4 Messages about new products, only to customers who agreed to them
+- [ ] 7.5 Ratings from customers whose order was delivered
+
+## Needs a person, not code
+- [ ] OK to go live: `finish-app` into `stage-2-foundations`, with a backup of the live database first
+- [ ] `ADMIN_EMAILS` in Vercel
+- [ ] Gemini billing
+- [ ] A test with real Telegram chats
+- [ ] A native speaker checks all Amharic texts
+- [ ] Legal advice on where customers' data is kept
+- [ ] Ask telebirr for access (for 5.3)
+- [ ] 3 to 5 real shops using it every week
