@@ -11,7 +11,8 @@ const day = (open, close, closed = false) => ({ open, close, closed });
 let business = {
   id: '1', name: 'Lucy Coffee', slug: PREVIEW_SHOP, business_type: 'Café / Coffee Shop', currency: 'ETB',
   description: 'Freshly roasted Ethiopian coffee, with same-day delivery in Addis Ababa.',
-  location: 'Bole, Addis Ababa', phone: '+251 911 000 000', email: 'hello@example.com', website: '',
+  location: 'Bole, Addis Ababa', takes_orders: true,
+  delivery_info: 'We deliver in Addis Ababa for 150 Birr, usually the same day.', payment_info: 'Telebirr 0911 00 00 00 (Sara Kebede), or cash on delivery.', phone: '+251 911 000 000', email: 'hello@example.com', website: '',
   opening_hours: {
     monday: day('07:30', '20:30'), tuesday: day('07:30', '20:30'), wednesday: day('07:30', '20:30'), thursday: day('07:30', '20:30'),
     friday: day('07:30', '21:00'), saturday: day('08:30', '21:00'), sunday: day('09:00', '18:00', true),
@@ -20,7 +21,8 @@ let business = {
 };
 if (previewMode === 'new') business = null;
 
-const product = (name, category, price, description, is_available = true) => ({ id: id(), name, category, price, description, is_available, currency: 'ETB', image_url: null });
+const product = (name, category, price, description, is_available = true) => ({ id: id(), name, category, price, description, is_available, currency: 'ETB', image_url: null, options: [] });
+const option = (name, price = null, is_available = true) => ({ id: id(), name, price, is_available });
 const lead = (name, phone, interest, status, source, minutes) => ({ id: id(), name, phone, email: '', interest, status, source, created_at: ago(minutes) });
 const appointment = (customer_name, customer_phone, service, offset, start_time, status) => ({ id: id(), customer_name, customer_phone, service, date: localDate(offset), start_time, status, notes: '', created_at: ago(300) });
 const chat = (customer_name, channel, phone, lines) => {
@@ -59,6 +61,24 @@ const data = {
     chat('Sara Kebede', 'telegram', '+251 955 667 788', [['user', 'Is the tasting good for beginners?', 1500], ['assistant', 'Yes. It takes one hour and is for two people.', 1499]]),
   ],
 };
+
+data.products[0].options = [option('Whole beans'), option('Ground'), option('Green beans', '790.00', false)];
+
+const order = (number, status, chatIndex, minutes, lines, more = {}) => {
+  const conv = data.conversations[chatIndex];
+  const items = lines.map(([name, quantity, price, choice = null]) => ({ id: id(), name, option: choice, quantity, price }));
+  return {
+    id: id(), number, status, conversation_id: conv.id, channel: conv.channel, customer_name: conv.customer_name, phone: conv.customer.phone, address: null, note: null, currency: 'ETB',
+    delivery_fee: 0, paid_at: null, receipt: null, created_at: ago(minutes), items, total: items.reduce((sum, i) => sum + i.price * i.quantity, more.delivery_fee || 0), ...more,
+  };
+};
+data.orders = [
+  order(5, 'new', 1, 12, [['Yirgacheffe, 1 kg', 2, 850, 'Ground'], ['Sidamo, 500 g', 1, 450]], { address: 'Bole, behind Edna Mall', note: 'After 5 pm please' }),
+  order(4, 'new', 0, 55, [['Coffee tasting', 1, 600]]),
+  order(3, 'confirmed', 3, 300, [['Yirgacheffe, 1 kg', 1, 850, 'Whole beans']], { address: 'CMC, near the school', delivery_fee: 150 }),
+  order(2, 'on_the_way', 2, 1500, [['Sidamo, 500 g', 6, 450]], { address: 'Kazanchis', paid_at: ago(1400) }),
+  order(1, 'delivered', 0, 4400, [['Yirgacheffe, 1 kg', 5, 850, 'Ground']], { paid_at: ago(4000) }),
+];
 
 const draftFor = (conv, text, warnings = []) => Object.assign(conv, { drafts_only: true, ai_draft: text, ai_draft_for: conv.messages.at(-1).id, ai_draft_warnings: warnings });
 data.conversations.unshift(draftFor(
@@ -102,12 +122,12 @@ function answer(method, path, query, body) {
     return business;
   }
   if (area === 'analytics') {
-    if (key === 'waiting') return { waiting: waiting() };
+    if (key === 'waiting') return { waiting: waiting(), new_orders: data.orders.filter((o) => o.status === 'new').length };
     if (key === 'daily') {
       const days = query.get('days') === '30' ? 30 : 7;
       return Array.from({ length: days }, (_, i) => ({ date: localDate(i - days + 1), conversations: CHATS[i % 7], leads: LEADS[i % 7] }));
     }
-    return { cards: { conversations: 12, new_leads: 4, appointments: data.appointments.filter((a) => a.date >= localDate()).length, follow_ups: 2 } };
+    return { cards: { conversations: 12, new_leads: 4, appointments: data.appointments.filter((a) => a.date >= localDate()).length, follow_ups: 2, sales: { count: 3, total: 7950, currency: 'ETB' } } };
   }
   if (area === 'integrations' && action === 'alerts') {
     telegram.alerts = method === 'post';
@@ -149,7 +169,24 @@ function answer(method, path, query, body) {
     return { ...conv, messages: [...conv.messages] };
   }
 
+  if (area === 'orders') {
+    if (!key) return [...data.orders];
+    const found = data.orders.find((o) => o.id === key);
+    if (!found) return refuse(404, 'Order not found');
+    if (method === 'put') {
+      found.items = found.items.map((i) => ({ ...i, ...body.items?.find((c) => c.id === i.id) })).filter((i) => i.quantity > 0);
+      Object.assign(found, { delivery_fee: Number(body.delivery_fee), phone: body.phone, address: body.address, note: body.note });
+      found.total = found.items.reduce((sum, i) => sum + i.price * i.quantity, found.delivery_fee);
+      return found;
+    }
+    const to = { confirm: 'confirmed', on_the_way: 'on_the_way', delivered: 'delivered', cancel: 'cancelled' }[body?.action];
+    if (to) found.status = to;
+    else found.paid_at = body.action === 'paid' ? ago(0) : null;
+    return { order: found, warning: null };
+  }
+
   if (area === 'public') {
+    if (key === 'shop') return path.endsWith('/order') ? { sent: true, number: 6, conversation_id: 'preview' } : { sent: true };
     if (key === 'business') return { business, ai_enabled: true, products: data.products.filter((p) => p.is_available), faqs: data.faqs, policies: [] };
     if (key === 'chat') return method === 'post' ? { conversation_id: 'preview', sent_message_id: id(), message_id: id(), reply: NOTE } : refuse(404, 'Conversation not found');
     return {};

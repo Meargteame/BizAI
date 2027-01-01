@@ -51,9 +51,13 @@ test('Core journeys in a browser', async (t) => {
     // Leaving half-way and coming back must resume, not fail with "already have a business".
     await page.goto(`${app.url}/onboarding`);
     await page.click('Skip');
+    await page.waitForText('Delivery and payment');
+    await page.type('.ob-step textarea, form textarea', 'We come to you in Bole for 100 Birr');
+    await page.clickSelector('button[type=submit]');
     await page.type('.au-combo input', 'Haircut');
     await page.clickSelector('button[type=submit]');
-    await page.waitForText('Your chat page is ready');
+    await page.waitForText('Your shop is ready');
+    assert.strictEqual((await app.db('businesses').first('delivery_info')).delivery_info, 'We come to you in Bole for 100 Birr');
     assert.strictEqual((await app.db('products').where({ name: 'Haircut' }).first()).price, null, 'no price is not a price of 0');
     await page.click('Edit');
     await page.type('#username', 'Abeba');

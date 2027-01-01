@@ -2,17 +2,18 @@ import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { useWaiting } from '@/lib/useWaiting';
+import { useNewOrders, useWaiting } from '@/lib/useWaiting';
 import { Avatar } from '../ui/parts';
 import {
-  HomeIcon, SparklesIcon, MessagesIcon, CalendarIcon, SettingsIcon, PackageIcon,
+  CartIcon, HomeIcon, SparklesIcon, MessagesIcon, CalendarIcon, SettingsIcon, PackageIcon,
   UsersIcon, ZapIcon, LogOutIcon, ArrowRightIcon, ChevronsUpDownIcon,
 } from '../icons/Icons';
 
 const SECTIONS = [
   ['Main menu', [
     { to: '/dashboard', icon: HomeIcon, label: 'Dashboard' },
-    { to: '/conversations', icon: MessagesIcon, label: 'Conversations', counted: true },
+    { to: '/conversations', icon: MessagesIcon, label: 'Conversations', counted: 'waiting for a reply' },
+    { to: '/orders', icon: CartIcon, label: 'Orders', counted: 'to confirm' },
     { to: '/leads', icon: UsersIcon, label: 'Leads' },
     { to: '/appointments', icon: CalendarIcon, label: 'Appointments' },
     { to: '/products', icon: PackageIcon, label: 'Products' },
@@ -61,7 +62,7 @@ function Account({ onNavigate }) {
 }
 
 export default function Sidebar({ open = false, onNavigate }) {
-  const waiting = useWaiting();
+  const counts = { '/conversations': useWaiting(), '/orders': useNewOrders() };
   const pathname = usePathname();
 
   return (
@@ -87,7 +88,7 @@ export default function Sidebar({ open = false, onNavigate }) {
               >
                 <Icon size={16} />
                 <span>{label}</span>
-                {counted && waiting > 0 && <span className="bz-nav-count">{waiting}<span className="bz-sr-only"> waiting for a reply</span></span>}
+                {counted && counts[to] > 0 && <span className="bz-nav-count">{counts[to]}<span className="bz-sr-only"> {counted}</span></span>}
               </Link>
             ))}
           </React.Fragment>

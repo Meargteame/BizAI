@@ -40,7 +40,7 @@ New posts with a clear price are saved under **Products**. If you edit such a po
 
 ## 5. Turn on alerts
 
-On **Integrations**, next to **Alerts on your phone**, press **Set up**, then **Turn on in Telegram**, then **Start**. You get a message when a customer needs you or an answer waits for you.
+On **Integrations**, next to **Alerts on your phone**, press **Set up**, then **Turn on in Telegram**, then **Start**. You get a message when a customer orders, needs you or waits for an answer. To answer the customer, reply to that message in Telegram.
 
 ## 6. Check answers before they are sent
 
@@ -54,12 +54,21 @@ To see drafts for your bot or chat page too, open **Settings**, **Business profi
 
 ## What "Order" means
 
-**Order** only starts a chat with you. The customer writes how many and a phone number. Nothing is ordered or paid. You agree on the order and the payment yourself.
+A customer can order in a chat with the AI, or in your shop window with **Order**. They choose the products and write their phone number and address. The names and prices always come from your list.
+
+1. You get a message in Telegram (step 5 turns this on), and the order appears under **Orders**.
+2. Press **Confirm** or **Cancel**. Before confirming, you can press **Change** under **Orders** to correct something or add the delivery price.
+3. The customer gets a message. After **Confirm** it also says how to pay, if you wrote that in **Settings**.
+4. Press **On the way**, **Delivered** and **Paid** when it happens.
+
+Nothing is final until you confirm it. Customers pay you directly, and you check the money yourself: a photo of a receipt is no proof.
+
+To stop taking orders, open **Settings** and take the tick off **Take orders**.
 
 ## What the AI does not do
 
-- It does not take money or confirm orders.
-- It cannot see customers' photos or hear voice messages.
+- It does not take money, and it does not confirm orders. Only you do.
+- It cannot see customers' photos or hear voice messages. You get them in Telegram and under **Conversations**.
 - It can make mistakes, also in Amharic. Read your chats.
 
 ## How to stop

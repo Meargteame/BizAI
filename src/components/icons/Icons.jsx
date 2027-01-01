@@ -227,6 +227,14 @@ export const PlayIcon = (p) => (
   </Icon>
 );
 
+export const CartIcon = (p) => (
+  <Icon {...p}>
+    <circle cx="9" cy="21" r="1" />
+    <circle cx="19" cy="21" r="1" />
+    <path d="M2 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.6L22 7H6" />
+  </Icon>
+);
+
 export const PackageIcon = (p) => (
   <Icon {...p}>
     <line x1="16.5" y1="9.4" x2="7.5" y2="4.21" />

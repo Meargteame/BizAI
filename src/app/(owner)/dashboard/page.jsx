@@ -8,17 +8,19 @@ import { Avatar, Channel, Chips, CopyButton, Empty, ListState } from '@/componen
 import { useAuth } from '@/contexts/AuthContext';
 import { customerName, dayLabel, isOwnChat, localDate, needsReply, plural, shortTime } from '@/lib/format';
 import useLoad from '@/lib/useLoad';
-import { useWaiting } from '@/lib/useWaiting';
+import { money } from '@/lib/orders';
+import { useNewOrders, useWaiting } from '@/lib/useWaiting';
 import {
-  AlertIcon, ArrowRightIcon, CalendarIcon, GlobeIcon, MessagesIcon, SendIcon, UsersIcon,
+  AlertIcon, ArrowRightIcon, CalendarIcon, CartIcon, GlobeIcon, MessagesIcon, SendIcon, UsersIcon,
 } from '@/components/icons/Icons';
 
 const RANGES = [['7', '7 days'], ['30', '30 days']];
 
 /** The one thing most worth doing now, or nothing. */
-function Notice({ waiting, followUps }) {
-  const [text, to, action] = waiting > 0
-    ? [<><strong>{plural(waiting, 'customer')}</strong> {waiting === 1 ? 'is' : 'are'} waiting for your reply.</>, '/conversations?show=waiting', 'Open inbox']
+function Notice({ newOrders, waiting, followUps }) {
+  const [text, to, action] = newOrders > 0
+    ? [<><strong>{plural(newOrders, 'new order')}</strong> {newOrders === 1 ? 'waits' : 'wait'} for your OK.</>, '/orders?show=new', 'See orders']
+    : waiting > 0 ? [<><strong>{plural(waiting, 'customer')}</strong> {waiting === 1 ? 'is' : 'are'} waiting for your reply.</>, '/conversations?show=waiting', 'Open inbox']
     : followUps > 0
       ? [<><strong>{plural(followUps, 'new lead')}</strong> {followUps === 1 ? 'has' : 'have'} not been contacted yet.</>, '/leads?status=new', 'See leads']
       : [];
@@ -111,6 +113,7 @@ export default function DashboardPage() {
   const { data: appointments } = useLoad(`/appointments?from=${localDate()}`);
   const { data: status } = useLoad('/integrations/status');
   const waiting = useWaiting();
+  const newOrders = useNewOrders();
 
   const cards = stats?.cards;
   const yesterday = daily.data?.at(-2);
@@ -122,10 +125,14 @@ export default function DashboardPage() {
   return (
     <Layout title="Dashboard" subtitle={`Welcome back, ${user?.name?.split(' ')[0]}`}>
       <AiNotice ai={status?.ai} />
-      <Notice waiting={waiting} followUps={cards?.follow_ups} />
+      <Notice newOrders={newOrders} waiting={waiting} followUps={cards?.follow_ups} />
 
       <div className="bz-dash">
         <div className="bz-stats">
+          <Stat
+            icon={CartIcon} label="Sales, 7 days" to="/orders" value={cards && money(cards.sales.total, cards.sales.currency)}
+            note={cards ? plural(cards.sales.count, 'confirmed order') : ' '}
+          />
           <Stat
             icon={MessagesIcon} label="Chats today" to="/conversations" value={cards?.conversations}
             note={yesterday ? `${yesterday.conversations} yesterday` : ' '} change={change(cards?.conversations, yesterday?.conversations)}

@@ -51,3 +51,29 @@
 .sh-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
 .sh-spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--sh-card); border-top-color: var(--sh-blue); animation: sh-spin .8s linear infinite; }
 @keyframes sh-spin { to { transform: rotate(360deg); } }
+
+/* ── Ordering ── */
+.sh--cart { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+.sh .sh-cart { position: fixed; z-index: 1; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); justify-content: space-between; gap: 12px; box-shadow: 0 8px 28px rgba(0, 0, 0, .35); }
+.sh-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.sh-options button { min-height: 44px; padding: 0 16px; font-size: 15px; color: var(--sh-text); background: var(--sh-card); border: 2px solid transparent; border-radius: 12px; cursor: pointer; }
+.sh-options button[aria-pressed='true'] { border-color: var(--sh-blue); }
+.sh-options button:disabled { color: var(--sh-dim); text-decoration: line-through; cursor: default; }
+.sh-stepper { flex: none; display: flex; align-items: center; background: var(--sh-card); border-radius: 12px; }
+.sh-stepper button { width: 44px; height: 48px; font-size: 22px; color: var(--sh-text); background: none; border: 0; cursor: pointer; }
+.sh-stepper button:disabled { color: var(--sh-dim); cursor: default; }
+.sh-stepper span { min-width: 24px; text-align: center; font-weight: 600; }
+.sh-add { display: flex; gap: 8px; }
+.sh-add .sh-btn { flex: 1; min-width: 0; padding: 0 12px; }
+.sh-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.sh-lines li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sh-lines li > span { min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.sh-lines b { font-weight: 500; }
+.sh-lines small, .sh-field small { font-size: 13.5px; color: var(--sh-dim); }
+.sh .sh-total { display: flex; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid rgba(128, 140, 180, .3); }
+.sh-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.sh-field { display: grid; gap: 6px; font-size: 14px; }
+.sh-field input { width: 100%; min-height: 48px; padding: 0 14px; font: inherit; font-size: 16px; color: var(--sh-text); background: var(--sh-card); border: 1px solid rgba(128, 140, 180, .3); border-radius: 12px; }
+.sh-field input::placeholder { color: var(--sh-dim); }
+.sh .sh-hint { font-size: 13.5px; color: var(--sh-dim); }
+.sh-hint a { color: inherit; }

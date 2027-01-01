@@ -1,7 +1,7 @@
 /** How Sellumi.ai answers a customer, the same way on every channel. */
 import db from '../db/connection.js';
 import config from '../config.js';
-import { loadShop, describeShop, factsOf, searchKnowledge, buildSystemPrompt, generate, unavailableNotice, withAbout, ORDER_RULES } from './ai.js';
+import { loadShop, describeShop, factsOf, searchKnowledge, buildSystemPrompt, generate, unavailableNotice, withAbout, ORDER_RULES, shopLinkRule } from './ai.js';
 import { later } from '../lib/later.js';
 import { hasStrangeLetters } from '../lib/strangeLetters.js';
 import { actionsFor, matchProducts, MAX_LISTED_PRODUCTS } from './actions.js';
@@ -9,6 +9,7 @@ import { isDraftMode, saveDraft } from './drafts.js';
 import { alertDraft, alertMessage, alertWaiting } from './ownerAlerts.js';
 import { alertOrder, amountsOf, describeOrder, isGroup, linkReceipt, ordersIn } from './orders.js';
 import { findWrongAmounts } from './priceCheck.js';
+import { shopUrl } from './telegram.js';
 import { describePictures, extrasFor } from './telegramShop.js';
 
 /**
@@ -65,9 +66,11 @@ async function writeAnswer({ business, conversationId, channel, history, text, a
 
   const canOrder = business.takes_orders && shop.products.length > 0
     && !isGroup(await db('conversations').where({ id: conversationId }).first('external_chat_id'));
+  const link = ['telegram_business', 'whatsapp'].includes(channel) && shop.products.length > 0 ? shopUrl(business.slug) : null;
+  if (link) facts.texts.push(link); // a number in it is no price
   const actions = actionsFor({ business, products: shop.products, conversationId, channel, canOrder, onOrder: (order) => facts.texts.push(amountsOf(order)), asked: facts.asked, question, draftsOnly: isDraftMode(business, channel) });
   const systemPrompt = buildSystemPrompt(context, true, business) + (['telegram', 'telegram_business'].includes(channel) ? describePictures(shop.products, listed) : '')
-    + (canOrder ? ORDER_RULES : '') + (placed.length ? `\n\nORDERS OF THIS CUSTOMER, newest first:\n${placed.join('\n')}` : '') + (hasFile ? FILE_NOTE : '');
+    + (link ? shopLinkRule(link) : '') + (canOrder ? ORDER_RULES : '') + (placed.length ? `\n\nORDERS OF THIS CUSTOMER, newest first:\n${placed.join('\n')}` : '') + (hasFile ? FILE_NOTE : '');
   const isStrange = (answer) => hasStrangeLetters(answer, context, ...messages.map((m) => m.content));
   const showChecked = onText && ((unfinished) => {
     const part = wholeSentences(unfinished);

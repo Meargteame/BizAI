@@ -201,6 +201,12 @@ export const ORDER_RULES = `
 
 ORDERS: You can pass orders on to the shop with create_order. For an order you need what the customer wants and how many, a phone number, and the address if they want it delivered. Take what they have already written, and ask for everything that is missing in one short question. If they give no address, do not insist. Only the shop confirms orders: never say that an order is confirmed, sent or paid unless it says so below.`;
 
+/** Where there are no shop buttons under the answer, the AI can send the link itself. */
+export const shopLinkRule = (url) => `
+
+SHOP WINDOW: All products, with pictures and prices: ${url}
+Send this link when a customer wants to see everything you have or asks for a catalogue. Write it exactly like this, and not in every answer.`;
+
 /** How often the AI may ask for actions before it has to answer. */
 const MAX_ACTION_ROUNDS = 3;
 

@@ -8,7 +8,7 @@ const KEY = 'bizai_preview';
 export const PREVIEW_SHOP = 'preview-coffee';
 
 const read = () => {
-  if (window.location.pathname === `/c/${PREVIEW_SHOP}`) return 'chat';
+  if ([`/c/${PREVIEW_SHOP}`, `/shop/${PREVIEW_SHOP}`].includes(window.location.pathname)) return 'chat';
   return sessionStorage.getItem(KEY);
 };
 

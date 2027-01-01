@@ -32,7 +32,7 @@ function DeleteAccount({ hasPassword, shopName }) {
     <div className="bz-card bz-stack" style={{ gap: 14 }}>
       <h2 className="bz-card-title">Delete account</h2>
       <p className="bz-text-sm bz-text-secondary">
-        This deletes your account{shopName && <> and your shop <strong>{shopName}</strong> with all its products, customers, chats, leads and appointments. The chat page and the AI stop working</>}. This cannot be undone.
+        This deletes your account{shopName && <> and your shop <strong>{shopName}</strong> with all its products, customers, chats, leads, orders and appointments. The chat page and the AI stop working</>}. This cannot be undone.
       </p>
       {!open && <div><button type="button" className="bz-btn bz-btn--secondary bz-btn--delete bz-btn--sm" onClick={() => setOpen(true)}>Delete account</button></div>}
       {open && (

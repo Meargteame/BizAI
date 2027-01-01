@@ -165,18 +165,56 @@ test('Pictures, channels and the Telegram shop in a browser', async (t) => {
     await page.waitForText('Made in Addis Ababa');
     await fitsTheScreen(page);
     await page.screenshot('product');
-    await page.click('Order');
+    await page.clickSelector('[aria-label="One more"]');
+    await page.click('Add · 3,000 Birr');
+    await page.click('See my order · 2');
+    await page.waitForText('Send order');
+    assert.ok(!(await page.hasText('Your name')), 'Telegram knows the name');
+    await page.type('.sh-form input[type=tel]', '0911223344');
+    await page.type('.sh-form input[autocomplete=street-address]', 'Bole, behind Edna Mall');
+    await fitsTheScreen(page);
+    await page.screenshot('checkout');
+    await page.click('Send order');
     await page.waitFor('window.shopClosed === true', 'the shop to close');
-    const conversation = await app.db('conversations').where({ business_id, external_chat_id: '9' }).first();
-    assert.match(conversation.handoff_reason, /order: Leather shoes/);
+    const order = await app.db('orders').where({ business_id }).first();
+    assert.deepStrictEqual([order.number, order.status, order.customer_name, Number(order.total), order.address], [1, 'new', 'Hana', 3000, 'Bole, behind Edna Mall']);
   });
 
-  await t.test('outside Telegram the shop leads to the chat page', async () => {
+  await t.test('the seller confirms the order', async () => {
+    await seller.goto(`${app.url}/dashboard`);
+    await seller.waitForText('1 new order');
+    await seller.waitForText('t.me/shop_bot'); // all is loaded, so nothing moves any more
+    await seller.click('See orders');
+    await seller.waitForPath('/orders');
+    await seller.click('#1');
+    await seller.waitForText('Bole, behind Edna Mall');
+    await fitsTheScreen(seller);
+    await seller.screenshot('order');
+    await seller.click('Confirm order');
+    await seller.waitForText('Mark as paid');
+    assert.strictEqual((await app.db('orders').where({ business_id }).first()).status, 'confirmed');
+    await seller.goto(`${app.url}/dashboard`);
+    await seller.waitForText('1 confirmed order');
+    assert.ok(await seller.hasText('3,000 Birr'));
+  });
+
+  await t.test('outside Telegram an order goes on in the chat page, and is found again later', async () => {
     const page = await openShop('');
     await page.click('Leather shoes');
-    await page.waitForText('Chat with the shop');
-    assert.strictEqual(await page.evaluate('document.querySelector("dialog a").getAttribute("href")'), `/c/${slug}`);
-    await page.click('Chat with the shop');
+    await page.waitFor('!!document.querySelector("dialog a")', 'the link to the chat');
+    assert.strictEqual(await page.evaluate('document.querySelector("dialog a").getAttribute("href")'), `/c/${slug}?product=${shoes.id}`);
+    await page.click('Add · 1,500 Birr');
+    await page.reload(); // the basket survives it
+    await page.click('See my order · 1');
+    await page.type('.sh-form input[autocomplete=name]', 'Sara');
+    await page.type('.sh-form input[type=tel]', '0922334455');
+    await page.click('Send order');
     await page.waitForPath(`/c/${slug}`);
+    await page.waitForText('We have your order #2');
+
+    await page.evaluate('sessionStorage.clear(); true'); // as in a new tab
+    await page.goto('about:blank');
+    await page.goto(`${app.url}/c/${slug}`);
+    await page.waitForText('We have your order #2');
   });
 });

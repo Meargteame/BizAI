@@ -15,7 +15,7 @@
 | :--- | :--- |
 | Chat page (`/c/your-shop`) | The AI answers by itself |
 | Telegram bot | The AI answers by itself, with the product's picture and buttons to order, see prices or talk to the shop. The answer appears while it is being written, but only sentences whose prices are checked. The owner connects a bot under Integrations |
-| Shop inside Telegram (`/shop/your-shop`) | Customers look through the products without leaving Telegram. "Order" starts a chat with the shop; nothing is ordered or paid there |
+| Shop inside Telegram (`/shop/your-shop`) | Customers look through the products without leaving Telegram. They put an order together there, and the shop confirms it. Nothing is paid there |
 | Any Telegram chat | A seller types `@SellumiBot` and a product's name, and sends the product with its picture and price. The same works for everybody with a shop's own bot |
 | The seller's Telegram channel | New and edited posts update products, prices and photos. An unclear price is never guessed; the owner is told instead |
 | The seller's own Telegram account | The AI writes drafts for people who write to the seller personally. The seller sends, changes or skips them on the Conversations page or in Telegram |
@@ -200,6 +200,6 @@ It needs `LLM_API_KEY` in `.env` and costs a few cents. It checks amounts, facts
 | `/api/public/business/:slug` | `GET` | Public business profile for customers |
 | `/api/products/:id/image` | `POST`, `DELETE` | Save a product's picture (a JPEG of at most 1 MB as the body) or remove it |
 | `/api/public/images/:id` | `GET` | A product's picture |
-| `/api/public/shop/:slug/order` | `POST` | "Order" in the shop inside Telegram |
+| `/api/public/shop/:slug/order` | `POST` | An order from the shop window |
 | `/api/public/chat/:slug` | `POST` | Public AI chat & inquiry interaction |
 | `/api/public/appointments/:slug`| `POST` | Public customer appointment booking |

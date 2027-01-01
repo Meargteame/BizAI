@@ -54,6 +54,7 @@ function BusinessTab({ business, refreshBusiness }) {
     website: business?.website || '',
     delivery_info: business?.delivery_info || '',
     payment_info: business?.payment_info || '',
+    takes_orders: business?.takes_orders !== false,
     ai_tone: business?.ai_tone || 'professional',
     ai_language_preference: business?.ai_language_preference || 'auto',
     ai_can_capture_leads: business?.ai_can_capture_leads !== false,
@@ -120,7 +121,7 @@ function BusinessTab({ business, refreshBusiness }) {
 
       <div className="bz-settings-section">
         <div>
-          <h2 className="bz-settings-section-title">Delivery and payment</h2>
+          <h2 className="bz-settings-section-title">Orders, delivery and payment</h2>
           <p className="bz-settings-section-desc">Customers ask about these first, and the AI answers them in your words.</p>
         </div>
         <div className="bz-card bz-stack">
@@ -130,6 +131,13 @@ function BusinessTab({ business, refreshBusiness }) {
           <Field label="How customers pay">
             <textarea className="bz-textarea" rows={3} maxLength={1000} value={form.payment_info} onChange={e => h('payment_info', e.target.value)} placeholder="e.g. Telebirr 0911 22 33 44 (Abeba Kebede), or cash on delivery." />
           </Field>
+          <label className="bz-checkbox-row">
+            <input type="checkbox" checked={form.takes_orders} onChange={e => h('takes_orders', e.target.checked)} />
+            <div>
+              <div style={{ fontWeight: 500 }}>Take orders</div>
+              <div className="bz-text-sm bz-text-secondary">Customers order in the chat or in your shop window. Nothing is final until you confirm it.</div>
+            </div>
+          </label>
         </div>
       </div>
 

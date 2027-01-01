@@ -1,98 +1,54 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
 import Script from 'next/script';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
+import { addLine, fillCart, setQuantity, totalOf } from '@/lib/cart';
+import { saveChat } from '@/lib/chatStore';
+import Checkout from './Checkout';
+import ProductSheet from './ProductSheet';
+import { cardPrice, formatPrice, isSoldOut, Picture } from './parts';
 
-function formatPrice({ price, currency }) {
-  if (price === null || price === undefined || price === '') return 'Ask for the price';
-  return `${Number(price).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${!currency || currency === 'ETB' ? 'Birr' : currency}`;
-}
-
-/** The product's picture, or its first letter when there is none or it does not load. */
-function Picture({ product }) {
-  const [broken, setBroken] = useState(false);
-  if (!product.image_url || broken) return <span className="sh-picture" aria-hidden="true">{product.name[0]?.toUpperCase()}</span>;
-  return <img className="sh-picture" src={product.image_url} alt="" loading="lazy" onError={() => setBroken(true)} />;
-}
-
-/** One product, with what the customer can do about it. `telegram` is undefined until Telegram's script has run. */
-function Sheet({ product, slug, telegram, onClose }) {
-  const dialog = useRef(null);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState('');
-  const [waiting, setWaiting] = useState(false); // the bot cannot write to the customer yet
-
-  useEffect(() => { dialog.current.showModal(); }, []);
-
-  // Telegram's own back button closes the sheet instead of the whole shop.
-  useEffect(() => {
-    const back = telegram?.BackButton;
-    if (!telegram?.initData || !back) return;
-    back.onClick(onClose);
-    back.show();
-    return () => { back.offClick(onClose); back.hide(); };
-  }, [telegram, onClose]);
-
-  /** `action` is "order" or "ask". The bot goes on in the chat. */
-  const send = async (action) => {
-    setSending(true);
-    setError('');
-    try {
-      const { data } = await api.post(`/public/shop/${slug}/${action}`, { init_data: telegram.initData, product_id: product.id });
-      if (data.data.sent) {
-        telegram.close();
-        return;
-      }
-      setWaiting(true);
-    } catch (err) {
-      setError(err.response?.data?.error || 'Could not send your request. Check your internet and try again.');
-    }
-    setSending(false);
-  };
-
-  return (
-    <dialog ref={dialog} className="sh-sheet" aria-labelledby="sh-sheet-name" onClose={onClose} onClick={(e) => { if (e.target === dialog.current) onClose(); }}>
-      <div className="sh-sheet-body">
-        <button type="button" className="sh-close" aria-label="Close" onClick={onClose}>×</button>
-        <Picture product={product} />
-        <h2 id="sh-sheet-name">{product.name}</h2>
-        <strong className="sh-price">{formatPrice(product)}</strong>
-        {product.description && <p>{product.description}</p>}
-        <div role="alert">{error && <p className="sh-error">{error}</p>}</div>
-        {waiting && <p className="sh-note" role="status">The shop has your request. Press Start in the chat so that it can answer you.</p>}
-        {telegram && (telegram.initData ? (
-          <div className="sh-actions">
-            {!waiting && <button type="button" className="sh-btn" onClick={() => send('order')} disabled={sending}>{sending ? 'Sending…' : 'Order'}</button>}
-            <button type="button" className={waiting ? 'sh-btn' : 'sh-btn sh-btn--quiet'} disabled={sending} onClick={() => (waiting ? telegram.close() : send('ask'))}>{waiting ? 'Back to the chat' : 'Ask a question'}</button>
-          </div>
-        ) : (
-          <div className="sh-actions">
-            <Link className="sh-btn" href={`/c/${slug}?product=${product.id}`}>Chat with the shop</Link>
-          </div>
-        ))}
-      </div>
-    </dialog>
-  );
-}
+/** Kept until the window is closed, so that a reload does not empty it. */
+const cartKey = (slug) => `sellumi_cart_${slug}`;
 
 export default function ShopPage() {
   const { slug } = useParams();
+  const params = useSearchParams();
+  const router = useRouter();
   const [shop, setShop] = useState(null);
   const [problem, setProblem] = useState(''); // 'missing' or 'offline'
   const [telegram, setTelegram] = useState(); // undefined while loading
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
-  const [open, setOpen] = useState(null);
-  const [closeSheet] = useState(() => () => setOpen(null)); // stays the same, for Telegram's back button
+  const [open, setOpen] = useState(params.get('product')); // the product's id; "Order" under a product in Telegram leads straight to it
+  const [cart, setCart] = useState([]);
+  const [isCheckout, setCheckout] = useState(false);
+  const [sent, setSent] = useState(null); // the order that was just sent from inside Telegram
+  // These stay the same, for Telegram's back button
+  const closeSheet = useCallback(() => setOpen(null), []);
+  const closeCheckout = useCallback(() => setCheckout(false), []);
 
   useEffect(() => {
     api.get(`/public/business/${slug}`)
-      .then(({ data }) => setShop(data.data))
+      .then(({ data }) => {
+        setShop(data.data);
+        try { setCart(JSON.parse(sessionStorage.getItem(cartKey(slug))) || []); } catch { /* starts empty */ }
+      })
       .catch((err) => setProblem(err.response?.status === 404 ? 'missing' : 'offline'));
   }, [slug]);
+
+  // A connection that never delivers Telegram's script must not stop an order
+  useEffect(() => {
+    const timer = setTimeout(() => setTelegram((t) => t || { initData: '' }), 5000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const changeCart = (next) => {
+    setCart(next);
+    try { sessionStorage.setItem(cartKey(slug), JSON.stringify(next)); } catch { /* not allowed */ }
+  };
 
   const telegramReady = () => {
     const app = window.Telegram?.WebApp;
@@ -118,14 +74,42 @@ export default function ShopPage() {
     return <div className="sh sh-state" role="status">{script}<span className="sh-spinner" />Loading…</div>;
   }
 
+  if (sent) {
+    return (
+      <main className="sh sh-state">
+        {script}
+        <h1>Order #{sent.number} is sent</h1>
+        <p>{sent.sent ? `${shop.business.name} answers you in the chat.` : `Press Start in the chat, so that ${shop.business.name} can answer you there.`}</p>
+        <button type="button" className="sh-btn" onClick={() => telegram.close()}>Back to the chat</button>
+      </main>
+    );
+  }
+
   const { business, products = [] } = shop;
+  const canOrder = business.takes_orders !== false;
   const categories = [...new Set(products.map((p) => p.category).filter(Boolean))];
   const words = search.trim().toLowerCase();
   const found = products.filter((p) => (!category || p.category === category)
     && (!words || `${p.name} ${p.description || ''} ${p.category || ''}`.toLowerCase().includes(words)));
+  const opened = products.find((p) => p.id === open);
+  const lines = canOrder ? fillCart(cart, products) : [];
+  const count = lines.reduce((sum, l) => sum + l.quantity, 0);
+  const total = totalOf(lines);
+
+  const orderSent = (result) => {
+    changeCart([]);
+    if (result.conversation_id) { // in a browser the shop answers on the chat page
+      saveChat(slug, result.conversation_id);
+      router.push(`/c/${slug}`);
+      return;
+    }
+    setCheckout(false);
+    if (result.sent) telegram.close();
+    setSent(result);
+  };
 
   return (
-    <main className="sh">
+    <main className={`sh${count ? ' sh--cart' : ''}`}>
       {script}
       <header className="sh-head">
         <h1>{business.name}</h1>
@@ -133,7 +117,7 @@ export default function ShopPage() {
           <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search products" aria-label="Search products" />
         )}
         {categories.length > 1 && (
-          <div className="sh-chips" aria-label="Categories">
+          <div className="sh-chips" role="group" aria-label="Categories">
             {['', ...categories].map((c) => (
               <button type="button" key={c} aria-pressed={category === c} onClick={() => setCategory(c)}>{c || 'All'}</button>
             ))}
@@ -145,10 +129,10 @@ export default function ShopPage() {
         <ul className="sh-grid">
           {found.map((p) => (
             <li key={p.id}>
-              <button type="button" className="sh-card" onClick={() => setOpen(p)}>
+              <button type="button" className="sh-card" onClick={() => setOpen(p.id)}>
                 <Picture product={p} />
                 <b>{p.name}</b>
-                <span className="sh-price">{formatPrice(p)}</span>
+                <span className="sh-price">{isSoldOut(p) ? 'Sold out' : cardPrice(p)}</span>
               </button>
             </li>
           ))}
@@ -157,7 +141,28 @@ export default function ShopPage() {
         <p className="sh-empty" role="status">{products.length ? 'Nothing matches your search.' : 'This shop has no products to show yet.'}</p>
       )}
 
-      {open && <Sheet key={open.id} product={open} slug={slug} telegram={telegram} onClose={closeSheet} />}
+      {count > 0 && (
+        <button type="button" className="sh-btn sh-cart" onClick={() => setCheckout(true)}>
+          <span>See my order · {count}</span>{total.price !== null && <span>{formatPrice(total.price, total.currency)}</span>}
+        </button>
+      )}
+
+      {opened && (
+        <ProductSheet
+          key={opened.id} product={opened} slug={slug} telegram={telegram} canOrder={canOrder} onClose={closeSheet}
+          onAdd={(line) => { changeCart(addLine(cart, line)); setOpen(null); }}
+        />
+      )}
+      {isCheckout && count > 0 && (
+        <Checkout
+          business={business} slug={slug} telegram={telegram} lines={lines} onClose={closeCheckout} onSent={orderSent}
+          onQuantity={(line, quantity) => {
+            const next = setQuantity(cart, line, quantity);
+            changeCart(next);
+            if (!fillCart(next, products).length) setCheckout(false);
+          }}
+        />
+      )}
     </main>
   );
 }

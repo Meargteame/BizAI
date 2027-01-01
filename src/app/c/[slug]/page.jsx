@@ -4,13 +4,15 @@ import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
+import { forgetChat, saveChat, savedChat } from '@/lib/chatStore';
 import { DAYS, ethiopianTimeInEnglish, hoursOn, openStatus, shopClock, weekdayOf } from '@/lib/ethiopianTime';
 import usePolling from '@/lib/usePolling';
-import { ArrowRightIcon, CalendarIcon, CheckIcon, ClockIcon, MapPinIcon, MessagesIcon, PackageIcon, PayoutsIcon, PhoneIcon, SendIcon, ShareIcon, UsersIcon, XIcon } from '@/components/icons/Icons';
+import { CalendarIcon, CheckIcon, ClockIcon, MapPinIcon, PackageIcon, PhoneIcon, SendIcon, ShareIcon, UsersIcon, XIcon } from '@/components/icons/Icons';
 
 const WELCOME = "Hello! I'm the AI assistant here. Ask me anything, in Amharic or English.";
 const WELCOME_NO_AI = 'Hello! Leave us a message and we will get back to you.';
-const QUESTIONS = [['What are your prices?', PackageIcon], ['What are your hours?', ClockIcon], ['Where are you located?', MapPinIcon], ['How do I pay?', PayoutsIcon]];
+const TINTS = ['#b3e5fc', '#f8bbd9', '#b2ece1', '#ffd3b0', '#dcc5fb']; // the card's cover, one for each shop
+const QUESTIONS = ['What are your prices?', 'What are your hours?', 'Where are you located?', 'How do I pay?'];
 
 function formatPrice({ price, currency }) {
   if (price === null || price === undefined || price === '') return '';
@@ -143,22 +145,43 @@ function ShareButton({ business }) {
   );
 }
 
-/** What a customer sees before the first message. */
-function Welcome({ business, initial, text, questions, products, onAsk }) {
+/** What a customer sees before the first message: the shop's profile card. */
+function Welcome({ business, initial, status, aiEnabled, text, questions, products, canOrder, embedded, onAsk, onMessage, onInfo }) {
   return (
-    <div className="ct-start">
-      <span className="ct-start-mark" aria-hidden="true">{initial}</span>
-      <h2>Welcome to {business.name}</h2>
-      <p>{text}</p>
+    <div className="ct-profile">
+      <div className="ct-cover" aria-hidden="true"><i /></div>
+      <span className="ct-photo" aria-hidden="true">{initial}</span>
+      <div className="ct-title">
+        <h1>{business.name}</h1>
+        {aiEnabled && <span className="ct-badge ct-badge--ai">AI assistant</span>}
+        {status && <span className={`ct-badge ${status.open ? 'ct-badge--open' : 'ct-badge--closed'}`}>{status.text}</span>}
+      </div>
+      <p className="ct-handle">@{business.slug}</p>
+      <h2>{business.business_type || (aiEnabled ? 'Replies any time' : 'Leave us a message')}</h2>
+      {business.description && <p className="ct-bio">{business.description}</p>}
+      <p className="ct-bio">{text}</p>
       {products.length > 0 && (
-        <div className="ct-strip" aria-label="Products and services">
-          {products.slice(0, 8).map(p => <Product key={p.id} product={p} onAsk={onAsk} />)}
-        </div>
+        <section aria-label="Products and services">
+          <h3>Products and services</h3>
+          <div className="ct-chips">
+            {products.slice(0, 8).map(p => (
+              <button type="button" key={p.id} onClick={() => onAsk(`Tell me about ${p.name}`)}>{p.name}<em>{formatPrice(p)}</em></button>
+            ))}
+            {products.length > 8 && <button type="button" onClick={onInfo}>+{products.length - 8} more</button>}
+          </div>
+        </section>
       )}
-      <div className="ct-questions">
-        {questions.map(([q, Icon]) => (
-          <button type="button" key={q} onClick={() => onAsk(q)}><Icon size={18} /><span>{q}</span><ArrowRightIcon size={16} /></button>
-        ))}
+      <section aria-label="Suggested questions">
+        <h3>Ask us</h3>
+        <div className="ct-chips">
+          {questions.map(q => <button type="button" key={q} onClick={() => onAsk(q)}>{q}</button>)}
+        </div>
+      </section>
+      <div className="ct-cta">
+        <button type="button" onClick={onMessage}>Send a message</button>
+        {canOrder
+          ? <Link href={`/shop/${business.slug}`} target={embedded ? '_blank' : undefined}>Order now</Link>
+          : <button type="button" className="dark" onClick={onInfo}>See shop info</button>}
       </div>
     </div>
   );
@@ -224,12 +247,10 @@ export default function PublicWidgetPage() {
   const [leadCaptured, setLeadCaptured] = useState(false);
   const [apptBooked, setApptBooked] = useState(false);
   const listRef = useRef(null);
+  const inputRef = useRef(null);
   const shown = useRef(new Set()); // IDs of messages already on the page
   const sendingRef = useRef(false);
   const [cameFor, setCameFor] = useState(params.get('product')); // from "Ask the shop" under a product, until the first message
-
-  // Kept for this browser tab only, so a reload does not lose the chat.
-  const storageKey = `bizai_chat_${slug}`;
 
   const restored = useRef(true); // false until a saved chat has been loaded
 
@@ -265,13 +286,13 @@ export default function PublicWidgetPage() {
           setFaqs(data.data.faqs || []);
           setMessages([{ role: 'assistant', content: data.data.ai_enabled ? WELCOME : WELCOME_NO_AI }]);
           shown.current = new Set();
-          const previous = sessionStorage.getItem(storageKey);
+          const previous = savedChat(slug);
           if (previous) {
             restored.current = false;
             const gone = await fetchChat(previous).then(() => false, (err) => err.response?.status === 404);
             if (gone) {
               restored.current = true;
-              sessionStorage.removeItem(storageKey); // start a new chat
+              forgetChat(slug); // start a new chat
             } else {
               setConvId(previous); // if loading failed, polling tries again
             }
@@ -317,8 +338,8 @@ export default function PublicWidgetPage() {
         const reply = data.data;
         if (reply.conversation_id !== convId) {
           setConvId(reply.conversation_id);
-          sessionStorage.setItem(storageKey, reply.conversation_id);
         }
+        saveChat(slug, reply.conversation_id);
         [reply.sent_message_id, reply.message_id].forEach(id => id && shown.current.add(id));
         if (reply.reply) {
           setMessages(ms => [...ms, { role: 'assistant', content: reply.reply }]);
@@ -368,22 +389,30 @@ export default function PublicWidgetPage() {
   const status = openStatus(business.opening_hours, shopClock());
   const fresh = messages.length <= 1 && !sending;
   // The shop's own questions first, if they are short enough for a button.
-  const questions = [...faqs.filter(f => f.question.length <= 45).slice(0, 4).map(f => [f.question, MessagesIcon]), ...QUESTIONS].slice(0, 4);
+  const questions = [...faqs.filter(f => f.question.length <= 45).slice(0, 4).map(f => f.question), ...QUESTIONS].slice(0, 4);
   const start = fresh && !showLeadForm && !showApptForm;
   const canCall = !!business.ai_can_capture_leads && !leadCaptured;
+  const canOrder = business.takes_orders !== false && products.length > 0;
   const canBook = !!business.ai_can_create_appointments && !apptBooked;
+  const profile = start && !showInfo; // the profile card carries the name itself
+  const tint = TINTS[[...business.slug].reduce((sum, c) => sum + c.charCodeAt(0), 0) % TINTS.length];
 
   return (
-    <div className={`lp ct${embedded ? ' ct--embedded' : ''}${showInfo ? ' ct--info' : ''}`}>
-      <header className="ct-head">
-        <span className="ct-mark">{initial}</span>
-        <div className="ct-name">
-          <h1>{business.name} <small>@{business.slug}</small></h1>
-          <p>
-            {status && <span className={status.open ? 'open' : ''}>{status.text}</span>}
-            <span>{aiEnabled ? 'AI assistant replies any time' : 'Leave us a message'}</span>
-          </p>
-        </div>
+    <div className={`lp ct${embedded ? ' ct--embedded' : ''}${showInfo ? ' ct--info' : ''}`} style={{ '--ct-tint': tint }}>
+      <div className="ct-card">
+      <header className={`ct-head${profile ? ' ct-head--profile' : ''}`}>
+        {!profile && (
+          <>
+            <span className="ct-mark" aria-hidden="true">{initial}</span>
+            <div className="ct-name">
+              <h1>{business.name}</h1>
+              <p>
+                {status && <span className={status.open ? 'open' : ''}>{status.text}</span>}
+                <span>{aiEnabled ? 'AI assistant replies any time' : 'Leave us a message'}</span>
+              </p>
+            </div>
+          </>
+        )}
         {!embedded && <ShareButton business={business} />}
         <button type="button" className="ct-info-btn" aria-expanded={showInfo} onClick={() => setShowInfo(s => !s)}>Shop info</button>
       </header>
@@ -410,7 +439,22 @@ export default function PublicWidgetPage() {
             )}
           </div>
 
-          {start && <Welcome business={business} initial={initial} text={asksAbout ? `What would you like to know about ${asksAbout.name}?` : messages[0]?.content} questions={questions} products={products} onAsk={send} />}
+          {start && (
+            <Welcome
+              business={business}
+              initial={initial}
+              status={status}
+              aiEnabled={aiEnabled}
+              text={asksAbout ? `What would you like to know about ${asksAbout.name}?` : messages[0]?.content}
+              questions={questions}
+              products={products}
+              canOrder={canOrder}
+              embedded={embedded}
+              onAsk={send}
+              onMessage={() => inputRef.current?.focus()}
+              onInfo={() => setShowInfo(true)}
+            />
+          )}
 
           {showLeadForm && !leadCaptured && <LeadForm onCapture={captureLead} onClose={() => setShowLeadForm(false)} />}
           {showApptForm && !apptBooked && (
@@ -428,8 +472,9 @@ export default function PublicWidgetPage() {
         </div>
 
         <div className="ct-bottom">
-          {(canBook || canCall) && (
+          {((canOrder && !start) || canBook || canCall) && (
             <div className="ct-actions">
+              {canOrder && !start && <Link href={`/shop/${business.slug}`} target={embedded ? '_blank' : undefined}><PackageIcon size={15} />Order</Link>}
               {canBook && (
                 <button type="button" aria-expanded={showApptForm} onClick={() => { setShowLeadForm(false); setShowApptForm(s => !s); }}>
                   <CalendarIcon size={15} />Book appointment
@@ -447,6 +492,7 @@ export default function PublicWidgetPage() {
           <p className="ct-powered">An AI answers here. Powered by <Link href="/" target="_blank">Sellumi.ai</Link> · <Link href="/privacy" target="_blank">Privacy</Link> · <Link href="/terms" target="_blank">Terms</Link></p>
           <div className="ct-input">
             <textarea
+              ref={inputRef}
               value={input}
               onChange={e => setInput(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
@@ -458,6 +504,7 @@ export default function PublicWidgetPage() {
           </div>
         </div>
       </main>
+      </div>
     </div>
   );
 }

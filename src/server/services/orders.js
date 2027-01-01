@@ -45,10 +45,21 @@ export const itemLine = (item, currency) => `${item.quantity} × ${nameOf(item)}
 
 export const loadItems = (orderIds, trx = db) => trx('order_items').whereIn('order_id', orderIds).orderBy('sort_order');
 
+/** Adds `items`, and as `receipt` what the photo in the chat is: { kind, name }. */
+export async function withDetails(orders, trx = db) {
+  if (!orders.length) return [];
+  const items = Map.groupBy(await loadItems(orders.map((o) => o.id), trx), (i) => i.order_id);
+  const receipts = await trx('messages').whereIn('id', orders.map((o) => o.receipt_message_id).filter(Boolean)).whereNotNull('attachment').select('id', 'attachment');
+  return orders.map((o) => {
+    const file = receipts.find((m) => m.id === o.receipt_message_id)?.attachment;
+    return { ...o, items: items.get(o.id) || [], receipt: file ? { kind: file.kind, name: file.name } : null };
+  });
+}
+
 /** The order with its `items`, or null. */
 export async function findOrder(businessId, id, trx = db) {
   const order = isUuid(id) && await trx('orders').where({ id, business_id: businessId }).first();
-  return order ? { ...order, items: await loadItems([order.id], trx) } : null;
+  return order ? (await withDetails([order], trx))[0] : null;
 }
 
 /**

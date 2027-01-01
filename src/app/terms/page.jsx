@@ -19,7 +19,7 @@ export default async function TermsPage() {
 
         <h2>If you write to a shop</h2>
         <ul>
-          <li><strong>You buy from the shop, not from Sellumi.ai.</strong> The shop is responsible for its products, prices, delivery, refunds and bookings. Sellumi.ai takes no orders or payments.</li>
+          <li><strong>You buy from the shop, not from Sellumi.ai.</strong> The shop is responsible for its products, prices, delivery, refunds and bookings. Sellumi.ai only passes your order on. An order counts when the shop confirms it, and you pay the shop directly.</li>
           <li><strong>An AI can answer you, and it can be wrong.</strong> Ask the shop to confirm the price and other details before you pay.</li>
           <li><strong>A booking is only a request</strong> until the shop confirms it.</li>
         </ul>

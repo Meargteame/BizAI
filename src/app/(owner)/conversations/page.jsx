@@ -99,7 +99,7 @@ function Thread({ conv, draft, setDraft, onBack, onChanged }) {
   const remove = async () => {
     if (!window.confirm(own
       ? 'Delete this chat? This cannot be undone.'
-      : `Delete everything about ${customerName(conv)}? This deletes all their chats, contact details, leads and appointments. It cannot be undone.`)) return;
+      : `Delete everything about ${customerName(conv)}? This deletes all their chats, contact details, leads, appointments and open orders. Finished sales stay in your numbers, without the person. It cannot be undone.`)) return;
     setBusy(true);
     setError('');
     try {
