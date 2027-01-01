@@ -145,7 +145,7 @@ async function handleOrderButton(business, botId, query) {
   const order = await findOrder(business.id, orderId);
   if (!order || !query.message) return;
   const place = { chat_id: query.message.chat.id, message_id: query.message.message_id, reply_markup: { inline_keyboard: orderButtons(order) } };
-  const text = orderText(order);
+  const text = orderText(order, business);
   if (!query.message.caption) await telegram.callBot(business.id, botId, 'editMessageText', { ...place, text });
   else await telegram.callBot(business.id, botId, 'editMessageCaption', { ...place, caption: cutText(text, 1024) });
 }

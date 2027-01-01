@@ -98,7 +98,7 @@ async function createOrder({ business, conversationId, asked, channel, onOrder }
       later(() => alertOrder(business, order, { intro: isChanged ? 'The customer has changed this order:' : null }).catch((err) => console.error('Owner alert error:', err.message)));
     }
     onOrder(order);
-    return { ordered: true, order: describeOrder(order), note: 'The shop has been told and will confirm it in this chat. Repeat the products, the total and the address in one or two sentences, and say that the shop still has to confirm it. Do not call request_handoff for it.' };
+    return { ordered: true, order: describeOrder(order, business), note: 'The shop has been told and will confirm it in this chat. Repeat the products, the total and the address in one or two sentences, and say that the shop still has to confirm it. Do not call request_handoff for it.' };
   } catch (err) {
     if (err instanceof UserError) return { ordered: false, reason: err.message };
     throw err;
@@ -108,7 +108,7 @@ async function createOrder({ business, conversationId, asked, channel, onOrder }
 async function cancelOrder({ business, conversationId }, args) {
   const order = (await ordersIn(conversationId)).find((o) => o.number === Number(args.number));
   if (!order) return { cancelled: false, reason: 'This customer has no order with this number.' };
-  if (order.status !== 'new') return { cancelled: false, reason: `${describeOrder(order)} Only the shop can cancel it now: use request_handoff.` };
+  if (order.status !== 'new') return { cancelled: false, reason: `${describeOrder(order, business)} Only the shop can cancel it now: use request_handoff.` };
   const { order: cancelled } = await changeOrder(business, order.id, 'cancel', { silent: true });
   later(() => alertOrder(business, cancelled, { intro: 'The customer does not want this order any more:' }).catch((err) => console.error('Owner alert error:', err.message)));
   return { cancelled: true };
@@ -148,7 +148,7 @@ const ACTIONS = {
           },
         },
         phone: string('Their phone number as they wrote it'), name: string('Their name, if they gave it'),
-        address: string('Where to deliver it, in their words'), area: string('The exact delivery area from the shop\'s list, when the customer\'s place is in it. Leave it out otherwise: the shop then sets the price.'), note: string('Anything else the shop has to know, in a few words'),
+        address: string('Where to deliver it, in their words'), area: string('The exact delivery area from the shop\'s list, when the customer\'s place is in it. Send it every time you know it. Send "none" when they pick it up or their place is in no area of the list: the shop then sets the price.'), note: string('Anything else the shop has to know, in a few words'),
       },
       required: ['items'],
     },

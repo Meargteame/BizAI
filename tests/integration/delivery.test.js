@@ -62,6 +62,38 @@ test('Delivery areas', async (t) => {
     assert.deepStrictEqual([o.delivery_area, Number(o.delivery_fee), Number(o.total)], ['Kality', 0, 300]);
   });
 
+  await t.test('another address or other money does not keep the area price', async () => {
+    const { placeOrder, readItems, customerText } = await import('#server/services/orders.js');
+    const business = await db('businesses').where({ id: business_id }).first();
+    const conv = await db('conversations').where({ id: chat }).first();
+    const lamp = (await api('POST', '/products', { name: 'Lamp', price: 20, currency: 'USD' })).body.data;
+    const again = async (product, details, quantity = 1) => (await placeOrder(business, conv, await readItems(business, [{ product_id: product.id, quantity }]), details, { replace: true })).order;
+    const of = (o) => [o.delivery_area, Number(o.delivery_fee), Number(o.total), o.currency];
+
+    assert.deepStrictEqual(of(await again(cup, { area: 'Bole', address: 'Behind the church' })), ['Bole', 150, 250, 'ETB']);
+    assert.deepStrictEqual(of(await again(cup, { address: 'behind the church ' }, 2)), ['Bole', 150, 350, 'ETB']);
+    assert.deepStrictEqual(of(await again(cup, { address: 'Behind the church, blue gate' })), ['Bole', 150, 250, 'ETB']);
+    assert.deepStrictEqual(of(await again(cup, { address: 'Near the airport' })), [null, 0, 100, 'ETB']);
+    const typed = await db('orders').where({ business_id, conversation_id: chat }).first();
+    await api('PUT', `/orders/${typed.id}`, { delivery_fee: 200 });
+    assert.deepStrictEqual(of(await again(cup, { area: 'none' }, 2)), [null, 200, 400, 'ETB']);
+    await again(cup, { area: 'Bole' });
+    assert.deepStrictEqual(of(await again(cup, { area: 'None' })), [null, 0, 100, 'ETB']);
+
+    await again(cup, { area: 'Bole' });
+    const dollars = await again(lamp, {});
+    assert.deepStrictEqual(of(dollars), ['Bole', 0, 20, 'USD']);
+    assert.match(await customerText(business, dollars, 'placed', 'en'), /Delivery \(Bole\): the shop tells you the price\nTotal \(without delivery\): 20 USD/);
+    const { describeOrder } = await import('#server/services/orders.js');
+    assert.match(describeOrder(dollars, business), /The total is without delivery/);
+    const freeArea = await again(lamp, { area: 'Kality' }, 2);
+    assert.doesNotMatch(await customerText(business, freeArea, 'placed', 'en'), /without delivery/);
+    await again(lamp, { area: 'Bole' });
+    assert.deepStrictEqual(of(await again(cup, {})), ['Bole', 150, 250, 'ETB']);
+    const byForm = await order(await request('POST', `/api/public/shop/${slug}/order`, { body: { name: 'Sara', phone: '0911223344', conversation_id: crypto.randomUUID(), area: 'Bole', items: [{ product_id: lamp.id }] } }));
+    assert.deepStrictEqual([byForm.delivery_area, byForm.fee, byForm.sum, byForm.currency], ['Bole', 0, 20, 'USD']);
+  });
+
   await t.test('return terms are shown to customers and known to the AI', async () => {
     assert.strictEqual((await api('PUT', '/business', { return_info: 'x'.repeat(1001) })).status, 422);
     await api('PUT', '/business', { return_info: '  Return within 7 days. We take 50 Birr. ' });

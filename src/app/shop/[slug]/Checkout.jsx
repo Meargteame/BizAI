@@ -29,7 +29,10 @@ export default function Checkout({ business, slug, telegram, lines, onQuantity, 
   const total = totalOf(lines);
   const areas = business.delivery_areas || [];
   const area = areas.find((a) => a.name === form.area); // one from last time may be gone
-  const withDelivery = area && total.price !== null ? total.price + area.price : total.price;
+  // The list of areas is in the shop's money. For an order in another, the shop tells the price.
+  const isListed = total.currency === (business.currency || 'ETB');
+  const costs = (a) => (!a.price ? 'free' : isListed ? formatPrice(a.price, total.currency) : '');
+  const withDelivery = area && (isListed || !area.price) && total.price !== null ? total.price + area.price : total.price;
   const field = (key) => ({ value: form[key], onChange: (e) => setForm((f) => ({ ...f, [key]: e.target.value })) });
 
   const send = async (e) => {
@@ -61,8 +64,8 @@ export default function Checkout({ business, slug, telegram, lines, onQuantity, 
           </li>
         ))}
       </ul>
-      {area && <p className="sh-hint">Delivery to {area.name}: {area.price ? formatPrice(area.price, total.currency) : 'free'}</p>}
-      <p className="sh-total"><span>Total{!area && (business.delivery_info || areas.length > 0) ? ', without delivery' : ''}</span><strong>{withDelivery === null ? 'The shop tells you' : formatPrice(withDelivery, total.currency)}</strong></p>
+      {area && <p className="sh-hint">Delivery to {area.name}: {costs(area) || 'the shop tells you the price'}</p>}
+      <p className="sh-total"><span>Total{(!area || (!isListed && area.price > 0)) && (business.delivery_info || areas.length > 0) ? ', without delivery' : ''}</span><strong>{withDelivery === null ? 'The shop tells you' : formatPrice(withDelivery, total.currency)}</strong></p>
       <form className="sh-form" onSubmit={send}>
         {!isTelegram && <Field label="Your name" autoComplete="name" maxLength={255} required {...field('name')} />}
         <Field label="Phone number" type="tel" inputMode="tel" autoComplete="tel" placeholder="0911 22 33 44" maxLength={50} required {...field('phone')} />
@@ -71,7 +74,7 @@ export default function Checkout({ business, slug, telegram, lines, onQuantity, 
             <span>Delivery area</span>
             <select {...field('area')} value={area ? form.area : ''}>
               <option value="">Another place, or I pick it up</option>
-              {areas.map((a) => <option key={a.name} value={a.name}>{a.name} · {a.price ? formatPrice(a.price, total.currency) : 'free'}</option>)}
+              {areas.map((a) => <option key={a.name} value={a.name}>{a.name}{costs(a) && ` · ${costs(a)}`}</option>)}
             </select>
           </label>
         )}

@@ -32,7 +32,7 @@ export const ANSWER_TIMEOUT_MS = config.llmTimeoutMs * 2;
 /** The shop, and what an answer to the last of `messages` may be based on. */
 async function loadFacts(businessId, conversationId, messages) {
   const [shop, knowledge, orders] = await Promise.all([loadShop(businessId), searchKnowledge(businessId, withAbout(messages.at(-1))), ordersIn(conversationId)]);
-  const placed = orders.map(describeOrder);
+  const placed = orders.map((o) => describeOrder(o, shop.business));
   const saidBy = (who) => messages.filter((m) => m.from === who).map((m) => m.content);
   return { shop, knowledge, placed, facts: { ...factsOf(shop, [...knowledge, ...orders.map(amountsOf)]), ownerSaid: saidBy('owner'), asked: saidBy('user').join('\n') } };
 }

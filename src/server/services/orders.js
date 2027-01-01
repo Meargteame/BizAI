@@ -112,11 +112,13 @@ const signatureOf = (order, items) => JSON.stringify([
  * Stores what the customer in `conv` wants. With `replace`, an order of this
  * chat that the shop has not confirmed yet is changed instead: the AI hears
  * "make it three" and "my address is …" one after the other. Without it, the
- * same order twice in a row counts once.
+ * same order twice in a row counts once. The area "none" takes the area away.
  * Resolves to { order, isNew, isChanged }.
  */
 export async function placeOrder(business, conv, lines, { name = null, phone = null, address = null, note = null, area = null }, { replace = false } = {}) {
-  const place = areaNamed(business, area);
+  const isNone = typeof area === 'string' && area.trim().toLowerCase() === 'none';
+  const place = isNone ? null : areaNamed(business, area);
+  const shopCurrency = business.currency || 'ETB';
   return db.transaction(async (trx) => {
     await trx('businesses').where({ id: business.id }).forUpdate().first('id'); // one at a time, so that every number is used once
     const { customer_id } = await trx('conversations').where({ id: conv.id }).first('customer_id');
@@ -126,21 +128,32 @@ export async function placeOrder(business, conv, lines, { name = null, phone = n
     const openItems = open ? await loadItems([open.id], trx) : [];
     const { is_recent: isRecent, ...before } = open || {};
     const kept = replace && open ? before : {};
+    const { currency } = lines[0];
+    const sameMoney = kept.currency === currency;
+    // Another address than before may be in another area, or in none. More detail about the same one is not.
+    const [was, now] = [kept.address, address].map((a) => a?.trim().toLowerCase());
+    const moved = !!was && !!now && !was.includes(now) && !now.includes(was);
+    // Only a price that came with an area goes with it: one the shop wrote by hand stays.
+    const dropped = !place && (isNone || moved) && !!kept.delivery_area;
+    const areaName = dropped ? null : place?.name || kept.delivery_area || null;
     const details = {
       customer_name: name || kept.customer_name || customer?.name || null, phone: phone || kept.phone || customer?.phone || null,
-      address: address || kept.address || null, note: note || kept.note || null, delivery_area: place?.name || kept.delivery_area || null,
+      address: address || kept.address || null, note: note || kept.note || null, delivery_area: areaName,
     };
     // A price the shop has corrected stays, as long as the area is the same
-    const fee = place && place.name !== kept.delivery_area ? place.price : Number(kept.delivery_fee || 0);
+    // The list of areas is in the shop's money: its price never goes onto an order in another.
+    const listed = currency === shopCurrency ? (business.delivery_areas || []).find((a) => a.name === areaName)?.price : 0;
+    const isKept = sameMoney && areaName === (kept.delivery_area || null);
+    const fee = dropped ? 0 : isKept ? Number(kept.delivery_fee || 0) : Number(listed || 0);
     // What the shop has corrected stays, also when the customer adds an address or changes how many.
-    if (replace) {
+    if (sameMoney) {
       const before = (l) => openItems.find((i) => i.product_id === l.product_id && i.option_id === l.option_id)?.price;
       lines = lines.map((l) => ({ ...l, price: before(l) ?? l.price }));
     }
     const isSame = open && signatureOf(open, openItems) === signatureOf(details, lines);
     if (isSame && (replace || isRecent)) return { order: { ...before, items: openItems }, isNew: false, isChanged: false };
 
-    const values = { ...details, customer_id, currency: (replace && open?.currency) || lines[0].currency, delivery_fee: fee, total: totalOf(lines, fee), updated_at: new Date() };
+    const values = { ...details, customer_id, currency, delivery_fee: fee, total: totalOf(lines, fee), updated_at: new Date() };
     let order;
     if (replace && open) {
       [order] = await trx('orders').where({ id: open.id }).update(values).returning('*');
@@ -160,15 +173,20 @@ export async function placeOrder(business, conv, lines, { name = null, phone = n
 
 const HEADLINES = { new: '🛒 New order', confirmed: '✅ Confirmed order', on_the_way: '🚚 On the way: order', delivered: '📦 Delivered order', cancelled: '✖️ Cancelled order' };
 
-export function orderText(order) {
+/** The order has an area, but the shop's price for it is in other money than the order. A free area is free in any. */
+export const isDeliveryUntold = (business, order) => !!order.delivery_area && !Number(order.delivery_fee) && order.currency !== (business.currency || 'ETB')
+  && (business.delivery_areas || []).find((a) => a.name === order.delivery_area)?.price !== 0;
+
+export function orderText(order, business) {
   const { currency } = order;
+  const untold = isDeliveryUntold(business, order);
   const max = 60; // characters of a name, so that a long order still fits
   return [
     `${HEADLINES[order.status]} #${order.number}${order.customer_name ? ` from ${cutText(order.customer_name, max)}` : ''}`,
     ...order.items.slice(0, 15).map((i) => itemLine({ ...i, name: cutText(i.name, max) }, currency)),
     order.items.length > 15 && `and ${order.items.length - 15} more`,
-    (order.delivery_area || Number(order.delivery_fee) > 0) && `Delivery${order.delivery_area ? ` to ${order.delivery_area}` : ''}: ${money(order.delivery_fee, currency)}`,
-    `Total: ${order.total === null ? 'a price is missing' : money(order.total, currency)}${order.paid_at ? ' · paid 💵' : ''}`,
+    (order.delivery_area || Number(order.delivery_fee) > 0) && `Delivery${order.delivery_area ? ` to ${order.delivery_area}` : ''}: ${untold ? 'write the price on the site' : money(order.delivery_fee, currency)}`,
+    `Total${untold ? ', without delivery' : ''}: ${order.total === null ? 'a price is missing' : money(order.total, currency)}${order.paid_at ? ' · paid 💵' : ''}`,
     '',
     order.phone && `Phone: ${order.phone}`,
     order.address && `Address: ${cutText(order.address, 300)}`,
@@ -193,7 +211,7 @@ export function orderButtons(order) {
 /** `intro` comes first, such as "Sara has changed it:". */
 export async function alertOrder(business, order, { intro = null, file = null } = {}) {
   if (await orderAlertLimit(business.id, order)) return;
-  await tellOwner(business, `${intro ? `${intro}\n\n` : ''}${orderText(order)}${order.conversation_id ? '\n\nReply to this message to write to the customer.' : ''}`, orderButtons(order), { conversationId: order.conversation_id, file });
+  await tellOwner(business, `${intro ? `${intro}\n\n` : ''}${orderText(order, business)}${order.conversation_id ? '\n\nReply to this message to write to the customer.' : ''}`, orderButtons(order), { conversationId: order.conversation_id, file });
 }
 
 /* ── What the customer gets ── */
@@ -205,7 +223,7 @@ const TEXTS = {
     on_the_way: (n) => `🚚 Your order #${n} is on the way.`,
     cancel: (n) => `Order #${n} was cancelled. If you have a question, write it here.`,
     paid: (n) => `💵 We have received your payment for order #${n}. Thank you!`,
-    total: 'Total', delivery: 'Delivery', pay: 'How to pay', receipt: 'After paying, you can send a photo of the receipt here.',
+    total: 'Total', delivery: 'Delivery', untold: 'the shop tells you the price', without: 'without delivery', pay: 'How to pay', receipt: 'After paying, you can send a photo of the receipt here.',
   },
   am: {
     placed: (n, shop) => `ትዕዛዝዎ #${n} ደርሶናል። ${shop} እዚህ ያረጋግጥልዎታል። እስከዚያ ድረስ የመጨረሻ አይደለም።`,
@@ -213,7 +231,7 @@ const TEXTS = {
     on_the_way: (n) => `🚚 ትዕዛዝዎ #${n} በመንገድ ላይ ነው።`,
     cancel: (n) => `ትዕዛዝ #${n} ተሰርዟል። ጥያቄ ካለዎት እዚህ ይጻፉ።`,
     paid: (n) => `💵 የትዕዛዝ #${n} ክፍያ ደርሶናል። እናመሰግናለን!`,
-    total: 'ጠቅላላ', delivery: 'ማድረሻ', pay: 'አከፋፈል', receipt: 'ከከፈሉ በኋላ የደረሰኙን ፎቶ እዚህ መላክ ይችላሉ።',
+    total: 'ጠቅላላ', delivery: 'ማድረሻ', untold: 'ዋጋውን ሱቁ ይነግርዎታል', without: 'ያለ ማድረሻ', pay: 'አከፋፈል', receipt: 'ከከፈሉ በኋላ የደረሰኙን ፎቶ እዚህ መላክ ይችላሉ።',
   },
 };
 
@@ -228,11 +246,12 @@ export async function languageOf(business, conversationId, hint = null) {
 export async function customerText(business, order, action, languageHint = null) {
   const t = TEXTS[await languageOf(business, order.conversation_id, languageHint)];
   const withItems = ['placed', 'confirm'].includes(action);
+  const untold = isDeliveryUntold(business, order);
   return [
     t[action](order.number, business.name),
     withItems && ['', ...order.items.map((i) => itemLine(i, order.currency)),
-      (order.delivery_area || Number(order.delivery_fee) > 0) && `${t.delivery}${order.delivery_area ? ` (${order.delivery_area})` : ''}: ${money(order.delivery_fee, order.currency)}`,
-      order.total !== null && `${t.total}: ${money(order.total, order.currency)}`].filter((line) => line !== false).join('\n'),
+      (order.delivery_area || Number(order.delivery_fee) > 0) && `${t.delivery}${order.delivery_area ? ` (${order.delivery_area})` : ''}: ${untold ? t.untold : money(order.delivery_fee, order.currency)}`,
+      order.total !== null && `${t.total}${untold ? ` (${t.without})` : ''}: ${money(order.total, order.currency)}`].filter((line) => line !== false).join('\n'),
     action === 'confirm' && business.payment_info && `\n${t.pay}: ${business.payment_info}`,
     action === 'confirm' && ['telegram', 'telegram_business'].includes(order.channel) && t.receipt,
   ].filter(Boolean).join('\n').slice(0, 4000);
@@ -360,7 +379,7 @@ export const amountsOf = (o) => `Order #${o.number}: ${o.items.map((i) => itemLi
   Number(o.delivery_fee) > 0 ? `Delivery: ${money(o.delivery_fee, o.currency)}. ` : ''}${
   o.total === null ? 'The total is not known yet' : `Total: ${money(o.total, o.currency)}`}.`;
 
-export const describeOrder = (o) => `${amountsOf(o)} ${
+export const describeOrder = (o, business) => `${amountsOf(o)} ${isDeliveryUntold(business, o) ? 'The total is without delivery: the shop tells that price. ' : ''}${
   o.delivery_area ? `Delivery area: ${o.delivery_area}. ` : ''}${o.address ? `To: ${JSON.stringify(cutText(o.address, 200))}. ` : ''}It is ${STATUS_TEXT[o.status]}${SOLD.includes(o.status) ? (o.paid_at ? ', and paid' : ', and not paid yet') : ''}.`;
 
 /** A photo in a chat with an unpaid order is probably the receipt. Resolves to that order, or null. */
