@@ -332,19 +332,22 @@ test('Core journeys in a browser', async (t) => {
     await page.waitForText('Please choose a time in the future');
     await page.setValue('input[type=date]', '2099-03-05');
     await page.click('Request booking');
-    await page.waitForText('Your booking request was sent');
+    await page.waitForText('will confirm it here');
 
     const owner = await browser.newPage();
     await owner.goto(`${app.url}/login`);
     await signIn(owner);
     await owner.waitForPath('/dashboard');
     await owner.click('Appointments');
-    await owner.waitForText('Dawit Alemu');
+    await owner.waitForPath('/appointments');
+    await owner.waitForText('5 Mar 2099');
     assert.ok(await owner.hasText('5 Mar 2099'));
     assert.ok(await owner.hasText('15:30'));
 
     // Editing must keep the date and time that were booked.
-    await owner.clickSelector('tbody button');
+    await owner.click('Confirm');
+    await page.waitForText('Your appointment is confirmed');
+    await owner.clickSelector('[aria-label="Edit appointment with Dawit Alemu"]');
     await owner.waitFor('document.querySelector(".bz-modal input[type=time]")?.value === "15:30"', 'time in the edit form');
     assert.strictEqual(await owner.evaluate('document.querySelector(".bz-modal input[type=date]").value'), '2099-03-05');
     await owner.click('Save changes');

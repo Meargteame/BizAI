@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import ShopNotice from './ShopNotice';
 import Sidebar from './Sidebar';
 import { plural } from '@/lib/format';
 import { useWaiting, useWaitingPolling } from '@/lib/useWaiting';
@@ -48,6 +49,7 @@ export default function Layout({ children, title, subtitle, actions }) {
           </div>
         </div>
         <div className="bz-content">
+          <ShopNotice />
           {children}
         </div>
       </main>

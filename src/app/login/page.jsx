@@ -29,11 +29,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const result = await login(form.email, form.password);
-      if (result.hasBusiness) {
-        router.push(takePlace() || '/dashboard');
-      } else {
-        router.push('/onboarding');
-      }
+      router.push(takePlace() || (result.hasBusiness ? '/dashboard' : '/onboarding')); // the place can be an invitation to a shop
     } catch (err) {
       const unreachable = !err.response || [502, 503, 504].includes(err.response.status);
       setError(err.response?.data?.error || (!unreachable ? 'Could not sign in. Please try again.'

@@ -10,6 +10,7 @@ import { UserError } from '../http.js';
 import { normalizePhone, storePhone } from './contacts.js';
 import { alertOrder, changeOrder, describeOrder, ordersIn, placeOrder, readItems } from './orders.js';
 import { alertWaiting } from './ownerAlerts.js';
+import { describeOptions } from './ai.js';
 import { publicPicture } from './productImages.js';
 
 /** Shops with more products than this do not send the whole list with every question. */
@@ -48,6 +49,7 @@ function findProduct({ products, business }, { query }) {
       available: p.is_available,
       ...(p.is_available && publicPicture(p.image_url) && { has_picture: true }),
       ...(p.description && { description: p.description }),
+      ...(p.options?.length && { options: describeOptions(p, business) }),
     })),
   };
 }

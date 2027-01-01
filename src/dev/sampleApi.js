@@ -18,6 +18,8 @@ let business = {
     friday: day('07:30', '21:00'), saturday: day('08:30', '21:00'), sunday: day('09:00', '18:00', true),
   },
   ai_tone: 'friendly', ai_language_preference: 'auto', ai_can_capture_leads: true, ai_can_create_appointments: true, ai_draft_channels: ['telegram_business'], onboarding_completed: true,
+  ai_enabled: true, weekly_report: true,
+  plan: { problem: null, reason: null, contact: 'help@example.com', until: ago(-12 * 1440), is_trial: true, days_left: 12, has_billing: true },
 };
 if (previewMode === 'new') business = null;
 
@@ -90,6 +92,29 @@ data.conversations.push(Object.assign(
   { handoff_at: ago(159), handoff_reason: 'Wants 20 kg of coffee for a wedding' },
 ));
 
+const person = (name, email, role) => ({ id: email === 'sara@example.com' ? '1' : id(), name, email, role, created_at: ago(9000) });
+data.team = [person('Sara Kebede', 'sara@example.com', 'owner'), person('Yonas Tadesse', 'yonas@example.com', 'helper')];
+data.payments = [{ id: id(), months: 1, amount: 1000, reference: 'CFT8K2M1QX', status: 'confirmed', created_at: ago(40000) }];
+const billing = { price: 1000, trial_days: 30, payment_info: 'Telebirr 0911 00 00 00 (Sellumi)' };
+const shop = (name, owner, more = {}) => ({
+  id: id(), name, slug: PREVIEW_SHOP, owner_name: owner, owner_email: 'owner@example.com', phone: '+251 911 000 000', created_at: ago(40000), onboarding_completed: true, paused_at: null, pause_reason: null,
+  ai_enabled: true, ai_daily_limit_usd: null, products: 12, bot: '@shop_bot', accounts: 1, chats: 24, last_message_at: ago(12), orders: 6, sales: 8400, ai_cost: 0.61,
+  plan: { problem: null, until: ago(-20000), is_trial: false }, ...more,
+});
+const admin = {
+  billing, ai_daily_limit_usd: 1,
+  shops: [
+    shop('Lucy Coffee', 'Sara Kebede'),
+    shop('Habesha Leather', 'Dawit Alemu', { chats: 9, orders: 2, sales: 5200, last_message_at: ago(300), plan: { problem: null, until: ago(-9000), is_trial: true } }),
+    shop('Addis Phones', 'Meron Tadesse', { chats: 0, orders: 0, sales: 0, ai_cost: 0, last_message_at: null, onboarding_completed: false }),
+    shop('Mimi Fashion', 'Mimi Haile', { chats: 3, orders: 0, sales: 0, plan: { problem: 'unpaid', until: ago(9000), is_trial: true } }),
+  ],
+  payments: [{ id: id(), shop: 'Mimi Fashion', months: 3, amount: 3000, reference: 'CFT8K2M1QX', created_at: ago(50) }],
+  feedback: [{ id: id(), shop: 'Habesha Leather', person: 'Dawit Alemu', email: 'dawit@example.com', text: 'Can I change the picture of my bot?', created_at: ago(200) }],
+};
+data.leads.forEach((l) => { l.conversation_id = data.conversations.find((c) => c.customer_name === l.name)?.id || null; });
+data.appointments.forEach((a) => { a.conversation_id = data.conversations.find((c) => c.customer_name === a.customer_name)?.id || null; });
+
 const summary = ({ messages, ...conv }) => ({ ...conv, last_message: messages.at(-1), updated_at: messages.at(-1).created_at });
 const waiting = () => data.conversations.filter((c) => c.handoff_at || c.messages.at(-1).role === 'user').length;
 const say = (conv, role, content) => conv.messages.push({ id: id(), role, content, created_at: ago(0) });
@@ -112,7 +137,7 @@ function answer(method, path, query, body) {
   const route = `${method} /${area}${key ? `/${key}` : ''}`;
 
   if (area === 'auth') {
-    if (key === 'me') return { user: { id: '1', name: 'Sara Kebede', email: 'sara@example.com', has_password: true, identities: [{ provider: 'google', label: 'sara@example.com' }] }, business, hasBusiness: !!business };
+    if (key === 'me') return { user: { id: '1', role: 'owner', is_admin: true, name: 'Sara Kebede', email: 'sara@example.com', has_password: true, identities: [{ provider: 'google', label: 'sara@example.com' }] }, business, hasBusiness: !!business };
     if (key === 'providers') return ['google', 'telegram'];
     return refuse(503, 'This is a preview. Leave it to use a real account.');
   }
@@ -120,6 +145,26 @@ function answer(method, path, query, body) {
     if (key === 'username') { business = { ...business, slug: body.username }; return { slug: body.username }; }
     if (method !== 'get') business = { id: '1', slug: PREVIEW_SHOP, ...business, ...body };
     return business;
+  }
+  if (area === 'team') {
+    if (key === 'invites') return { url: `${window.location.origin}/join?code=preview`, days: 3 };
+    if (key === 'join') return { shop: 'Lucy Coffee' };
+    if (method === 'delete') data.team = data.team.filter((p) => p.id !== action);
+    return [...data.team];
+  }
+  if (area === 'feedback') return {};
+  if (area === 'billing') {
+    if (method === 'post') data.payments.unshift({ id: id(), months: body.months, amount: body.months * billing.price, reference: body.reference, status: 'waiting', created_at: ago(0) });
+    return { plan: business.plan, billing, payments: [...data.payments] };
+  }
+  if (area === 'admin') {
+    if (key === 'payments' || key === 'feedback') admin[key] = admin[key].filter((x) => x.id !== action);
+    if (key === 'shops') {
+      const found = admin.shops.find((s) => s.id === action);
+      if (body.paused !== undefined) Object.assign(found, { paused_at: body.paused ? ago(0) : null, pause_reason: body.paused ? body.reason : null, plan: { ...found.plan, problem: body.paused ? 'paused' : null } });
+      if (body.ai_daily_limit_usd !== undefined) found.ai_daily_limit_usd = body.ai_daily_limit_usd;
+    }
+    return admin;
   }
   if (area === 'analytics') {
     if (key === 'waiting') return { waiting: waiting(), new_orders: data.orders.filter((o) => o.status === 'new').length };
@@ -151,7 +196,7 @@ function answer(method, path, query, body) {
     if (method === 'post') Object.assign(telegram, { connected: true, bot_username: 'lucy_coffee_bot' });
     const { origin } = window.location;
     const web_widget = { enabled: true, portal_url: `${origin}/c/${PREVIEW_SHOP}`, embed_code: `<script src="${origin}/widget.js" data-business="${PREVIEW_SHOP}"></script>` };
-    return { web_widget, telegram, whatsapp: { linked: false, connected: false, can_reply: true }, ai: { enabled: true, model: 'preview', daily_budget: { used_usd: 0.42, limit_usd: 1, visitor_percent: 20 } } };
+    return { web_widget, telegram, whatsapp: { linked: false, connected: false, can_reply: true }, ai: { enabled: true, answers: business.ai_enabled, model: 'preview', daily_budget: { used_usd: 0.42, limit_usd: 1, visitor_percent: 20 } } };
   }
   if (area === 'ai') return { message: key === 'follow-up' ? 'Hello! Thank you for your interest. Would you like to visit us this week?' : NOTE, conversation_id: 'preview' };
 
@@ -162,7 +207,7 @@ function answer(method, path, query, body) {
     if (method === 'delete' && !action) { data.conversations.splice(data.conversations.indexOf(conv), 1); return { deleted: true }; }
     const paused = new Date(Date.now() + 12 * 3600000).toISOString();
     const done = { ai_draft: null, handoff_at: null };
-    if (action === 'reply') { say(conv, 'owner', body.content); Object.assign(conv, done, !conv.drafts_only && { ai_paused_until: paused }); }
+    if (action === 'reply') { say(conv, 'owner', body.photo ? `[Photo] ${body.content}` : body.content); if (body.photo) conv.messages.at(-1).image_url = `data:image/jpeg;base64,${body.photo}`; Object.assign(conv, done, !conv.drafts_only && { ai_paused_until: paused }); }
     if (action === 'draft') { if (method === 'post') say(conv, 'assistant', conv.ai_draft); Object.assign(conv, done); }
     if (body?.handled) conv.handoff_at = null;
     if (action === 'ai') conv.ai_paused_until = body.paused ? paused : null;
@@ -187,8 +232,9 @@ function answer(method, path, query, body) {
 
   if (area === 'public') {
     if (key === 'shop') return path.endsWith('/order') ? { sent: true, number: 6, conversation_id: 'preview' } : { sent: true };
-    if (key === 'business') return { business, ai_enabled: true, products: data.products.filter((p) => p.is_available), faqs: data.faqs, policies: [] };
-    if (key === 'chat') return method === 'post' ? { conversation_id: 'preview', sent_message_id: id(), message_id: id(), reply: NOTE } : refuse(404, 'Conversation not found');
+    if (key === 'business') return { business, ai_enabled: true, telegram_bot: 'lucy_coffee_bot', products: data.products.filter((p) => p.is_available), faqs: data.faqs, policies: [] };
+    if (key === 'chat') return method === 'post' ? { conversation_id: 'preview', sent_message_id: id(), message_id: id(), reply: NOTE } : { messages: [], has_contact: false };
+    if (key === 'appointments') return { conversation_id: 'preview', message_id: id(), message: 'We have your request. Lucy Coffee will confirm it here. It is not final until then.' };
     return {};
   }
 

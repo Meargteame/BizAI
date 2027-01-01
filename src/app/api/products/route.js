@@ -1,6 +1,7 @@
 import db from '#server/db/connection.js';
 import { member } from '#server/auth.js';
 import { fail, ok, route } from '#server/http.js';
+import { readOptions, saveOptions, withOptions } from '#server/services/productOptions.js';
 
 export const GET = route(member, async (req) => {
   const { category, available, search } = req.query;
@@ -11,16 +12,17 @@ export const GET = route(member, async (req) => {
   if (available === 'false') query = query.where({ is_available: false });
   if (search) query = query.where('name', 'ilike', `%${search}%`);
 
-  const products = await query;
-  return ok(products);
+  return ok(await withOptions(await query));
 });
 
 export const POST = route(member, async (req) => {
   const { name, description, category, price, currency, is_available, image_url, notes } = req.body;
   if (!name) return fail(422, 'Product name is required');
 
-  const [product] = await db('products')
-    .insert({
+  const options = readOptions(req.body.options || []);
+
+  const product = await db.transaction(async (trx) => {
+    const [created] = await trx('products').insert({
       business_id: req.businessId,
       name: name.trim(),
       description: description || null,
@@ -30,8 +32,10 @@ export const POST = route(member, async (req) => {
       is_available: is_available !== false,
       image_url: image_url || null,
       notes: notes || null,
-    })
-    .returning('*');
+    }).returning('*');
+    await saveOptions(trx, req.businessId, created.id, options);
+    return (await withOptions([created], trx))[0];
+  });
 
   return ok(product, 201);
 }, 'Something went wrong while saving the product');

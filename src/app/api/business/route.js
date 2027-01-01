@@ -1,8 +1,10 @@
 import db from '#server/db/connection.js';
-import { member, signedIn } from '#server/auth.js';
+import { member, ownerOnly, signedIn } from '#server/auth.js';
 import { fail, ok, route } from '#server/http.js';
 import { DRAFT_CHANNELS } from '#server/services/drafts.js';
+import { forOwner } from '#server/services/shopStatus.js';
 import { chooseUsername } from '#server/services/usernames.js';
+import { isShopTemplate } from '../../../lib/shopTemplates.js';
 
 const MAX_INFO = 1000; // the AI reads it with every question
 
@@ -40,18 +42,18 @@ export const POST = route(signedIn, async (req) => {
     return created;
   });
 
-  return ok(business, 201);
+  return ok(forOwner(business), 201);
 }, 'Something went wrong while creating your business');
 
 export const GET = route(member, (req) => {
-  return ok(req.business);
+  return ok(forOwner(req.business));
 });
 
-export const PUT = route(member, async (req) => {
+export const PUT = route(member, ownerOnly, async (req) => {
   const {
     name, business_type, description, location, phone, email, website,
     opening_hours, currency, onboarding_completed,
-    ai_tone, ai_language_preference, ai_can_capture_leads, ai_can_create_appointments, ai_draft_channels, delivery_info, payment_info, takes_orders,
+    ai_tone, ai_language_preference, ai_can_capture_leads, ai_can_create_appointments, ai_draft_channels, delivery_info, payment_info, takes_orders, ai_enabled, weekly_report, shop_template,
   } = req.body;
   if ([delivery_info, payment_info].some((t) => t !== undefined && t !== null && (typeof t !== 'string' || t.length > MAX_INFO))) {
     return fail(422, `Write at most ${MAX_INFO} characters about delivery and about payment`);
@@ -60,6 +62,7 @@ export const PUT = route(member, async (req) => {
     return fail(422, `Drafts are possible for: ${DRAFT_CHANNELS.join(', ')}`);
   }
 
+  if (shop_template !== undefined && !isShopTemplate(shop_template)) return fail(422, 'Choose one of the shop designs');
   if (name !== undefined && isEmpty(name)) return fail(422, 'Business name is required');
 
   const updates = {};
@@ -78,6 +81,9 @@ export const PUT = route(member, async (req) => {
   if (ai_can_capture_leads !== undefined) updates.ai_can_capture_leads = ai_can_capture_leads;
   if (ai_can_create_appointments !== undefined) updates.ai_can_create_appointments = ai_can_create_appointments;
 
+  if (ai_enabled !== undefined) updates.ai_enabled = ai_enabled === true;
+  if (weekly_report !== undefined) updates.weekly_report = weekly_report === true;
+  if (shop_template !== undefined) updates.shop_template = shop_template;
   if (takes_orders !== undefined) updates.takes_orders = takes_orders === true;
   if (delivery_info !== undefined) updates.delivery_info = delivery_info?.trim() || null;
   if (payment_info !== undefined) updates.payment_info = payment_info?.trim() || null;
@@ -88,5 +94,5 @@ export const PUT = route(member, async (req) => {
   await db('businesses').where({ id: req.businessId }).update(updates);
   const business = await db('businesses').where({ id: req.businessId }).first();
 
-  return ok(business);
+  return ok(forOwner(business));
 }, 'Something went wrong while updating your business');

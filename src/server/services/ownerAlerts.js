@@ -149,9 +149,9 @@ const formLimit = rateLimit({
   name: 'form-alerts', windowMs: 60 * 60 * 1000, max: FORMS_AN_HOUR, key: (req) => req.businessId, message: 'Too many alerts',
 });
 
-async function alertForm(business, lines, button, conversationId = null) {
+async function alertForm(business, lines, buttons, conversationId = null) {
   if (!business.owner_chat_id || await formLimit({ businessId: business.id, finished: [] })) return;
-  await tellOwner(business, lines.filter(Boolean).join('\n'), [[button]], { conversationId });
+  await tellOwner(business, lines.filter(Boolean).join('\n'), buttons, { conversationId });
 }
 
 const amount = ({ price, currency }) => (price === null ? 'no price' : `${Number(price).toLocaleString('en-US')} ${currency}`);
@@ -176,11 +176,9 @@ export async function alertPost(business, channelTitle, { added, updated, unclea
 
 const notesLine = (notes) => notes && `Notes: ${cut(notes, 1000)}`;
 
-export const alertBooking = (business, { customer_name, customer_phone, service, date, start_time, notes }) => alertForm(business, [
-  `📅 ${customer_name} asks for an appointment:`, `${service}, ${date} at ${start_time.slice(0, 5)}`, `Phone: ${customer_phone}`, notesLine(notes),
-  '\nThe customer is waiting for you to confirm it.',
-], { text: 'Open appointments', url: `${config.publicUrl}/appointments` });
+/** `text` and `buttons` are from bookings.js. */
+export const alertBooking = (business, text, buttons, conversationId) => alertForm(business, [text], buttons, conversationId);
 
 export const alertContact = (business, { name, phone, email, interest, notes }, conversationId) => alertForm(business, [
   `🔔 ${name} left contact details on your chat page:`, phone && `Phone: ${phone}`, email && `Email: ${email}`, interest && `Interest: ${interest}`, notesLine(notes),
-], conversationId ? openButton({ id: conversationId }, 'Open the chat') : { text: 'Open leads', url: `${config.publicUrl}/leads` }, conversationId);
+], [[conversationId ? openButton({ id: conversationId }, 'Open the chat') : { text: 'Open leads', url: `${config.publicUrl}/leads` }]], conversationId);

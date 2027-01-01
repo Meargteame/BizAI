@@ -5,10 +5,23 @@ export function formatPrice(price, currency) {
   return `${Number(price).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${!currency || currency === 'ETB' ? 'Birr' : currency}`;
 }
 
+function pricesOf(product) {
+  const options = product.options?.filter((o) => o.is_available) || [];
+  return (options.length ? options.map((o) => o.price ?? product.price) : [product.price]).filter((p) => p !== null && p !== undefined && p !== '').map(Number);
+}
+
+/** Infinity without a price. */
+export const lowestPrice = (product) => Math.min(...pricesOf(product));
+
+/** Free text such as "0911 22 33 44 / 0922 33 44 55": the first number, or null. */
+export function phoneLink(phone) {
+  const number = (phone || '').split(/[,;/|]| or /)[0].replace(/[^+\d]/g, '');
+  return number ? `tel:${number}` : null;
+}
+
 /** What a card shows: "from 900 Birr" when the sizes have different prices. */
 export function cardPrice(product) {
-  const options = product.options?.filter((o) => o.is_available) || [];
-  const prices = (options.length ? options.map((o) => o.price ?? product.price) : [product.price]).filter((p) => p !== null && p !== '').map(Number);
+  const prices = pricesOf(product);
   if (!prices.length) return formatPrice(null);
   const lowest = Math.min(...prices);
   return `${Math.max(...prices) > lowest ? 'from ' : ''}${formatPrice(lowest, product.currency)}`;

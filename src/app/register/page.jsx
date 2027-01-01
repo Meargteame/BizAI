@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
+import { takePlace } from '@/lib/lastPlace';
 import SignInWith from '@/components/SignInWith';
 import AuthLayout, { AuthField, AuthSubmit } from '@/components/AuthLayout';
 import { BriefcaseIcon, PackageIcon, SendIcon } from '@/components/icons/Icons';
@@ -33,7 +34,8 @@ export default function RegisterPage() {
     setLoading(true);
     try {
       await register(form.name, form.email, form.password);
-      router.push('/onboarding');
+      const place = takePlace();
+      router.push(place?.startsWith('/join') ? place : '/onboarding');
     } catch (err) {
       setError(err.response?.data?.error || err.message || 'Registration failed');
     } finally {

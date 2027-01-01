@@ -3,11 +3,11 @@ import config from '../config.js';
 import db from '../db/connection.js';
 import { UserError } from '../http.js';
 
-const PATH = '/api/public/images/';
+export const PATH = '/api/public/images/';
 export const MAX_BYTES = 1024 * 1024;
 const MAX_SHOP_BYTES = 100 * 1024 * 1024; // all pictures of one shop
 
-const isJpeg = (bytes) => bytes.length > 100 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+export const isJpeg = (bytes) => bytes.length > 100 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
 
 /** Resolves to the new address, or null when there is no such product. With `onlyIfNone`, a picture that is there stays. */
 export async function savePicture(businessId, productId, bytes, { onlyIfNone = false } = {}) {

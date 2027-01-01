@@ -116,7 +116,7 @@ test('No sale gets lost', async (t) => {
     await alert(/Not sent.*blocked the bot/);
     telegram.handler = works;
     await sendShared(message(null, OWNER, { sticker: {}, voice: { file_id: 'v' }, reply_to_message: { message_id: Number(message_id) } }));
-    await alert(/write your answer as text/);
+    await alert(/answer with a text or a photo/);
     await db('conversations').update({ ai_paused_until: null });
   });
 

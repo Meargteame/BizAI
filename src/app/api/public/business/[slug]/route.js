@@ -2,9 +2,10 @@ import db from '#server/db/connection.js';
 import { fail, ok, route } from '#server/http.js';
 import { isAIEnabled } from '#server/services/ai.js';
 import { pageLimit } from '#server/lib/publicApi.js';
+import { getConnection } from '#server/services/telegram.js';
 import { findBusinessByUsername } from '#server/services/usernames.js';
 
-const PUBLIC = ['name', 'slug', 'business_type', 'description', 'location', 'phone', 'email', 'website', 'opening_hours', 'delivery_info', 'payment_info', 'currency', 'ai_tone', 'ai_can_capture_leads', 'ai_can_create_appointments', 'takes_orders'];
+const PUBLIC = ['name', 'slug', 'business_type', 'description', 'location', 'phone', 'email', 'website', 'opening_hours', 'delivery_info', 'payment_info', 'currency', 'ai_tone', 'ai_can_capture_leads', 'ai_can_create_appointments', 'takes_orders', 'shop_template'];
 
 // Get public business profile, catalog, FAQs, policies
 export const GET = route(pageLimit, async (req) => {
@@ -34,7 +35,8 @@ export const GET = route(pageLimit, async (req) => {
 
   return ok({
     business: Object.fromEntries(PUBLIC.map((key) => [key, business[key]])),
-    ai_enabled: isAIEnabled(),
+    ai_enabled: isAIEnabled(business),
+    telegram_bot: (await getConnection(business.id))?.username || null, // customers can go on there
     products,
     faqs,
     policies,

@@ -41,6 +41,11 @@ test('Owners can delete their account', async (t) => {
     await add('analytics_events', { event_type: 'chat' });
     await add('webhook_events', { channel: 'telegram', scope: business_id, event_id: '1' });
     await add('old_usernames', { username: `old-${business_id}` });
+    await add('feedback', { user_id, text: 'Hello' });
+    await add('payments', { months: 1, amount: 500, reference: 'FT1' });
+    await add('team_invites', { code_hash: business_id, expires_at: new Date() });
+    const { id: message_id } = await db('messages').where({ conversation_id: chat.id }).first('id');
+    await add('message_images', { message_id, data: Buffer.from('x') });
     await db('password_resets').insert({ token_hash: business_id, user_id, expires_at: new Date() });
     await db('user_identities').insert({ user_id, provider: 'google', subject: business_id });
   };

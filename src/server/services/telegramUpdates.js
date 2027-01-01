@@ -10,6 +10,7 @@ import { telegramVisitor } from '../lib/visitor.js';
 import * as webhookAuth from '../lib/webhookAuth.js';
 import { acceptMessage, answerSoon, markDue } from './answerSoon.js';
 import { pauseEnd } from './assistant.js';
+import { bookingButtons, bookingText, decideBooking } from './bookings.js';
 import { clearDraft, isDraftMode } from './drafts.js';
 import { answerWaitingCustomer, sendDraft } from './inbox.js';
 import { changeOrder, findOrder, ORDER_ACTIONS, orderButtons, orderText } from './orders.js';
@@ -149,11 +150,46 @@ async function handleOrderButton(business, botId, query) {
   else await telegram.callBot(business.id, botId, 'editMessageCaption', { ...place, caption: cutText(text, 1024) });
 }
 
+export const BOOKING_BUTTON = /^b:(confirm|cancel):([0-9a-f-]{36})$/;
+
+/** The owner pressed "Confirm" or "Cancel" under an appointment. */
+async function handleBookingButton(business, botId, query) {
+  const answer = (text, isProblem = false) => telegram.callBot(business.id, botId, 'answerCallbackQuery', { callback_query_id: query.id, text: text.slice(0, 200), show_alert: isProblem });
+  const [, action, id] = query.data.match(BOOKING_BUTTON);
+  if (!isUuid(id) || !business.owner_chat_id || String(query.from?.id) !== business.owner_chat_id) {
+    await answer('This button does not work any more.', true);
+    return;
+  }
+  try {
+    const { warning } = await decideBooking(business, id, action);
+    await answer(warning || 'Done', !!warning);
+  } catch (err) {
+    if (!(err instanceof UserError)) throw err;
+    await answer(err.message, true);
+  }
+  const booking = await db('appointments').where({ id, business_id: business.id }).first();
+  if (!booking || !query.message) return;
+  await telegram.callBot(business.id, botId, 'editMessageText', {
+    chat_id: query.message.chat.id, message_id: query.message.message_id, text: bookingText(booking), reply_markup: { inline_keyboard: bookingButtons(booking) },
+  });
+}
+
 /** A customer pressed a button of the shop, or the owner "Send" or "Skip" under a draft. */
 export async function handleButton(business, botId, query) {
   if (ORDER_BUTTON.test(query.data)) return handleOrderButton(business, botId, query);
+  if (BOOKING_BUTTON.test(query.data)) return handleBookingButton(business, botId, query);
+  if (/^report:/.test(query.data)) return stopReports(business, botId, query);
   if (business.id && botId !== telegram.PLATFORM_BOT_ID && isShopButton(query)) return handleShopButton(business, botId, query);
   return handleDraftButton(business, botId, query);
+}
+
+/** "Stop these reports" under the weekly report. */
+async function stopReports(business, botId, query) {
+  const isMine = business.id === query.data.slice('report:'.length) && business.owner_chat_id === String(query.from?.id);
+  if (isMine) await db('businesses').where({ id: business.id }).update({ weekly_report: false });
+  await telegram.callBot(business.id, botId, 'answerCallbackQuery', {
+    callback_query_id: query.id, text: isMine ? 'No more weekly reports. You can turn them on again under Settings.' : 'This button does not work any more.', show_alert: true,
+  });
 }
 
 /** "Let the AI answer" under an alert. */

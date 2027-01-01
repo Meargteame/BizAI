@@ -21,7 +21,7 @@ export const GET = route(member, async (req) => {
   const seen = await db('webhook_events').where({ business_id: business.id }).distinct('channel').pluck('channel');
 
   return ok({
-    ai: { enabled: isAIEnabled(), model: config.llmModel, daily_budget: await budget.status(business.id) },
+    ai: { enabled: isAIEnabled(), answers: business.ai_enabled, model: config.llmModel, daily_budget: await budget.status(business.id) },
     web_widget: {
       enabled: true,
       portal_url: `${baseUrl}/c/${business.slug}`,

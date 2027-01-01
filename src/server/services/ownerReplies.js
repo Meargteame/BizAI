@@ -1,6 +1,7 @@
 /** The owner answers a customer in Telegram, by replying to the message that told them about it. */
 import db from '../db/connection.js';
 import { UserError } from '../http.js';
+import { telegramFile } from '../lib/telegramText.js';
 import * as webhookAuth from '../lib/webhookAuth.js';
 import { isDraftMode } from './drafts.js';
 import { sendReply } from './inbox.js';
@@ -29,10 +30,14 @@ export async function handleOwnerReply(botId, updateId, message) {
 
   const tell = (text, buttons = []) => tellOwner(business, text, buttons, { conversationId: conv.id });
   try {
-    if (typeof message.text !== 'string') {
-      await tell('Not sent. Please write your answer as text.');
+    const file = message.photo ? telegramFile(message, botId) : null;
+    const photo = file && await telegram.download(business.id, botId, file.file_id);
+    if (file && !photo) {
+      await tell('Not sent. This photo could not be loaded. Please send a smaller one.');
+    } else if (!photo && typeof message.text !== 'string') {
+      await tell('Not sent. Please answer with a text or a photo.');
     } else {
-      const { warning } = await sendReply(business, conv, message.text);
+      const { warning } = await sendReply(business, conv, photo ? message.caption : message.text, { photo });
       // A second reply can also answer the owner's own message.
       await rememberAlert(business.id, botId, String(message.chat.id), message.message_id, conv.id);
       const quiet = isDraftMode(business, conv.channel) ? '' : ' The AI is quiet in this chat now. I pass on what they write.';

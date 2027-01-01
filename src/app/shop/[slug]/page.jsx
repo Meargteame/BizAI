@@ -1,17 +1,29 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Script from 'next/script';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
 import { addLine, fillCart, setQuantity, totalOf } from '@/lib/cart';
 import { saveChat } from '@/lib/chatStore';
+import { openStatus, shopClock } from '@/lib/ethiopianTime';
+import { DEFAULT_TEMPLATE, isShopTemplate } from '@/lib/shopTemplates';
 import Checkout from './Checkout';
+import { Arrow, Ending, Foot, LOOKS, Questions, Rail, TONES } from './looks';
 import ProductSheet from './ProductSheet';
-import { cardPrice, formatPrice, isSoldOut, Picture } from './parts';
+import { cardPrice, formatPrice, isSoldOut, lowestPrice, Picture } from './parts';
 
 /** Kept until the window is closed, so that a reload does not empty it. */
 const cartKey = (slug) => `sellumi_cart_${slug}`;
+
+const SORTS = { name: 'Name', low: 'Lowest price', high: 'Highest price' };
+
+/** Products without a price come last, whichever way. */
+function sorted(products, by) {
+  if (by === 'name') return products;
+  const value = (p) => { const price = lowestPrice(p); return price === Infinity || by === 'low' ? price : -price; };
+  return [...products].sort((a, b) => (value(a) === value(b) ? 0 : value(a) - value(b)));
+}
 
 export default function ShopPage() {
   const { slug } = useParams();
@@ -22,10 +34,13 @@ export default function ShopPage() {
   const [telegram, setTelegram] = useState(); // undefined while loading
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
+  const [sort, setSort] = useState('name');
+  const [isList, setList] = useState(false);
   const [open, setOpen] = useState(params.get('product')); // the product's id; "Order" under a product in Telegram leads straight to it
   const [cart, setCart] = useState([]);
   const [isCheckout, setCheckout] = useState(false);
   const [sent, setSent] = useState(null); // the order that was just sent from inside Telegram
+  const shelf = useRef(null);
   // These stay the same, for Telegram's back button
   const closeSheet = useCallback(() => setOpen(null), []);
   const closeCheckout = useCallback(() => setCheckout(false), []);
@@ -89,12 +104,23 @@ export default function ShopPage() {
   const canOrder = business.takes_orders !== false;
   const categories = [...new Set(products.map((p) => p.category).filter(Boolean))];
   const words = search.trim().toLowerCase();
-  const found = products.filter((p) => (!category || p.category === category)
-    && (!words || `${p.name} ${p.description || ''} ${p.category || ''}`.toLowerCase().includes(words)));
+  const found = sorted(products.filter((p) => (!category || p.category === category)
+    && (!words || `${p.name} ${p.description || ''} ${p.category || ''}`.toLowerCase().includes(words))), sort);
+  // ?look= shows another template before the seller chooses it
+  const template = [params.get('look'), business.shop_template, DEFAULT_TEMPLATE].find(isShopTemplate);
+  const look = LOOKS[template];
+  const status = openStatus(business.opening_hours, shopClock());
+  const chat = telegram && !telegram.initData ? `/c/${slug}` : null; // inside Telegram the chat is already behind the shop
   const opened = products.find((p) => p.id === open);
   const lines = canOrder ? fillCart(cart, products) : [];
   const count = lines.reduce((sum, l) => sum + l.quantity, 0);
   const total = totalOf(lines);
+
+  // Not a "#products" link: Telegram keeps the customer's sign-in in that part of the address
+  const showProducts = () => {
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    shelf.current.scrollIntoView({ behavior: still ? 'auto' : 'smooth' });
+  };
 
   const orderSent = (result) => {
     changeCart([]);
@@ -109,37 +135,66 @@ export default function ShopPage() {
   };
 
   return (
-    <main className={`sh${count ? ' sh--cart' : ''}`}>
+    <div className={`sh sht-${template}${count ? ' sh--cart' : ''}${isList ? ' sh--list' : ''}`}>
       {script}
-      <header className="sh-head">
-        <h1>{business.name}</h1>
-        {products.length > 0 && (
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search products" aria-label="Search products" />
-        )}
-        {categories.length > 1 && (
-          <div className="sh-chips" role="group" aria-label="Categories">
-            {['', ...categories].map((c) => (
-              <button type="button" key={c} aria-pressed={category === c} onClick={() => setCategory(c)}>{c || 'All'}</button>
-            ))}
-          </div>
-        )}
+      {look.font && <link rel="stylesheet" href={look.font} />}
+      <header className="sh-hero">
+        <look.Hero business={business} products={products} categories={categories} status={status} chat={chat} onBrowse={showProducts} onOpen={setOpen} />
       </header>
+      {look.rail && <Rail business={business} chat={chat} />}
 
-      {found.length > 0 ? (
-        <ul className="sh-grid">
-          {found.map((p) => (
-            <li key={p.id}>
-              <button type="button" className="sh-card" onClick={() => setOpen(p.id)}>
-                <Picture product={p} />
-                <b>{p.name}</b>
-                <span className="sh-price">{isSoldOut(p) ? 'Sold out' : cardPrice(p)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="sh-empty" role="status">{products.length ? 'Nothing matches your search.' : 'This shop has no products to show yet.'}</p>
-      )}
+      <main className="sh-shelf" ref={shelf}>
+        <div className="sh-wrap">
+          <h2>{category || 'Products'} <small>({found.length})</small></h2>
+          {products.length > 0 && (
+            <div className="sh-tools">
+              {categories.length > 1 && (
+                <div className="sh-chips" role="group" aria-label="Categories">
+                  {['', ...categories].map((c) => (
+                    <button type="button" key={c} aria-pressed={category === c} onClick={() => setCategory(c)}>{c || 'All'}<small>{c ? products.filter((p) => p.category === c).length : products.length}</small></button>
+                  ))}
+                </div>
+              )}
+              <div className="sh-find">
+                <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search products" aria-label="Search products" />
+                {look.sort && (
+                  <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort by">
+                    {Object.entries(SORTS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                  </select>
+                )}
+                {look.views && <button type="button" className="sh-view" aria-pressed={isList} onClick={() => setList((v) => !v)}>List</button>}
+              </div>
+            </div>
+          )}
+
+          {found.length > 0 ? (
+            <ul className="sh-grid">
+              {found.map((p) => {
+                const tone = `sh-tone${products.indexOf(p) % TONES}`;
+                return (
+                  <li key={p.id}>
+                    <button type="button" className={`sh-card${isSoldOut(p) ? ' sh-card--out' : ''}`} onClick={() => setOpen(p.id)}>
+                      <b>{p.name}</b>
+                      <span className="sh-price">{isSoldOut(p) ? 'Sold out' : cardPrice(p)}</span>
+                      <span className={`sh-art ${tone}`}><Picture product={p} /></span>
+                      {look.thumb && <span className={`sh-thumb ${tone}`} aria-hidden="true"><Picture product={p} /></span>}
+                      {p.category && <small>{p.category}</small>}
+                      {p.description && <span className="sh-desc">{p.description}</span>}
+                      <span className="sh-go" aria-hidden="true"><Arrow /></span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="sh-empty" role="status">{products.length ? 'Nothing matches your search.' : 'This shop has no products to show yet.'}</p>
+          )}
+          {look.faqs && <Questions faqs={shop.faqs} />}
+          {look.ending && <Ending chat={chat} />}
+        </div>
+      </main>
+
+      <Foot business={business} wordmark={look.wordmark} />
 
       {count > 0 && (
         <button type="button" className="sh-btn sh-cart" onClick={() => setCheckout(true)}>
@@ -163,6 +218,6 @@ export default function ShopPage() {
           }}
         />
       )}
-    </main>
+    </div>
   );
 }

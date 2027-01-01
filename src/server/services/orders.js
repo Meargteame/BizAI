@@ -206,7 +206,7 @@ const TEXTS = {
 };
 
 /** "am" or "en": what the owner chose, or else what the customer writes. */
-async function languageOf(business, conversationId, hint = null) {
+export async function languageOf(business, conversationId, hint = null) {
   if (['am', 'en'].includes(business.ai_language_preference)) return business.ai_language_preference;
   const last = await db('messages').where({ conversation_id: conversationId, role: 'user' }).orderBy('created_at', 'desc').first('content');
   return /[\u1200-\u137F]/.test(last?.content || '') || hint === 'am' ? 'am' : 'en';
@@ -226,16 +226,16 @@ export async function customerText(business, order, action, languageHint = null)
   ].filter(Boolean).join('\n').slice(0, 4000);
 }
 
-/** Resolves to a warning for the owner, or null when the customer was told. */
-async function tellCustomer(business, order, action) {
+/** What the shop has decided. Resolves to a warning for the owner, or null when the customer was told. */
+export async function tellChat(business, conversationId, text) {
   const notTold = (why) => `Saved, but the customer did not get a message. ${why}`;
-  const conv = order.conversation_id && await db('conversations').where({ id: order.conversation_id, business_id: business.id }).first();
+  const conv = conversationId && await db('conversations').where({ id: conversationId, business_id: business.id }).first();
   if (!conv) return notTold('There is no chat with them any more.');
   const problem = await findReplyProblem(conv);
   if (problem) return notTold(problem);
   try {
     // In the owner's name: they pressed the button.
-    return (await sendToCustomer(conv, 'owner', await customerText(business, order, action))).warning;
+    return (await sendToCustomer(conv, 'owner', text)).warning;
   } catch (err) {
     if (err instanceof UserError) return notTold(err.message);
     throw err;
@@ -259,7 +259,7 @@ export async function changeOrder(business, id, action, { silent = false } = {})
   }
   if (order.conversation_id) await markHandled(order.conversation_id);
   const isSilent = silent || ['delivered', 'unpaid'].includes(action); // the customer has it in their hands
-  return { order, warning: isSilent ? null : await tellCustomer(business, order, action) };
+  return { order, warning: isSilent ? null : await tellChat(business, order.conversation_id, await customerText(business, order, action)) };
 }
 
 /** The owner corrects an order before confirming it. */

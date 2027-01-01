@@ -3,6 +3,9 @@ import { member } from '#server/auth.js';
 import { fail, ok, route } from '#server/http.js';
 import { findForeignReference } from '#server/lib/tenant.js';
 import { findFormatError } from '#server/lib/booking.js';
+import { tellAboutBooking } from '#server/services/bookings.js';
+
+const STATUSES = ['pending', 'confirmed', 'completed', 'cancelled'];
 
 export const GET = route(member, async (req) => {
   const apt = await db('appointments').where({ id: req.params.id, business_id: req.businessId }).first();
@@ -24,6 +27,7 @@ export const PUT = route(member, async (req) => {
 
   const formatError = findFormatError({ date, start_time, end_time });
   if (formatError) return fail(422, formatError);
+  if (status !== undefined && !STATUSES.includes(status)) return fail(422, `Status must be one of: ${STATUSES.join(', ')}`);
 
   const updates = { updated_at: new Date() };
   if (customer_id !== undefined) updates.customer_id = customer_id;
@@ -39,7 +43,7 @@ export const PUT = route(member, async (req) => {
   await db('appointments').where({ id: req.params.id, business_id: req.businessId }).update(updates);
   const updated = await db('appointments').where({ id: req.params.id, business_id: req.businessId }).first();
 
-  return ok(updated);
+  return ok({ ...updated, warning: await tellAboutBooking(req.business, apt, updated) });
 });
 
 export const DELETE = route(member, async (req) => {

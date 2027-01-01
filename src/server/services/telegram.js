@@ -297,7 +297,22 @@ async function sendMessage(businessId, chatId, text, { account = null, photo = n
   }
   const { ok, code } = await call(token, 'sendMessage', { ...common, text });
   if (ok || code === null) return { confirmed: ok, withPhoto: false };
-  if (code === 400 && connectionId) throw new UserError(409, 'Not sent: Telegram lets bots answer here only within 24 hours of the customer\'s last message. Write to them in your Telegram app.');
+  return refuse(code, account);
+}
+
+/** A photo of the owner, with a text that may be empty. Resolves and throws like sendMessage(). */
+async function sendPhoto(businessId, chatId, bytes, text, { account = null } = {}) {
+  const token = await tokenFor(businessId, account?.bot_id);
+  if (!token) throw new UserError(409, 'Connect your Telegram bot under Integrations to reply here.');
+  const { ok, code } = await call(token, 'sendPhoto', {
+    chat_id: chatId, business_connection_id: account?.connection_id, photo: new File([bytes], 'photo.jpg', { type: 'image/jpeg' }), caption: text || undefined,
+  }, 20000);
+  return ok || code === null ? { confirmed: ok } : refuse(code, account);
+}
+
+/** Throws a UserError that says why Telegram did not take a message. */
+function refuse(code, account) {
+  if (code === 400 && account?.connection_id) throw new UserError(409, 'Not sent: Telegram lets bots answer here only within 24 hours of the customer\'s last message. Write to them in your Telegram app.');
   if (isTokenError(code) && account?.bot_id === PLATFORM_BOT_ID) {
     reportProblem('Telegram token of the platform bot', new Error(`Telegram answered ${code}`));
     throw new UserError(503, 'Not sent: our connection to Telegram has a problem. Answer in your Telegram app for now.');
@@ -312,4 +327,4 @@ async function isConnectedBot(businessId, botId) {
   return !!(await db('channel_connections').where({ business_id: businessId, channel: 'telegram', external_id: botId }).first('id'));
 }
 
-export { PLATFORM_BOT_ID, mayWorkLater, tokenFor, getPlatformBot, hasPlatformBot, platformWebhookUrl, registerPlatformBot, refreshShopBots, shopUrl, draftSender, download, canBeCaption, callBot, fit, canConnect, getConnection, isConnectedBot, connect, disconnect, dropBot, sendMessage };
+export { PLATFORM_BOT_ID, mayWorkLater, tokenFor, getPlatformBot, hasPlatformBot, platformWebhookUrl, registerPlatformBot, refreshShopBots, shopUrl, draftSender, download, canBeCaption, callBot, fit, canConnect, getConnection, isConnectedBot, connect, disconnect, dropBot, sendMessage, sendPhoto };

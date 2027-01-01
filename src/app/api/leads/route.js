@@ -15,7 +15,8 @@ export const GET = route(member, async (req) => {
         .orWhere('phone', 'ilike', `%${search}%`);
     });
   }
-  const leads = await query;
+  const leads = await query.select('leads.*', db.raw(`(select c.id from conversations c where c.business_id = leads.business_id and c.is_public
+    and (c.lead_id = leads.id or c.customer_id = leads.customer_id) order by c.lead_id = leads.id desc nulls last, c.updated_at desc limit 1) as conversation_id`));
   return ok(leads);
 });
 

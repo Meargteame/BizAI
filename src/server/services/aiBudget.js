@@ -8,6 +8,7 @@
 import config from '../config.js';
 import db from '../db/connection.js';
 import { localDate } from '../lib/time.js';
+import { aiTerms } from './shopStatus.js';
 
 /** Published USD prices per million tokens [input, output], checked 2026-12-27. */
 const MODEL_PRICES = {
@@ -32,10 +33,9 @@ function costOf({ inputTokens, outputTokens }) {
  * Returns { reservation }, or { refused: 'daily_budget' | 'visitor_budget' }.
  * `visitor` is a key from lib/visitor.js, or null for the business's own staff.
  */
-async function reserve(businessId, visitor, promptBytes, maxOutputTokens) {
+async function reserve(businessId, visitor, promptBytes, maxOutputTokens, limit = config.aiDailyBudgetUsd) {
   // Text never has more tokens than bytes; digits come close to one each.
   const amount = costOf({ inputTokens: promptBytes, outputTokens: maxOutputTokens });
-  const limit = config.aiDailyBudgetUsd;
   if (amount > limit) return { refused: 'daily_budget' };
 
   const day = localDate();
@@ -97,7 +97,7 @@ async function settle({ businessId, visitor, day, amount }, actual) {
 async function status(businessId) {
   const row = await db('ai_daily_usage').where({ business_id: businessId, day: localDate() }).first('cost_usd');
   return {
-    limit_usd: config.aiDailyBudgetUsd,
+    limit_usd: (await aiTerms(businessId)).dailyLimit,
     used_usd: Number(row?.cost_usd || 0),
     visitor_percent: config.aiVisitorBudgetPercent,
   };

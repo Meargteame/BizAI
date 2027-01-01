@@ -6,7 +6,7 @@ import api from '@/lib/api';
 import useLoad from '@/lib/useLoad';
 
 /** Closed until asked for, so that nobody gets here by accident. */
-function DeleteAccount({ hasPassword, shopName }) {
+function DeleteAccount({ hasPassword, shopName, isHelper }) {
   const { logout } = useAuth();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState('');
@@ -32,7 +32,7 @@ function DeleteAccount({ hasPassword, shopName }) {
     <div className="bz-card bz-stack" style={{ gap: 14 }}>
       <h2 className="bz-card-title">Delete account</h2>
       <p className="bz-text-sm bz-text-secondary">
-        This deletes your account{shopName && <> and your shop <strong>{shopName}</strong> with all its products, customers, chats, leads, orders and appointments. The chat page and the AI stop working</>}. This cannot be undone.
+        This deletes your account{isHelper ? <>. The shop <strong>{shopName}</strong> and its chats stay</> : shopName && <> and your shop <strong>{shopName}</strong> with all its products, customers, chats, leads, orders and appointments. The chat page and the AI stop working</>}. This cannot be undone.
       </p>
       {!open && <div><button type="button" className="bz-btn bz-btn--secondary bz-btn--delete bz-btn--sm" onClick={() => setOpen(true)}>Delete account</button></div>}
       {open && (
@@ -44,7 +44,7 @@ function DeleteAccount({ hasPassword, shopName }) {
           </Field>
           {error && <div className="bz-error-box" role="alert">{error}</div>}
           <div className="bz-row" style={{ gap: 10 }}>
-            <button type="submit" className="bz-btn bz-btn--secondary bz-btn--delete bz-btn--sm" disabled={busy}>{busy ? 'Deleting…' : 'Delete everything'}</button>
+            <button type="submit" className="bz-btn bz-btn--secondary bz-btn--delete bz-btn--sm" disabled={busy}>{busy ? 'Deleting…' : isHelper ? 'Delete my account' : 'Delete everything'}</button>
             <button type="button" className="bz-btn bz-btn--secondary bz-btn--sm" disabled={busy} onClick={close}>Cancel</button>
           </div>
         </form>
@@ -91,9 +91,9 @@ export default function AccountTab({ problem }) {
             </div>
           );
         })}
-        <p className="bz-text-sm bz-text-secondary">This is only for signing in. To answer customers in Telegram, connect your bot or account under Integrations.</p>
+        <p className="bz-text-sm bz-text-secondary">This is only for signing in.{user.role !== 'helper' && ' To answer customers in Telegram, connect your bot or account under Integrations.'}</p>
       </div>
-      <DeleteAccount hasPassword={user.has_password} shopName={data.business?.name} />
+      <DeleteAccount hasPassword={user.has_password} shopName={data.business?.name} isHelper={user.role === 'helper'} />
     </div>
   );
 }

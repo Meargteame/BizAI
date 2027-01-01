@@ -27,7 +27,7 @@ export const GET = route(member, async (req) => {
   }
 
   conv.reply_problem = await findReplyProblem(conv);
-  conv.ai_enabled = isAIEnabled();
+  conv.ai_enabled = isAIEnabled(req.business);
   conv.drafts_only = isDraftMode(req.business, conv.channel);
   if (conv.ai_draft_for !== messages.at(-1)?.id) conv.ai_draft = null; // something was written since
   conv.ai_draft_image = conv.ai_draft ? (await extrasFor(conv, conv.ai_draft)).image_url || null : null;
@@ -58,6 +58,8 @@ export const PUT = route(member, async (req) => {
 });
 
 export const DELETE = route(member, async (req) => {
+  const isCustomers = await db('conversations').where({ id: req.params.id, business_id: req.businessId, is_public: true }).first('id');
+  if (isCustomers && req.memberRole !== 'owner') return fail(403, 'Only the business owner can delete a customer');
   if (!await eraseChat(req.businessId, req.params.id)) return fail(404, 'Conversation not found');
   return ok({ deleted: true });
 });

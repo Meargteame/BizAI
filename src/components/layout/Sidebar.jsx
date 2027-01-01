@@ -5,7 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useNewOrders, useWaiting } from '@/lib/useWaiting';
 import { Avatar } from '../ui/parts';
 import {
-  CartIcon, HomeIcon, SparklesIcon, MessagesIcon, CalendarIcon, SettingsIcon, PackageIcon,
+  BriefcaseIcon, CartIcon, HelpIcon, HomeIcon, SparklesIcon, MessagesIcon, CalendarIcon, SettingsIcon, PackageIcon,
   UsersIcon, ZapIcon, LogOutIcon, ArrowRightIcon, ChevronsUpDownIcon,
 } from '../icons/Icons';
 
@@ -20,8 +20,10 @@ const SECTIONS = [
     { to: '/ai', icon: SparklesIcon, label: 'AI Co-Pilot' },
   ]],
   ['Setup', [
-    { to: '/integrations', icon: ZapIcon, label: 'Integrations' },
+    { to: '/integrations', icon: ZapIcon, label: 'Integrations', only: 'owner' },
     { to: '/settings', icon: SettingsIcon, label: 'Settings' },
+    { to: '/help', icon: HelpIcon, label: 'Help' },
+    { to: '/admin', icon: BriefcaseIcon, label: 'All shops', only: 'admin' },
   ]],
 ];
 
@@ -53,7 +55,7 @@ function Account({ onNavigate }) {
       </button>
       {open && (
         <div className="bz-account-menu">
-          <Link href="/settings" className="bz-nav-item" onClick={() => { setOpen(false); onNavigate?.(); }}><SettingsIcon size={16} /> Business profile</Link>
+          <Link href="/settings" className="bz-nav-item" onClick={() => { setOpen(false); onNavigate?.(); }}><SettingsIcon size={16} /> {user?.role === 'helper' ? 'My account' : 'Business profile'}</Link>
           <button type="button" className="bz-nav-item" onClick={logout}><LogOutIcon size={16} /> Log out</button>
         </div>
       )}
@@ -64,6 +66,8 @@ function Account({ onNavigate }) {
 export default function Sidebar({ open = false, onNavigate }) {
   const counts = { '/conversations': useWaiting(), '/orders': useNewOrders() };
   const pathname = usePathname();
+  const { user } = useAuth();
+  const may = { owner: user?.role !== 'helper', admin: !!user?.is_admin };
 
   return (
     <aside id="bz-sidebar" className={`bz-sidebar${open ? ' open' : ''}`}>
@@ -78,7 +82,7 @@ export default function Sidebar({ open = false, onNavigate }) {
         {SECTIONS.map(([title, items]) => (
           <React.Fragment key={title}>
             <div className="bz-nav-section-title">{title}</div>
-            {items.map(({ to, icon: Icon, label, counted }) => (
+            {items.filter(({ only }) => !only || may[only]).map(({ to, icon: Icon, label, counted }) => (
               <Link
                 key={to}
                 href={to}

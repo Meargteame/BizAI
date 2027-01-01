@@ -5,6 +5,7 @@
 import config from '../config.js';
 import db from '../db/connection.js';
 import * as budget from './aiBudget.js';
+import { aiTerms, shopProblem } from './shopStatus.js';
 import { reportProblem } from '../lib/alerts.js';
 import { TIME_ZONE } from '../lib/time.js';
 import { ethiopianTime } from '../../lib/ethiopianTime.js';
@@ -186,8 +187,9 @@ It is now ${new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, dateStyle: '
 
 const MAX_OUTPUT_TOKENS = 2048;
 
-function isAIEnabled() {
-  return !!config.llmApiKey;
+/** With `business`: whether the AI also answers the customers of this shop. */
+function isAIEnabled(business = null) {
+  return !!config.llmApiKey && (!business || (business.ai_enabled && !shopProblem(business)));
 }
 
 function failure(status, reason) {
@@ -229,13 +231,15 @@ async function generate({
   businessId, userId = null, visitor = null, type, messages, systemPrompt, actions = null, deadline = Date.now() + config.llmTimeoutMs, onText = null, schema = null,
 }) {
   if (!isAIEnabled()) return failure('disabled', 'no_api_key');
+  const { problem, dailyLimit } = await aiTerms(businessId);
+  if (problem) return failure('disabled', problem);
 
   const contents = messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: withAbout(m) }] }));
   const extraBytes = actions ? Buffer.byteLength(JSON.stringify(actions.declarations)) : 0;
 
   for (let round = 0; ; round++) {
     const promptBytes = Buffer.byteLength(systemPrompt) + bytesOf(contents) + extraBytes;
-    const { reservation, refused } = await budget.reserve(businessId, visitor, promptBytes, MAX_OUTPUT_TOKENS);
+    const { reservation, refused } = await budget.reserve(businessId, visitor, promptBytes, MAX_OUTPUT_TOKENS, dailyLimit);
     if (refused) {
       console.warn(`AI limit reached (${refused}) for business ${businessId}`);
       return failure('limited', refused);

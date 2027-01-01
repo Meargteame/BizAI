@@ -3,6 +3,7 @@ import config from './config.js';
 import db from './db/connection.js';
 import { fail } from './http.js';
 import { isUuid } from './lib/tenant.js';
+import { isAdmin } from './services/platformAdmin.js';
 
 export const createToken = (userId) => jwt.sign({ userId }, config.jwtSecret, { expiresIn: `${config.jwtExpirationHours}h` });
 
@@ -49,10 +50,13 @@ async function withBusiness(req) {
 }
 
 /** Step: a malformed ID in the address is a 404, not a database error. */
-const withValidId = ({ params }) => (params.id !== undefined && !isUuid(params.id) ? fail(404, 'Not found') : null);
+export const withValidId = ({ params }) => (params.id !== undefined && !isUuid(params.id) ? fail(404, 'Not found') : null);
 
 /** Steps: only signed-in people who have a business. */
 export const member = [signedIn, withBusiness, withValidId];
+
+/** Step after signedIn: only people who run the platform. Everybody else gets the answer for a page that does not exist. */
+export const adminOnly = async (req) => (await isAdmin(req.userId) ? null : fail(404, 'Not found'));
 
 /** Step after member: only the owner of the business. */
 export const ownerOnly = (req) => (req.memberRole === 'owner' ? null : fail(403, 'Only the business owner can do this'));

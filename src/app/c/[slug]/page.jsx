@@ -79,7 +79,7 @@ function BookingTimeNote({ date, time, openingHours }) {
   );
 }
 
-function AppointmentForm({ slug, openingHours, onBooked, onClose }) {
+function AppointmentForm({ slug, convId, openingHours, onBooked, onClose }) {
   const [form, setForm] = useState({ customer_name: '', customer_phone: '', service: '', date: '', start_time: '' });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -90,8 +90,8 @@ function AppointmentForm({ slug, openingHours, onBooked, onClose }) {
     setLoading(true);
     setError('');
     try {
-      await api.post(`/public/appointments/${slug}`, form);
-      onBooked();
+      const { data } = await api.post(`/public/appointments/${slug}`, { ...form, conversation_id: convId });
+      onBooked(data.data);
     } catch (err) {
       setError(err.response?.data?.error || 'Booking failed');
       setLoading(false);
@@ -146,7 +146,7 @@ function ShareButton({ business }) {
 }
 
 /** What a customer sees before the first message: the shop's profile card. */
-function Welcome({ business, initial, status, aiEnabled, text, questions, products, canOrder, embedded, onAsk, onMessage, onInfo }) {
+function Welcome({ business, initial, status, aiEnabled, text, asked, questions, products, canOrder, embedded, onAsk, onMessage, onInfo }) {
   return (
     <div className="ct-profile">
       <div className="ct-cover" aria-hidden="true"><i /></div>
@@ -159,7 +159,7 @@ function Welcome({ business, initial, status, aiEnabled, text, questions, produc
       <p className="ct-handle">@{business.slug}</p>
       <h2>{business.business_type || (aiEnabled ? 'Replies any time' : 'Leave us a message')}</h2>
       {business.description && <p className="ct-bio">{business.description}</p>}
-      <p className="ct-bio">{text}</p>
+      {(asked || !business.description) && <p className="ct-bio">{text}</p>}
       {products.length > 0 && (
         <section aria-label="Products and services">
           <h3>Products and services</h3>
@@ -233,6 +233,8 @@ export default function PublicWidgetPage() {
   const [aiEnabled, setAiEnabled] = useState(false);
   const [bizLoading, setBizLoading] = useState(true);
   const [problem, setProblem] = useState(''); // 'missing' or 'offline'
+  const [bot, setBot] = useState(null); // the shop's bot on Telegram
+  const wentToTelegram = useRef(false);
   const [products, setProducts] = useState([]);
   const [faqs, setFaqs] = useState([]);
   const [showInfo, setShowInfo] = useState(false); // phones only
@@ -272,7 +274,15 @@ export default function PublicWidgetPage() {
   };
 
   usePolling(async () => {
-    if (convId && !sendingRef.current) await fetchChat(convId).catch(() => {});
+    if (!convId || sendingRef.current) return;
+    await fetchChat(convId).catch((err) => {
+      if (err.response?.status !== 404 || sendingRef.current) return;
+      // It goes on in Telegram, or the shop deleted it. What is written here now is a new chat.
+      forgetChat(slug);
+      setConvId(null);
+      if (wentToTelegram.current) setMessages(ms => [...ms, { role: 'assistant', content: 'This chat goes on in Telegram.' }]);
+      wentToTelegram.current = false;
+    });
   }, 8000);
 
   useEffect(() => {
@@ -282,6 +292,7 @@ export default function PublicWidgetPage() {
         if (data.success && data.data?.business) {
           setBusiness(data.data.business);
           setAiEnabled(!!data.data.ai_enabled);
+          setBot(data.data.telegram_bot || null);
           setProducts(data.data.products || []);
           setFaqs(data.data.faqs || []);
           setMessages([{ role: 'assistant', content: data.data.ai_enabled ? WELCOME : WELCOME_NO_AI }]);
@@ -427,7 +438,8 @@ export default function PublicWidgetPage() {
                 {m.role !== 'user' && <span className="ct-avatar" aria-hidden="true">{initial}</span>}
                 <div className="ct-bubble">
                   {m.role === 'owner' && <small>{business.name} (staff)</small>}
-                  {m.content}
+                  {m.image_url && <img src={m.image_url} alt={m.role === 'owner' ? 'Photo from the shop' : ''} />}
+                  {m.image_url && m.role === 'owner' ? m.content.replace(/^\[Photo\] ?/, '') : m.content}
                 </div>
               </div>
             ))}
@@ -445,6 +457,7 @@ export default function PublicWidgetPage() {
               initial={initial}
               status={status}
               aiEnabled={aiEnabled}
+              asked={!!asksAbout}
               text={asksAbout ? `What would you like to know about ${asksAbout.name}?` : messages[0]?.content}
               questions={questions}
               products={products}
@@ -460,19 +473,23 @@ export default function PublicWidgetPage() {
           {showApptForm && !apptBooked && (
             <AppointmentForm
               slug={slug}
+              convId={convId}
               openingHours={business.opening_hours}
               onClose={() => setShowApptForm(false)}
-              onBooked={() => {
+              onBooked={({ conversation_id: chat, message_id: reply, message }) => {
                 setApptBooked(true);
                 setShowApptForm(false);
-                setMessages(ms => [...ms, { role: 'assistant', content: 'Your booking request was sent. The business will confirm it shortly.' }]);
+                shown.current.add(reply);
+                setConvId(chat);
+                saveChat(slug, chat);
+                setMessages(ms => [...ms, { role: 'assistant', content: message }]);
               }}
             />
           )}
         </div>
 
         <div className="ct-bottom">
-          {((canOrder && !start) || canBook || canCall) && (
+          {((canOrder && !start) || canBook || canCall || (bot && convId)) && (
             <div className="ct-actions">
               {canOrder && !start && <Link href={`/shop/${business.slug}`} target={embedded ? '_blank' : undefined}><PackageIcon size={15} />Order</Link>}
               {canBook && (
@@ -485,6 +502,7 @@ export default function PublicWidgetPage() {
                   <UsersIcon size={15} />Leave contact
                 </button>
               )}
+              {bot && convId && <a href={`https://t.me/${bot}?start=chat_${convId}`} target="_blank" rel="noopener noreferrer" onClick={() => { wentToTelegram.current = true; }}><SendIcon size={15} />Go on in Telegram</a>}
             </div>
           )}
           <div role="alert">{sendError && <div className="ct-error">{sendError}</div>}</div>

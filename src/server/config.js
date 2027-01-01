@@ -140,6 +140,16 @@ const config = {
   alertEmail: process.env.ALERT_EMAIL || '',
   contactEmail: process.env.CONTACT_EMAIL || '', // shown on the privacy page and when password reset is off
 
+  // Google accounts that may open the page about all shops, see adminOnly in auth.js
+  adminEmails: (process.env.ADMIN_EMAILS || '').toLowerCase().split(',').map((e) => e.trim()).filter(Boolean),
+
+  cronSecret: process.env.CRON_SECRET || '', // optional, see api/cron/daily
+
+  // What a shop pays. Free for everybody until both the price and how to pay are set.
+  planPriceBirr: Math.max(0, Number(process.env.PLAN_PRICE_BIRR) || 0),
+  planPaymentInfo: (process.env.PLAN_PAYMENT_INFO || '').trim(),
+  trialDays: Math.max(1, Number.parseInt(process.env.TRIAL_DAYS || '30', 10) || 30),
+
   // Rate limiting. Many phones can share one address of a mobile operator.
   publicRateLimitPerMinute: parseInt(process.env.PUBLIC_RATE_LIMIT_PER_MINUTE || '100', 10),
   aiRateLimitPerMinute: parseInt(process.env.AI_RATE_LIMIT_PER_MINUTE || '20', 10),

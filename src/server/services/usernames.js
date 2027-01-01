@@ -7,11 +7,12 @@ const MAX = 30;
 const FORMAT = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])$/;
 const RESERVED = new Set(['bizai', 'sellumi', 'sellumiai', 'sellumi-ai', 'admin', 'administrator', 'support', 'help', 'official', 'security', 'billing', 'preview-coffee']);
 
-/** The business a username leads to, also one it had before. */
+/** The business a username leads to, also one it had before. Customers do not find a shop that was paused, see shopStatus.js. */
 export async function findBusinessByUsername(username) {
   const name = String(username).toLowerCase();
-  return await db('businesses').where({ slug: name }).first()
-    || db('businesses').whereIn('id', db('old_usernames').where({ username: name }).select('business_id')).first();
+  const business = await db('businesses').where({ slug: name }).first()
+    || await db('businesses').whereIn('id', db('old_usernames').where({ username: name }).select('business_id')).first();
+  return business?.paused_at ? undefined : business;
 }
 
 /** One change at a time, so that two shops cannot take the same name. */

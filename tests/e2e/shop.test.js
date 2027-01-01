@@ -4,6 +4,7 @@ import assert from 'node:assert';
 import crypto from 'node:crypto';
 import { startTestApp } from '../helpers/testApp.js';
 import { launchBrowser } from '../helpers/browser.js';
+import { SHOP_TEMPLATES } from '../../src/lib/shopTemplates.js';
 
 const TOKEN = `888000:${'s'.repeat(35)}`;
 const WIDTH = 380;
@@ -58,7 +59,7 @@ test('Pictures, channels and the Telegram shop in a browser', async (t) => {
   };
 
   /** A customer's phone. The test browser has no internet, so the test answers for telegram.org. */
-  const openShop = async (initData) => {
+  const openShop = async (initData, query = '') => {
     const page = await newPhone();
     let requestId = 1e9; // far from the numbers the helper uses
     const answer = ({ data }) => {
@@ -73,7 +74,7 @@ test('Pictures, channels and the Telegram shop in a browser', async (t) => {
     };
     connection.addEventListener('message', answer);
     await page.cdp('Fetch.enable', { patterns: [{ urlPattern: 'https://telegram.org/*' }] });
-    await page.goto(`${app.url}/shop/${slug}`);
+    await page.goto(`${app.url}/shop/${slug}${query}`);
     await page.waitForText('Leather shoes');
     await page.waitFor('!!window.Telegram', 'Telegram\'s script');
     return page;
@@ -178,6 +179,30 @@ test('Pictures, channels and the Telegram shop in a browser', async (t) => {
     await page.waitFor('window.shopClosed === true', 'the shop to close');
     const order = await app.db('orders').where({ business_id }).first();
     assert.deepStrictEqual([order.number, order.status, order.customer_name, Number(order.total), order.address], [1, 'new', 'Hana', 3000, 'Bole, behind Edna Mall']);
+  });
+
+  await t.test('every shop design fits a phone and opens a product', async () => {
+    const page = await openShop('', `?look=${SHOP_TEMPLATES[0].id}`);
+    await page.cdp('Fetch.disable');
+    for (const { id } of SHOP_TEMPLATES) {
+      await page.goto(`${app.url}/shop/${slug}?look=${id}`);
+      await page.waitFor(`document.querySelectorAll('.sht-${id} .sh-card').length === 2`, `the products in ${id}`);
+      await fitsTheScreen(page);
+      await page.clickSelector('.sh-card');
+      await page.waitFor('!!document.querySelector("dialog[open]")', `the product in ${id}`);
+    }
+  });
+
+  await t.test('the seller chooses a shop design, and customers see it', async () => {
+    await seller.goto(`${app.url}/settings?tab=design`);
+    await seller.click('Bakery');
+    await seller.click('Use Bakery');
+    await seller.waitForText('Bakery is in use');
+    await fitsTheScreen(seller);
+    assert.strictEqual((await app.db('businesses').where({ id: business_id }).first()).shop_template, 'bakery');
+    const page = await openShop('');
+    await page.waitFor('!!document.querySelector(".sht-bakery")', 'the chosen design');
+    await app.db('businesses').where({ id: business_id }).update({ shop_template: 'pop' });
   });
 
   await t.test('the seller confirms the order', async () => {

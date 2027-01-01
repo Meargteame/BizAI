@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Layout from '@/components/layout/Layout';
 import { Field, ListState } from '@/components/ui/parts';
 import api from '@/lib/api';
@@ -8,8 +8,11 @@ import useLoad from '@/lib/useLoad';
 import useQuery from '@/lib/useQuery';
 import useUsername from '@/lib/useUsername';
 import AccountTab from './AccountTab';
+import LookTab from './LookTab';
+import PlanTab from './PlanTab';
+import TeamTab from './TeamTab';
 import { useAuth } from '@/contexts/AuthContext';
-import { PlusIcon, TrashIcon } from '@/components/icons/Icons';
+import { EditIcon, PlusIcon, TrashIcon } from '@/components/icons/Icons';
 
 const DRAFT_CHANNELS = [
   ['telegram_business', 'My own Telegram account'],
@@ -55,6 +58,8 @@ function BusinessTab({ business, refreshBusiness }) {
     delivery_info: business?.delivery_info || '',
     payment_info: business?.payment_info || '',
     takes_orders: business?.takes_orders !== false,
+    ai_enabled: business?.ai_enabled !== false,
+    weekly_report: business?.weekly_report !== false,
     ai_tone: business?.ai_tone || 'professional',
     ai_language_preference: business?.ai_language_preference || 'auto',
     ai_can_capture_leads: business?.ai_can_capture_leads !== false,
@@ -147,6 +152,13 @@ function BusinessTab({ business, refreshBusiness }) {
           <p className="bz-settings-section-desc">How the AI talks to your customers, and what it may do.</p>
         </div>
         <div className="bz-card bz-stack">
+          <label className="bz-checkbox-row">
+            <input type="checkbox" checked={form.ai_enabled} onChange={e => h('ai_enabled', e.target.checked)} />
+            <div>
+              <div style={{ fontWeight: 500 }}>The AI answers my customers</div>
+              <div className="bz-text-sm bz-text-secondary">When this is off, you answer everybody yourself</div>
+            </div>
+          </label>
           <div className="bz-grid-2">
             <Field label="AI tone">
               <select className="bz-select" value={form.ai_tone} onChange={e => h('ai_tone', e.target.value)}>
@@ -190,6 +202,13 @@ function BusinessTab({ business, refreshBusiness }) {
               </label>
             ))}
           </fieldset>
+          <label className="bz-checkbox-row">
+            <input type="checkbox" checked={form.weekly_report} onChange={e => h('weekly_report', e.target.checked)} />
+            <div>
+              <div style={{ fontWeight: 500 }}>Weekly report</div>
+              <div className="bz-text-sm bz-text-secondary">Your chats and sales in Telegram, every Monday</div>
+            </div>
+          </label>
         </div>
       </div>
 
@@ -267,6 +286,50 @@ function HoursTab({ business, refreshBusiness }) {
   );
 }
 
+/** One question with its answer. "Edit" turns it into a form. */
+function Faq({ faq, onSaved, onDelete }) {
+  const [form, setForm] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const save = async (e) => {
+    e.preventDefault();
+    if (!form.question.trim() || !form.answer.trim()) { setError('Please write a question and an answer.'); return; }
+    setSaving(true);
+    setError('');
+    try {
+      const { data } = await api.put(`/faqs/${faq.id}`, form);
+      onSaved(data.data);
+      setForm(null);
+    } catch (err) {
+      setError(err.response?.data?.error || 'The question could not be saved. Please try again.');
+    }
+    setSaving(false);
+  };
+  if (!form) {
+    return (
+      <div className="bz-card">
+        <div className="bz-row--between" style={{ marginBottom: 4 }}>
+          <div style={{ fontWeight: 600, flex: 1 }}>{faq.question}</div>
+          <button type="button" className="bz-btn bz-btn--ghost bz-btn--icon-sm" aria-label={`Edit: ${faq.question}`} title="Edit" onClick={() => setForm({ question: faq.question, answer: faq.answer })}><EditIcon size={15} /></button>
+          <button type="button" className="bz-btn bz-btn--ghost bz-btn--delete bz-btn--icon-sm" aria-label={`Delete: ${faq.question}`} title="Delete" onClick={onDelete}><TrashIcon size={15} /></button>
+        </div>
+        <div className="bz-text-secondary">{faq.answer}</div>
+      </div>
+    );
+  }
+  return (
+    <form className="bz-card bz-stack" onSubmit={save}>
+      <Field label="Question"><input className="bz-input" value={form.question} onChange={e => setForm(f => ({ ...f, question: e.target.value }))} autoFocus /></Field>
+      <Field label="Answer"><textarea className="bz-textarea" rows={3} value={form.answer} onChange={e => setForm(f => ({ ...f, answer: e.target.value }))} /></Field>
+      {error && <div className="bz-error-box" role="alert">{error}</div>}
+      <div className="bz-row--end">
+        <button type="button" className="bz-btn bz-btn--ghost" onClick={() => { setForm(null); setError(''); }}>Cancel</button>
+        <button type="submit" className="bz-btn bz-btn--primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+      </div>
+    </form>
+  );
+}
+
 function FAQsTab() {
   const { data: faqs, loading, reload, setData: setFaqs } = useLoad('/faqs');
   const [adding, setAdding] = useState(false);
@@ -314,15 +377,7 @@ function FAQsTab() {
       </div>
       <div className="bz-stack">
       {faqs.map(faq => (
-        <div key={faq.id} className="bz-card">
-          <div className="bz-row--between" style={{ marginBottom: 4 }}>
-            <div style={{ fontWeight: 600 }}>{faq.question}</div>
-            <button type="button" className="bz-btn bz-btn--ghost bz-btn--delete bz-btn--icon-sm" aria-label={`Delete: ${faq.question}`} title="Delete" onClick={() => deleteFaq(faq.id)}>
-              <TrashIcon size={15} />
-            </button>
-          </div>
-          <div className="bz-text-secondary">{faq.answer}</div>
-        </div>
+        <Faq key={faq.id} faq={faq} onSaved={(saved) => setFaqs(fs => fs.map(f => (f.id === saved.id ? saved : f)))} onDelete={() => deleteFaq(faq.id)} />
       ))}
 
       {deleteError && <div className="bz-error-box" role="alert">{deleteError}</div>}
@@ -357,22 +412,27 @@ function FAQsTab() {
 }
 
 export default function SettingsPage() {
-  const { business, refreshBusiness } = useAuth();
+  const { user, business, refreshBusiness } = useAuth();
   const [params, change] = useQuery();
-  const tab = params.get('tab') || 'business';
-  const setTab = (id) => change({ tab: id === 'business' ? null : id, problem: null }, { replace: true });
+  const isHelper = user?.role === 'helper';
+  const setTab = (id) => change({ tab: id === TABS[0].id ? null : id, problem: null }, { replace: true });
 
   const TABS = [
-    { id: 'business', label: 'Business profile' },
-    { id: 'hours', label: 'Opening hours' },
+    ...(isHelper ? [] : [{ id: 'business', label: 'Business profile' }, { id: 'hours', label: 'Opening hours' }, { id: 'design', label: 'Shop design' }]),
     { id: 'faqs', label: 'FAQs' },
+    ...(business?.plan?.has_billing && !isHelper ? [{ id: 'plan', label: 'Plan' }] : []),
+    { id: 'team', label: 'Team' },
     { id: 'account', label: 'Account' },
   ];
+  const tab = TABS.find((t) => t.id === params.get('tab'))?.id || TABS[0].id;
+  const tabs = useRef(null);
+  // On a phone the tabs are wider than the screen
+  useEffect(() => { tabs.current?.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [tab]);
 
   return (
     <Layout title="Settings">
       <div className="bz-settings">
-      <div className="bz-tabs">
+      <div className="bz-tabs" ref={tabs}>
         {TABS.map(t => (
           <button key={t.id} type="button" className={`bz-tab ${tab === t.id ? 'active' : ''}`} aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>
             {t.label}
@@ -382,7 +442,10 @@ export default function SettingsPage() {
 
       {tab === 'business' && <BusinessTab business={business} refreshBusiness={refreshBusiness} />}
       {tab === 'hours' && <HoursTab business={business} refreshBusiness={refreshBusiness} />}
+      {tab === 'design' && <LookTab business={business} refreshBusiness={refreshBusiness} />}
       {tab === 'faqs' && <FAQsTab />}
+      {tab === 'plan' && <PlanTab />}
+      {tab === 'team' && <TeamTab isHelper={isHelper} />}
       {tab === 'account' && <AccountTab problem={params.get('problem')} />}
       </div>
     </Layout>

@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import ImportModal from './ImportModal';
+import ProductOptions, { addNames } from './ProductOptions';
 import ProductPicture, { Thumb } from './ProductPicture';
 import Layout from '@/components/layout/Layout';
 import { Chips, Empty, Field, ListState, Modal, SearchBox } from '@/components/ui/parts';
@@ -12,6 +13,7 @@ import { PlusIcon, EditIcon, TrashIcon, PackageIcon } from '@/components/icons/I
 function ProductModal({ product, onClose, onSaved }) {
   const [savedId, setSavedId] = useState(product?.id);
   const editing = !!savedId;
+  const typed = useRef(''); // in the box for new sizes
   const stored = useRef(false); // saved, even if its picture was not
   const [picture, setPicture] = useState(); // see ProductPicture
   const [reading, setReading] = useState(false);
@@ -22,6 +24,7 @@ function ProductModal({ product, onClose, onSaved }) {
     category: product?.category || '',
     description: product?.description || '',
     is_available: product?.is_available !== false,
+    options: product?.options || [],
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -36,6 +39,7 @@ function ProductModal({ product, onClose, onSaved }) {
     let id = savedId;
     try {
       const payload = { ...form, price: form.price === '' ? null : Number(form.price) };
+      if (typed.current.trim()) payload.options = addNames(form.options, typed.current); // typed, but "Add" was not pressed
       if (id) {
         await api.put(`/products/${id}`, payload);
       } else {
@@ -91,6 +95,8 @@ function ProductModal({ product, onClose, onSaved }) {
             <Field label="Description">
               <textarea className="bz-textarea" rows={3} value={form.description} onChange={e => handle('description', e.target.value)} placeholder="What is it? Who is it for?" />
             </Field>
+
+            <ProductOptions options={form.options} onChange={options => handle('options', options)} onTyped={(text) => { typed.current = text; }} />
 
             <ProductPicture current={product?.image_url} picture={picture} onChange={setPicture} onBusy={setReading} />
 
@@ -183,6 +189,7 @@ export default function ProductsPage() {
                       <Thumb key={p.image_url} url={p.image_url} />
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontWeight: 500 }}>{p.name}</div>
+                        {p.options?.length > 0 && <div className="bz-text-sm bz-text-secondary bz-clip">{p.options.map((o, i) => <span key={o.id}>{i > 0 && ' · '}{o.is_available ? o.name : <s>{o.name}</s>}</span>)}</div>}
                         {p.description && <div className="bz-text-sm bz-text-secondary bz-clip" title={p.description}>{p.description}</div>}
                       </div>
                     </div>

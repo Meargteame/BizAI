@@ -6,6 +6,7 @@ import { isUuid } from '#server/lib/tenant.js';
 import { findOrCreateContact, findOrCreateConversation } from '#server/lib/channels.js';
 import { telegramVisitor } from '#server/lib/visitor.js';
 import { loadHistory } from '#server/services/ai.js';
+import { continueInTelegram, PAYLOAD } from '#server/services/continueChat.js';
 import { lookForForgotten } from '#server/services/answerSoon.js';
 import { answerCustomer } from '#server/services/assistant.js';
 import { acceptAlertLink } from '#server/services/ownerAlerts.js';
@@ -55,6 +56,11 @@ async function welcome(business, botId, payload, message) {
   }
   // "Manage bot" above a chat in the owner's own account
   if (payload?.startsWith('bizChat')) return { text: `Your chats are at ${config.publicUrl}/conversations` };
+  // "Go on in Telegram" on the chat page
+  const chatId = payload?.match(PAYLOAD)?.[1];
+  if (chatId && botId && message.chat.type === 'private' && await continueInTelegram(business, message.from, chatId)) {
+    return { text: `We can go on here. ${business.name} sees your chat from the website too.`, reply_markup: shopButtons(business) };
+  }
   // "Ask the shop" under a product that someone shared, see telegramInline.js
   const productId = payload?.match(/^p_([0-9a-f-]{36})$/)?.[1];
   const product = productId ? await findProduct(business.id, productId) : null;

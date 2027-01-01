@@ -1,12 +1,13 @@
 /** How Sellumi.ai answers a customer, the same way on every channel. */
 import db from '../db/connection.js';
 import config from '../config.js';
-import { loadShop, describeShop, factsOf, searchKnowledge, buildSystemPrompt, generate, unavailableNotice, withAbout, ORDER_RULES, shopLinkRule } from './ai.js';
+import { loadShop, describeShop, factsOf, searchKnowledge, buildSystemPrompt, generate, unavailableNotice, withAbout, ORDER_RULES, shopLinkRule, BUTTON_REPLY } from './ai.js';
 import { later } from '../lib/later.js';
 import { hasStrangeLetters } from '../lib/strangeLetters.js';
 import { actionsFor, matchProducts, MAX_LISTED_PRODUCTS } from './actions.js';
 import { isDraftMode, saveDraft } from './drafts.js';
 import { alertDraft, alertMessage, alertWaiting } from './ownerAlerts.js';
+import { shopProblem } from './shopStatus.js';
 import { alertOrder, amountsOf, describeOrder, isGroup, linkReceipt, ordersIn } from './orders.js';
 import { findWrongAmounts } from './priceCheck.js';
 import { shopUrl } from './telegram.js';
@@ -108,6 +109,12 @@ const WAITING_REASONS = {
   unverified: 'was not sure of a price and did not guess',
 };
 
+const NOTICE_MINUTES = 60;
+
+/** Has the customer been told lately that nobody answers automatically? */
+const hasRecentNotice = async (conversationId) => !!await db('messages').where({ conversation_id: conversationId, role: 'system' }).where((q) => q.whereNull('external_id').orWhereNot({ external_id: BUTTON_REPLY }))
+  .where('created_at', '>', db.raw('now() - make_interval(mins => ?)', [NOTICE_MINUTES])).first('id');
+
 /**
  * Resolves to { status, role, content }. `content` is what to store and send.
  * It is null when nothing may be sent: with status "paused", because a person
@@ -144,8 +151,15 @@ async function answerCustomer({ business, conversationId, channel, messageId = n
   }
 
   const show = isDraftMode(business, channel) ? null : onText;
-  show?.('');
-  const result = await writeAnswer({ business, conversationId, channel, history, text, about, hasFile: !!file, type, visitor, userId, onText: show });
+  // For the whole shop: the owner's switch, or its plan. The same notice is enough for a while.
+  const isOff = business.ai_enabled === false || !!shopProblem(business);
+  if (!isOff) show?.('');
+  if (isOff && await hasRecentNotice(conversationId)) {
+    if (isNew) later(() => alertWaiting(business, conversationId, { question, file, reason: WAITING_REASONS.disabled }).catch(logAlertError));
+    return { status: 'disabled', role: null, content: null };
+  }
+  const result = isOff ? { status: 'disabled', content: null }
+    : await writeAnswer({ business, conversationId, channel, history, text, about, hasFile: !!file, type, visitor, userId, onText: show });
 
   // The owner may have replied while the AI was writing. Theirs counts.
   if (await isPaused(conversationId)) return paused;

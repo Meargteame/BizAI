@@ -32,7 +32,7 @@ test('Bookings and contact forms', async (t) => {
     const alert = await heard(1);
     assert.strictEqual(alert.chat_id, '500');
     for (const part of ['Sara', 'Cut, 2099-03-05 at 10:30', '+251911000001', 'Short, please']) assert.ok(alert.text.includes(part), part);
-    assert.strictEqual(alert.reply_markup.inline_keyboard[0][0].url, 'https://bizai.example/appointments');
+    assert.strictEqual(alert.reply_markup.inline_keyboard[1][0].url, 'https://bizai.example/appointments');
     assert.strictEqual((await book('10:30')).status, 409);
     await settled();
     assert.strictEqual(calls.length, 1, 'a repeated booking is not news');

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import useQuery from '@/lib/useQuery';
 import Layout from '@/components/layout/Layout';
 import { Avatar, Channel, Chips, CopyButton, Empty, Field, ListState, Modal, SearchBox } from '@/components/ui/parts';
@@ -157,6 +158,7 @@ export default function LeadsPage() {
                       </select>
                     </td>
                     <td className="bz-cell-actions">
+                      {lead.conversation_id && <Link className="bz-btn bz-btn--ghost bz-btn--sm" href={`/conversations?chat=${lead.conversation_id}`}>Open chat</Link>}
                       <button type="button" className={`bz-btn bz-btn--sm ${lead.status === 'new' ? 'bz-btn--secondary' : 'bz-btn--ghost'}`} onClick={() => setFollowUp(lead)}>
                         <SparklesIcon size={13} /> Follow up
                       </button>

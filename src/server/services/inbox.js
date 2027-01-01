@@ -4,6 +4,7 @@ import { UserError } from '../http.js';
 import { loadHistory } from './ai.js';
 import { answerCustomer, findOutdatedAmounts, pauseEnd } from './assistant.js';
 import { isDraftMode, clearDraft, restoreDraft } from './drafts.js';
+import { checkPhoto, keepPhoto } from './messagePhotos.js';
 import * as telegram from './telegram.js';
 import { findAccountProblem } from './telegramAccounts.js';
 import { extrasFor } from './telegramShop.js';
@@ -55,6 +56,30 @@ export async function sendToCustomer(conv, role, text) {
   return { message, warning: confirmed ? null : notConfirmed(conv.channel === 'whatsapp' ? 'WhatsApp' : 'Telegram') };
 }
 
+/** A photo of the owner, with a text that may be empty. Like sendToCustomer(). */
+async function sendPhotoToCustomer(conv, bytes, text) {
+  let confirmed = true; // the chat page fetches new messages itself
+  let externalId = null;
+  if (conv.channel === 'whatsapp') {
+    externalId = await whatsapp.sendPhoto(conv.external_chat_id, bytes, text);
+    confirmed = !!externalId;
+  } else if (conv.channel !== 'web_widget') {
+    const { problem = null, account = null } = conv.channel === 'telegram_business' ? await findAccountProblem(conv) : {};
+    if (problem) throw new UserError(409, problem);
+    ({ confirmed } = await telegram.sendPhoto(conv.business_id, conv.external_chat_id, bytes, text, { account }));
+  }
+  const message = await db.transaction(async (trx) => {
+    const [{ id }] = await trx('messages').insert({
+      conversation_id: conv.id, role: 'owner', content: `[Photo]${text ? ` ${text}` : ''}`, external_id: externalId, delivery: confirmed ? null : 'unconfirmed',
+    }).returning('id');
+    await trx('conversations').where({ id: conv.id }).update({ updated_at: new Date() });
+    return keepPhoto(trx, conv.business_id, id, bytes);
+  });
+  return { message, warning: confirmed ? null : notConfirmed(conv.channel === 'whatsapp' ? 'WhatsApp' : 'Telegram') };
+}
+
+const MAX_CAPTION = 1000; // Telegram accepts 1024
+
 function checkLength(text) {
   if (!text) throw new UserError(422, 'Write a message first');
   if (text.length > MAX_REPLY_LENGTH) throw new UserError(422, `Message is too long (max ${MAX_REPLY_LENGTH} characters)`);
@@ -63,10 +88,13 @@ function checkLength(text) {
 /** Nobody has to take over this conversation any more. */
 export const markHandled = (conversationId) => db('conversations').where({ id: conversationId }).update({ handoff_at: null, handoff_reason: null, owner_alerted_at: null });
 
-/** A message from the owner. The AI stays quiet afterwards, unless it only writes drafts here. */
-export async function sendReply(business, conv, content) {
+/** A message from the owner, or a `photo` with or without a text. The AI stays quiet afterwards, unless it only writes drafts here. */
+export async function sendReply(business, conv, content, { photo = null } = {}) {
   const text = typeof content === 'string' ? content.trim() : '';
-  checkLength(text);
+  if (photo) {
+    if (text.length > MAX_CAPTION) throw new UserError(422, `With a photo, a message has at most ${MAX_CAPTION} characters. Send the text on its own.`);
+    await checkPhoto(business.id, photo);
+  } else checkLength(text);
   const problem = await findReplyProblem(conv);
   if (problem) throw new UserError(409, problem);
 
@@ -79,7 +107,7 @@ export async function sendReply(business, conv, content) {
     await row().update({ ai_paused_until });
   }
   try {
-    const sent = await sendToCustomer(conv, 'owner', text);
+    const sent = photo ? await sendPhotoToCustomer(conv, photo, text) : await sendToCustomer(conv, 'owner', text);
     await clearDraft(conv.id);
     await markHandled(conv.id);
     return { ...sent, ai_paused_until };

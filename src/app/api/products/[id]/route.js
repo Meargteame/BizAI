@@ -1,11 +1,12 @@
 import db from '#server/db/connection.js';
 import { member } from '#server/auth.js';
 import { fail, ok, route } from '#server/http.js';
+import { readOptions, saveOptions, withOptions } from '#server/services/productOptions.js';
 
 export const GET = route(member, async (req) => {
   const product = await db('products').where({ id: req.params.id, business_id: req.businessId }).first();
   if (!product) return fail(404, 'Product not found');
-  return ok(product);
+  return ok((await withOptions([product]))[0]);
 });
 
 export const PUT = route(member, async (req) => {
@@ -23,9 +24,13 @@ export const PUT = route(member, async (req) => {
   if (image_url !== undefined) updates.image_url = image_url;
   if (notes !== undefined) updates.notes = notes;
 
-  await db('products').where({ id: req.params.id, business_id: req.businessId }).update(updates);
-  const updated = await db('products').where({ id: req.params.id, business_id: req.businessId }).first();
+  const options = req.body.options === undefined ? null : readOptions(req.body.options);
 
+  const updated = await db.transaction(async (trx) => {
+    const [row] = await trx('products').where({ id: req.params.id, business_id: req.businessId }).update(updates).returning('*');
+    if (options) await saveOptions(trx, req.businessId, row.id, options);
+    return (await withOptions([row], trx))[0];
+  });
   return ok(updated);
 });
 

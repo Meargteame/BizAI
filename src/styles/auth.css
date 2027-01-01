@@ -54,7 +54,7 @@
 
 .au-error { margin-bottom: 20px; padding: 13px 16px; border-radius: 12px; font-size: 14.5px; color: #ffb9bf; background: rgba(255, 70, 90, 0.1); border: 1px solid rgba(255, 100, 115, 0.35); }
 .au-foot { margin-top: 24px; text-align: center; font-size: 15px; }
-.au-foot a { color: #fff; font-weight: 500; text-decoration: underline; text-decoration-color: var(--lp-cyan); text-underline-offset: 5px; }
+.au-foot a, .au-linklike { color: #fff; font-weight: 500; text-decoration: underline; text-decoration-color: var(--lp-cyan); text-underline-offset: 5px; }
 .au-demo { width: 100%; min-height: 44px; margin-top: 14px; border-radius: 12px; border: 1px dashed rgba(130, 160, 255, 0.3); background: none; color: var(--lp-dim); font-size: 14px; cursor: pointer; }
 .au-demo:hover { color: #fff; }
 
@@ -113,3 +113,6 @@
 .au-with button:hover { border-color: var(--lp-cyan); }
 .au-with button:disabled { opacity: .6; cursor: default; }
 .au-with p { margin-top: 6px; text-align: center; font-size: 14px; }
+
+.au-linklike { padding: 0; border: 0; background: none; font-size: inherit; cursor: pointer; }
+.lp-btn.au-submit { display: inline-flex; align-items: center; justify-content: center; }

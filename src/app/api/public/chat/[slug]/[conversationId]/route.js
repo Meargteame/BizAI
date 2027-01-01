@@ -21,6 +21,6 @@ export const GET = route(visitorLimit('public-chat', config.publicRateLimitPerMi
     .where({ conversation_id: conversation.id })
     .orderBy('created_at', 'desc')
     .limit(100)
-    .select('id', 'role', 'content');
+    .select('id', 'role', 'content', 'image_url');
   return ok({ messages: messages.reverse(), ai_paused: await isPaused(conversation.id), has_contact: !!conversation.lead_id });
 }, 'Failed to load conversation');

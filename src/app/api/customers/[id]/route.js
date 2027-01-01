@@ -1,5 +1,5 @@
 import db from '#server/db/connection.js';
-import { member } from '#server/auth.js';
+import { member, ownerOnly } from '#server/auth.js';
 import { fail, ok, route } from '#server/http.js';
 import { eraseCustomer } from '#server/services/eraseChat.js';
 
@@ -31,7 +31,7 @@ export const PUT = route(member, async (req) => {
 });
 
 // Also their chats, leads and appointments
-export const DELETE = route(member, async (req) => {
+export const DELETE = route(member, ownerOnly, async (req) => {
   if (!await eraseCustomer(req.businessId, req.params.id)) return fail(404, 'Customer not found');
   return Response.json({ success: true, message: 'Customer deleted' });
 });

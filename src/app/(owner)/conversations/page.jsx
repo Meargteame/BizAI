@@ -8,8 +8,9 @@ import api from '@/lib/api';
 import { channelLabel, customerName, fullTime, isOwnChat, needsReply, shortTime } from '@/lib/format';
 import usePolling from '@/lib/usePolling';
 import { setWaiting } from '@/lib/useWaiting';
+import smallJpeg from '@/lib/smallJpeg';
 import Attachment from './Attachment';
-import { ArrowLeftIcon, MessagesIcon, PhoneIcon, SendIcon, SparklesIcon, TrashIcon } from '@/components/icons/Icons';
+import { ArrowLeftIcon, ImageIcon, MessagesIcon, PhoneIcon, SendIcon, SparklesIcon, TrashIcon } from '@/components/icons/Icons';
 
 const isPaused = (conv) => !!conv?.ai_paused_until && new Date(conv.ai_paused_until) > new Date();
 
@@ -36,6 +37,37 @@ function AiDraft({ text, image, warnings, busy, onSend, onEdit, onSkip }) {
   );
 }
 
+/** What a message says besides its picture. */
+const textOf = (m) => (m.image_url && m.role === 'owner' ? m.content.replace(/^\[Photo\] ?/, '') : m.content);
+
+const toBase64 = (blob) => new Promise((done, fail) => {
+  const reader = new FileReader();
+  reader.onload = () => done(reader.result.split(',')[1]);
+  reader.onerror = () => fail(reader.error);
+  reader.readAsDataURL(blob);
+});
+
+/** Chooses a photo, which is then sent with the text. */
+function PhotoButton({ disabled, onPick, onError }) {
+  const input = useRef(null);
+  const pick = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = ''; // the same photo can be chosen again
+    if (!file) return;
+    try {
+      onPick(await toBase64(await smallJpeg(file)));
+    } catch (err) {
+      onError(err.message);
+    }
+  };
+  return (
+    <>
+      <input ref={input} type="file" accept="image/*" hidden onChange={pick} />
+      <button type="button" className="bz-btn bz-btn--ghost bz-btn--icon-sm" aria-label="Add a photo" title="Add a photo" disabled={disabled} onClick={() => input.current.click()}><ImageIcon size={18} /></button>
+    </>
+  );
+}
+
 /** One open chat. Mounted again for every conversation. */
 function Thread({ conv, draft, setDraft, onBack, onChanged }) {
   const [detail, setDetail] = useState(null);
@@ -48,6 +80,7 @@ function Thread({ conv, draft, setDraft, onBack, onChanged }) {
   const paused = isPaused(detail);
   const own = isOwnChat(conv);
   const phone = detail?.customer?.phone;
+  const [photo, setPhoto] = useState(null); // in base64, until it is sent
   const [editing, setEditing] = useState(null); // the draft that was moved to the reply box
   const showDraft = !!detail?.ai_draft && !detail.reply_problem && !(editing === detail.ai_draft_for && draft.trim());
 
@@ -78,10 +111,11 @@ function Thread({ conv, draft, setDraft, onBack, onChanged }) {
   };
 
   const send = () => {
-    if (!draft.trim() || busy) return;
+    if (!(draft.trim() || photo) || busy) return;
     run(async () => {
-      const { data } = await api.post(`/conversations/${conv.id}/reply`, { content: draft });
+      const { data } = await api.post(`/conversations/${conv.id}/reply`, { content: draft, ...(photo && { photo }) });
       setDraft(now => (now === draft ? '' : now)); // keep what was typed meanwhile
+      setPhoto(null);
       atBottom.current = true;
       if (data.data.warning) setError(data.data.warning);
     });
@@ -137,10 +171,10 @@ function Thread({ conv, draft, setDraft, onBack, onChanged }) {
           : messages.length === 0 ? <Empty title="No messages" />
             : messages.map((m) => (
               <div key={m.id} className={`bz-msg bz-msg--${m.role}${(m.role === 'user') === own ? ' bz-msg--ours' : ''}`}>
-                {m.image_url && <img className="bz-msg-image" src={m.image_url} alt="Picture sent with this answer" loading="lazy" onError={(e) => { e.currentTarget.hidden = true; }} />}
+                {m.image_url && <img className="bz-msg-image" src={m.image_url} alt={m.role === 'owner' ? 'Photo from the shop' : 'Picture sent with this answer'} loading="lazy" onError={(e) => { e.currentTarget.hidden = true; }} />}
                 {m.attachment && <Attachment conversationId={conv.id} messageId={m.id} attachment={m.attachment} />}
                 {m.about && <div className="bz-msg-about">{m.about}</div>}
-                <div className="bz-msg-text">{m.content}</div>
+                {textOf(m) && <div className="bz-msg-text">{textOf(m)}</div>}
                 <div className="bz-msg-meta">{senderLabel(m.role, own)} · {fullTime(m.created_at)}{m.delivery === 'unconfirmed' && ' · not confirmed'}{m.delivery === 'failed' && ' · not delivered'}</div>
               </div>
             ))}
@@ -178,20 +212,27 @@ function Thread({ conv, draft, setDraft, onBack, onChanged }) {
             <div className="bz-alert bz-alert--info">{detail.reply_problem}</div>
           ) : (
             <>
+              {photo && (
+                <div className="bz-reply-photo">
+                  <img src={`data:image/jpeg;base64,${photo}`} alt="Photo to send" />
+                  <button type="button" className="bz-btn bz-btn--ghost bz-btn--sm" disabled={busy} onClick={() => setPhoto(null)}>Remove</button>
+                </div>
+              )}
               <textarea
                 className="bz-textarea"
                 rows={2}
-                maxLength={4000}
+                maxLength={photo ? 1000 : 4000}
                 value={draft}
                 onChange={e => setDraft(() => e.target.value)}
                 placeholder="Write to the customer…"
                 aria-label="Reply"
               />
               <div className="bz-row--between">
-                <span className="bz-text-xs bz-text-muted">
+                <PhotoButton disabled={busy} onPick={(p) => { setPhoto(p); setError(''); }} onError={setError} />
+                <span className="bz-text-xs bz-text-muted" style={{ flex: 1 }}>
                   {detail.channel === 'web_widget' && 'They see this only while your chat page is open in their browser.'}
                 </span>
-                <button type="button" className="bz-btn bz-btn--primary" disabled={busy || !draft.trim()} onClick={send}>
+                <button type="button" className="bz-btn bz-btn--primary" disabled={busy || !(draft.trim() || photo)} onClick={send}>
                   <SendIcon size={14} /> Send reply
                 </button>
               </div>

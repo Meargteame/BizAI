@@ -35,12 +35,8 @@ function AppointmentModal({ appt, onClose, onSaved }) {
     }
     setLoading(true);
     try {
-      if (editing) {
-        await api.put(`/appointments/${appt.id}`, form);
-      } else {
-        await api.post('/appointments', form);
-      }
-      onSaved();
+      const { data } = editing ? await api.put(`/appointments/${appt.id}`, form) : await api.post('/appointments', form);
+      onSaved(data.data.warning);
     } catch (err) {
       setError(err.response?.data?.error || 'Failed to save appointment');
     } finally {
@@ -86,6 +82,7 @@ function AppointmentModal({ appt, onClose, onSaved }) {
               <textarea className="bz-textarea" rows={2} value={form.notes} onChange={e => handle('notes', e.target.value)} placeholder="Any additional details…" />
             </Field>
           </div>
+          {editing && appt.conversation_id && <p className="bz-text-sm bz-text-secondary" style={{ marginTop: 12 }}>The customer gets a message when you confirm, cancel or move it.</p>}
           <div className="bz-modal-footer">
             <button type="button" className="bz-btn bz-btn--ghost" onClick={onClose}>Cancel</button>
             <button type="submit" className="bz-btn bz-btn--primary" disabled={loading}>
@@ -112,8 +109,22 @@ export default function AppointmentsPage() {
   const [modal, setModal] = useState(null);
   const [show, setShow] = useState('upcoming');
   const [error, setError] = useState('');
+  const [confirming, setConfirming] = useState(null);
   const appointments = data || [];
   const today = localDate();
+
+  const confirm = async (appt) => {
+    setError('');
+    setConfirming(appt.id);
+    try {
+      const { data: { data: saved } } = await api.put(`/appointments/${appt.id}`, { status: 'confirmed' });
+      setData(as => as.map(a => (a.id === appt.id ? { ...a, status: saved.status } : a)));
+      setError(saved.warning || '');
+    } catch (err) {
+      setError(err.response?.data?.error || 'The appointment could not be confirmed. Please try again.');
+    }
+    setConfirming(null);
+  };
 
   const handleDelete = async (appt) => {
     if (!window.confirm(`Delete the appointment with ${appt.customer_name || 'this customer'}? This cannot be undone. To keep a record, edit it and set the status to Cancelled.`)) return;
@@ -184,6 +195,7 @@ export default function AppointmentsPage() {
                       <td className={`bz-text-secondary ${appt.service ? 'bz-cell-wide' : 'bz-cell-blank'}`}>{appt.service || '—'}</td>
                       <td><span className={`bz-badge bz-badge--${STATUS_BADGE[appt.status] || 'muted'}`}>{STATUS_LABEL[appt.status] || appt.status}</span></td>
                       <td className="bz-cell-actions">
+                        {appt.status === 'pending' && appt.date >= today && <button type="button" className="bz-btn bz-btn--primary bz-btn--sm" aria-label={`Confirm appointment with ${appt.customer_name}`} disabled={confirming === appt.id} onClick={() => confirm(appt)}>Confirm</button>}
                         <button type="button" className="bz-btn bz-btn--ghost bz-btn--icon-sm" aria-label={`Edit appointment with ${appt.customer_name}`} title="Edit" onClick={() => setModal(appt)}><EditIcon size={15} /></button>
                         <button type="button" className="bz-btn bz-btn--ghost bz-btn--delete bz-btn--icon-sm" aria-label={`Delete appointment with ${appt.customer_name}`} title="Delete" onClick={() => handleDelete(appt)}><TrashIcon size={15} /></button>
                       </td>
@@ -200,7 +212,7 @@ export default function AppointmentsPage() {
         <AppointmentModal
           appt={modal === 'new' ? null : modal}
           onClose={() => setModal(null)}
-          onSaved={() => { setModal(null); reload(); }}
+          onSaved={(warning) => { setModal(null); setError(warning || ''); reload(); }}
         />
       )}
     </Layout>

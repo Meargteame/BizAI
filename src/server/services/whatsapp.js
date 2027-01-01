@@ -35,7 +35,25 @@ export async function findProblem(conv) {
  * Resolves to WhatsApp's message ID, or to null when it did not answer, so the
  * message may have arrived. Throws a UserError when it was certainly not sent.
  */
-export async function sendMessage(chatId, text) {
+export const sendMessage = (chatId, text) => send(chatId, { type: 'text', text: { preview_url: false, body: text } });
+
+/** The same for a photo, which WhatsApp wants before the message. */
+export async function sendPhoto(chatId, bytes, caption) {
+  const form = new FormData();
+  form.append('messaging_product', 'whatsapp');
+  form.append('file', new File([bytes], 'photo.jpg', { type: 'image/jpeg' }));
+  let media;
+  try {
+    const response = await fetch(`${API}/${chatId.split(':')[0]}/media`, { method: 'POST', headers: { Authorization: `Bearer ${config.whatsappAccessToken}` }, body: form, signal: AbortSignal.timeout(20000) });
+    media = await response.json();
+  } catch (err) {
+    console.error(`WhatsApp got no photo: ${err.name}`);
+  }
+  if (!media?.id) throw new UserError(502, 'Not sent: WhatsApp did not take the photo. Please try again.');
+  return send(chatId, { type: 'image', image: { id: media.id, ...(caption && { caption }) } });
+}
+
+async function send(chatId, content) {
   const [number, to] = chatId.split(':');
   const customer = /^\d+$/.test(to) ? { to } : { recipient: to }; // "to" is only for phone numbers
   let body;
@@ -43,7 +61,7 @@ export async function sendMessage(chatId, text) {
     const response = await fetch(`${API}/${number}/messages`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.whatsappAccessToken}` },
-      body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', ...customer, type: 'text', text: { preview_url: false, body: text } }),
+      body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', ...customer, ...content }),
       signal: AbortSignal.timeout(10000),
     });
     body = await response.json();
