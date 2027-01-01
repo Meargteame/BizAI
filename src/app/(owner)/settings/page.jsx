@@ -13,7 +13,9 @@ import LookTab from './LookTab';
 import PlanTab from './PlanTab';
 import TeamTab from './TeamTab';
 import { useAuth } from '@/contexts/AuthContext';
-import { EditIcon, PlusIcon, TrashIcon } from '@/components/icons/Icons';
+import {
+  BriefcaseIcon, ClockIcon, EditIcon, EyeIcon, HelpIcon, PayoutsIcon, PlusIcon, SettingsIcon, TrashIcon, UsersIcon,
+} from '@/components/icons/Icons';
 
 const DRAFT_CHANNELS = [
   ['telegram_business', 'My own Telegram account'],
@@ -425,28 +427,33 @@ export default function SettingsPage() {
   const setTab = (id) => change({ tab: id === TABS[0].id ? null : id, problem: null }, { replace: true });
 
   const TABS = [
-    ...(isHelper ? [] : [{ id: 'business', label: 'Business profile' }, { id: 'hours', label: 'Opening hours' }, { id: 'design', label: 'Shop window' }]),
-    { id: 'faqs', label: 'FAQs' },
-    ...(business?.plan?.has_billing && !isHelper ? [{ id: 'plan', label: 'Plan' }] : []),
-    { id: 'team', label: 'Team' },
-    { id: 'account', label: 'Account' },
+    ...(isHelper ? [] : [
+      { id: 'business', label: 'Business profile', icon: BriefcaseIcon },
+      { id: 'hours', label: 'Opening hours', icon: ClockIcon },
+      { id: 'design', label: 'Shop window', icon: EyeIcon },
+    ]),
+    { id: 'faqs', label: 'FAQs', icon: HelpIcon },
+    ...(business?.plan?.has_billing && !isHelper ? [{ id: 'plan', label: 'Plan', icon: PayoutsIcon }] : []),
+    { id: 'team', label: 'Team', icon: UsersIcon },
+    { id: 'account', label: 'Account', icon: SettingsIcon },
   ];
   const tab = TABS.find((t) => t.id === params.get('tab'))?.id || TABS[0].id;
   const tabs = useRef(null);
-  // On a phone the tabs are wider than the screen
+  // On a phone the list is a row, wider than the screen
   useEffect(() => { tabs.current?.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [tab]);
 
   return (
     <Layout title="Settings">
       <div className="bz-settings">
-      <div className="bz-tabs" ref={tabs}>
-        {TABS.map(t => (
-          <button key={t.id} type="button" className={`bz-tab ${tab === t.id ? 'active' : ''}`} aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>
-            {t.label}
+      <nav className="bz-settings-nav" aria-label="Settings" ref={tabs}>
+        {TABS.map(({ id, label, icon: Icon }) => (
+          <button key={id} type="button" className={`bz-settings-link ${tab === id ? 'active' : ''}`} aria-pressed={tab === id} onClick={() => setTab(id)}>
+            <Icon size={17} />{label}
           </button>
         ))}
-      </div>
+      </nav>
 
+      <div className="bz-settings-body">
       {tab === 'business' && <BusinessTab business={business} refreshBusiness={refreshBusiness} />}
       {tab === 'hours' && <HoursTab business={business} refreshBusiness={refreshBusiness} />}
       {tab === 'design' && <LookTab business={business} refreshBusiness={refreshBusiness} />}
@@ -454,6 +461,7 @@ export default function SettingsPage() {
       {tab === 'plan' && <PlanTab />}
       {tab === 'team' && <TeamTab isHelper={isHelper} />}
       {tab === 'account' && <AccountTab problem={params.get('problem')} />}
+      </div>
       </div>
     </Layout>
   );
