@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import Layout from '@/components/layout/Layout';
-import { CartIcon } from '@/components/icons/Icons';
+import { CartIcon, DownloadIcon } from '@/components/icons/Icons';
 import { Chips, Empty, ListState, SearchBox } from '@/components/ui/parts';
 import { useAuth } from '@/contexts/AuthContext';
 import { channelLabel, shortTime } from '@/lib/format';
@@ -13,6 +13,8 @@ import usePolling from '@/lib/usePolling';
 import useQuery from '@/lib/useQuery';
 import { refreshWaiting } from '@/lib/useWaiting';
 import OrderModal from './OrderModal';
+import download from '@/lib/download';
+import { localDate } from '@/lib/format';
 
 const VIEWS = {
   open: (o) => o.status !== 'new' && !isDone(o),
@@ -25,7 +27,8 @@ const LABELS = { all: 'All', new: 'To confirm', open: 'In progress', done: 'Done
 const itemsText = (order) => order.items.map((i) => `${i.quantity} × ${i.name}${i.option ? ` (${i.option})` : ''}`).join(', ');
 
 export default function OrdersPage() {
-  const { business } = useAuth();
+  const { business, user } = useAuth();
+  const [error, setError] = useState('');
   const { data, loading, reload, setData } = useLoad('/orders');
   const [params, change] = useQuery();
   const [search, setSearch] = useState('');
@@ -45,8 +48,21 @@ export default function OrdersPage() {
   const visible = orders.filter(VIEWS[show])
     .filter((o) => !word || [`#${o.number}`, o.customer_name, o.phone, o.address, itemsText(o)].some((t) => t?.toLowerCase().includes(word)));
 
+  const save = async () => {
+    setError('');
+    try {
+      await download('/orders/export', `orders-${localDate()}.csv`);
+    } catch {
+      setError('The file could not be made. Please try again.');
+    }
+  };
+
   return (
-    <Layout title="Orders">
+    <Layout
+      title="Orders"
+      actions={user?.role !== 'helper' && orders.length > 0 && <button type="button" className="bz-btn bz-btn--secondary" aria-label="Download spreadsheet" title="Download spreadsheet" onClick={save}><DownloadIcon size={15} /> <span className="bz-hide-phone">Spreadsheet</span></button>}
+    >
+      {error && <div className="bz-error-box" role="alert" style={{ marginBottom: 14 }}>{error}</div>}
       {orders.length > 0 && (
         <div className="bz-toolbar">
           <Chips options={Object.keys(LABELS).map((id) => [id, `${LABELS[id]} · ${orders.filter(VIEWS[id]).length}`])} value={show} onChange={(id) => change({ show: id === 'all' ? null : id }, { replace: true })} label="Show" />

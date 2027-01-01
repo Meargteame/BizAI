@@ -136,6 +136,13 @@ test('Core journeys in a browser', async (t) => {
     assert.ok(await owner.hasText('Hana Bekele'));
     await openInbox(owner);
     await owner.waitForText('Hana Bekele');
+
+    // What is saved about her, as a file for her
+    await owner.click('Hana Bekele');
+    await owner.waitFor('!!document.querySelector("[aria-label^=Download]")', 'the download button');
+    await owner.evaluate('HTMLAnchorElement.prototype.click = function () { window.saved = this.download; }; true');
+    await owner.clickSelector('[aria-label^=Download]');
+    await owner.waitFor('window.saved === "Hana Bekele.txt"', 'the file');
   });
 
   await t.test('a Telegram chat appears in the owner\'s inbox', async () => {

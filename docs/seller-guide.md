@@ -77,6 +77,13 @@ Returns and refunds: write your terms under **Settings**, **Business profile**. 
 
 To stop taking orders, open **Settings** and take the tick off **Take orders**.
 
+## Your records
+
+- **All orders:** open **Orders** and press **Spreadsheet**. The file opens in Excel or Google Sheets.
+- **A customer asks what you have saved about them:** open their chat under **Conversations** and press the download button next to the bin. The bin deletes it.
+
+Only the owner can do these.
+
 ## Your shop window
 
 Open **Settings**, **Shop window**. There you can:

@@ -9,8 +9,10 @@ import { channelLabel, customerName, fullTime, isOwnChat, needsReply, shortTime 
 import usePolling from '@/lib/usePolling';
 import { setWaiting } from '@/lib/useWaiting';
 import smallJpeg from '@/lib/smallJpeg';
+import download, { fileName } from '@/lib/download';
+import { useAuth } from '@/contexts/AuthContext';
 import Attachment from './Attachment';
-import { ArrowLeftIcon, ImageIcon, MessagesIcon, PhoneIcon, SendIcon, SparklesIcon, TrashIcon } from '@/components/icons/Icons';
+import { ArrowLeftIcon, DownloadIcon, ImageIcon, MessagesIcon, PhoneIcon, SendIcon, SparklesIcon, TrashIcon } from '@/components/icons/Icons';
 
 const isPaused = (conv) => !!conv?.ai_paused_until && new Date(conv.ai_paused_until) > new Date();
 
@@ -80,6 +82,7 @@ function Thread({ conv, draft, setDraft, onBack, onChanged }) {
   const messages = detail?.messages || [];
   const paused = isPaused(detail);
   const own = isOwnChat(conv);
+  const { user } = useAuth();
   const phone = detail?.customer?.phone;
   const [photo, setPhoto] = useState(null); // in base64, until it is sent
   const [editing, setEditing] = useState(null); // the draft that was moved to the reply box
@@ -147,6 +150,14 @@ function Thread({ conv, draft, setDraft, onBack, onChanged }) {
     }
   };
   const setPaused = (value) => run(() => api.put(`/conversations/${conv.id}/ai`, { paused: value }));
+  const save = async () => {
+    setError('');
+    try {
+      await download(`/conversations/${conv.id}/export`, `${fileName(customerName(conv), 'customer')}.txt`);
+    } catch {
+      setError('The copy could not be made. Please try again.');
+    }
+  };
 
   return (
     <section className="bz-thread" aria-label={`Chat with ${customerName(conv)}`}>
@@ -158,6 +169,7 @@ function Thread({ conv, draft, setDraft, onBack, onChanged }) {
           <div className="bz-text-xs bz-text-muted">{channelLabel(conv.channel)} · Started {fullTime(conv.created_at)}</div>
         </div>
         {phone && <a className="bz-btn bz-btn--secondary bz-btn--sm" href={`tel:${phone.replace(/\s/g, '')}`} aria-label={`Call ${phone}`}><PhoneIcon size={14} /> <span className="bz-hide-phone">{phone}</span></a>}
+        {!own && user?.role !== 'helper' && <button type="button" className="bz-btn bz-btn--ghost bz-btn--icon-sm" aria-label="Download this customer's data" title="Download this customer's data" onClick={save}><DownloadIcon size={16} /></button>}
         <button type="button" className="bz-btn bz-btn--ghost bz-btn--icon-sm" aria-label={own ? 'Delete chat' : 'Delete chat and customer'} title={own ? 'Delete chat' : 'Delete chat and customer'} disabled={busy} onClick={remove}><TrashIcon size={16} /></button>
       </div>
 
