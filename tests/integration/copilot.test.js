@@ -48,4 +48,14 @@ test('The Co-Pilot knows the numbers of the shop', async (t) => {
     assert.match(text, /Upcoming appointments: 14 \(the next 10 are listed\)/);
     assert.ok(text.includes('Person 7,') && !text.includes('Person 8,'));
   });
+
+  await t.test('who the leads are, what was sold and what is running out', async () => {
+    const [order] = await db('orders').insert({ business_id, number: 1, channel: 'telegram', currency: 'ETB', status: 'confirmed', total: 3000, customer_name: 'Hana', confirmed_at: new Date() }).returning('*');
+    await db('order_items').insert({ order_id: order.id, name: 'Shoes', quantity: 2, price: 1500 });
+    await db('products').insert({ business_id, name: 'Coffee', stock: 2 });
+    await db('leads').insert({ business_id, name: 'Marta', phone: '0911223344', interest: 'Boots' });
+    const text = await told('Who are those people, and what did I sell?');
+    for (const part of ['Marta, phone 0911223344, interested in Boots (new)', 'Sales today: 3,000 ETB from 1 confirmed orders', 'Shoes: 2', '2 × Shoes, 3,000 ETB, confirmed', 'Coffee: 2', 'Day by day:', 'their customers']) assert.ok(text.includes(part), part);
+    assert.ok(!(await told('Who?', other)).includes('Marta'));
+  });
 });

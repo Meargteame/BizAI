@@ -53,11 +53,21 @@ test('Deleting a chat deletes everything about that customer, and nobody else', 
   assert.strictEqual(events.length, 6, 'the statistics keep their counts');
   assert.strictEqual(events.filter((e) => Object.keys(e.event_data).join() === 'channel').length, 3);
 
+  // The owner's AI chats that repeat their number go too
+  const aiChat = async (title, content) => {
+    const [conv] = await db('conversations').insert({ business_id: owner.business.id, channel: 'ai_assistant', title }).returning('id');
+    await db('messages').insert({ conversation_id: conv.id, role: 'assistant', content });
+    return conv.id;
+  };
+  const named = await aiChat('Who?', 'Call 0911 000 002 about the order.');
+  const unrelated = await aiChat('Stock', 'You have 2 pairs of shoes left.');
+
   // Deleting the customer does the same, also for one without a chat
   const dawit = await db('customers').where({ business_id: owner.business.id, name: 'Dawit' }).first();
   assert.strictEqual((await app.request('DELETE', `/api/customers/${dawit.id}`, { token: other.token })).status, 404);
   assert.strictEqual((await api('DELETE', `/customers/${dawit.id}`)).status, 200);
   assert.strictEqual((await api('DELETE', `/customers/${dawit.id}`)).status, 404);
+  assert.deepStrictEqual((await db('conversations').whereIn('id', [named, unrelated]).pluck('id')), [unrelated]);
   const rest = await everything();
   assert.ok(!rest.includes('Dawit') && !rest.includes(dawit.id), 'nothing about Dawit is left');
   assert.ok(rest.includes('No phone') && rest.includes('I am Elsewhere'));

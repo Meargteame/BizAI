@@ -2,7 +2,7 @@ import db from '#server/db/connection.js';
 import { member } from '#server/auth.js';
 import { fail, ok, route } from '#server/http.js';
 import { buildBusinessContext, searchKnowledge, buildSystemPrompt, generate, loadHistory } from '#server/services/ai.js';
-import { aiFailure, aiLimit, buildDataContext } from '#server/services/copilot.js';
+import { aiFailure, aiLimit, buildDataContext, OWNER_RULES } from '#server/services/copilot.js';
 import * as check from '#server/validate.js';
 
 // Business owner AI assistant
@@ -22,9 +22,9 @@ export const POST = route(aiLimit, member, check.fields({
     augmentedContext += '\n\nRelevant Knowledge:\n' + knowledgeResults.join('\n---\n');
   }
 
-  augmentedContext += '\n\nCurrent Business Data:\n' + await buildDataContext(req.businessId);
+  augmentedContext += '\n\nCurrent Business Data:\n' + await buildDataContext(req.business);
 
-  const systemPrompt = buildSystemPrompt(augmentedContext, false);
+  const systemPrompt = buildSystemPrompt(augmentedContext, false) + OWNER_RULES;
 
   // Get conversation history if provided
   let conversationMessages = [];

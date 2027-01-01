@@ -15,13 +15,14 @@ export default async function PrivacyPage() {
       </header>
       <main className="lp-wrap lp-legal">
         <h1>Privacy</h1>
-        <p>Sellumi.ai helps shops answer their customers. This page says what is saved, who can see it and how to have it deleted. Last changed on 1 January 2027.</p>
+        <p>Sellumi.ai helps shops answer their customers. This page says what is saved, who can see it and how to have it deleted. Last changed on 2 January 2027.</p>
 
         <h2>If you write to a shop</h2>
         <ul>
           <li><strong>What is saved:</strong> your messages and the answers. On Telegram also your name, username and Telegram number. On WhatsApp also your name and phone number. If you give them, your phone number, email, address, and what you order or book.</li>
           <li><strong>Who can see it:</strong> the shop you write to, and the people who run Sellumi.ai when they need to fix a problem. Other shops cannot see it.</li>
           <li><strong>An AI reads your messages.</strong> To write an answer, the newest messages of the chat are sent to Google&apos;s Gemini AI, together with the shop&apos;s information. Do not write passwords, card numbers or health details in a chat.</li>
+          <li><strong>The shop&apos;s own assistant.</strong> When the people running a shop ask its AI about their business, names, phone numbers, what customers asked about and their orders are sent to Gemini to answer.</li>
           <li><strong>The AI can be wrong,</strong> and it decides nothing about you: the shop itself confirms orders and bookings. You can always ask for a person in the chat.</li>
           <li><strong>If you are under 16,</strong> ask a parent before you write.</li>
           <li><strong>On the shop page</strong>, your browser remembers the chat for 30 days, so that you find it again. Your internet address is used to limit misuse. Only a scrambled form of it is saved, and not with your chat.</li>
@@ -49,7 +50,7 @@ export default async function PrivacyPage() {
         </ul>
 
         <h2>How long it is kept, and how to delete it</h2>
-        <p>Chats and contacts are kept until the shop deletes them or you ask for it. A shop can delete a chat together with everything saved about that customer. A shop owner can delete the whole account with everything in it under Settings, Account. Messages you delete in a shop owner&apos;s personal Telegram chat are deleted here too. Backup copies are overwritten after a while, at the latest after 30 days. Alerts that were already sent to the shop&apos;s Telegram stay there.</p>
+        <p>Chats and contacts are kept until the shop deletes them or you ask for it. A shop can delete a chat together with everything saved about that customer, including the shop&apos;s own assistant chats that name them. A shop owner can delete the whole account with everything in it under Settings, Account. Messages you delete in a shop owner&apos;s personal Telegram chat are deleted here too. Backup copies are overwritten after a while, at the latest after 30 days. Alerts that were already sent to the shop&apos;s Telegram stay there.</p>
         <p>To see your data, correct it or have it deleted, {email ? <>write to <a href={`mailto:${email}`}>{email}</a>. Say</> : <>ask the shop you wrote to. Say</>} which shop it was and the name or number you used, so that we can find it. You can also ask for a copy, or ask us to stop using your data. If we do not help you, you can complain to the Ethiopian Communications Authority.</p>
       </main>
     </div>
