@@ -1,13 +1,14 @@
 'use client';
 
 import { useState } from 'react';
-import Layout from '@/components/layout/Layout';
 import { Chips, Empty, Field, ListState, Modal, SearchBox } from '@/components/ui/parts';
 import { useAuth } from '@/contexts/AuthContext';
 import api from '@/lib/api';
 import { plural, shortTime } from '@/lib/format';
 import { money } from '@/lib/orders';
 import useLoad from '@/lib/useLoad';
+import useQuery from '@/lib/useQuery';
+import AdminShell from './AdminShell';
 
 const day = (date) => new Date(date).toLocaleDateString('en-GB', { timeZone: 'Africa/Addis_Ababa', dateStyle: 'medium' });
 const usd = (value) => `$${Number(value).toFixed(2)}`;
@@ -82,14 +83,16 @@ const Todo = ({ title, detail, children }) => (
 export default function AdminPage() {
   const { user } = useAuth();
   const { data, loading, reload } = useLoad('/admin');
+  const [params] = useQuery();
+  const view = ['payments', 'messages'].includes(params.get('view')) ? params.get('view') : 'shops';
   const [show, setShow] = useState('all');
   const [search, setSearch] = useState('');
   const [openId, setOpenId] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  if (!user.is_admin) return <Layout title="Not found"><div className="bz-card"><Empty title="There is no such page" /></div></Layout>;
-  if (!data) return <Layout title="All shops"><ListState loading={loading} onRetry={reload} /></Layout>;
+  if (!user.is_admin) return <div className="bz-content"><div className="bz-card"><Empty title="There is no such page" /></div></div>;
+  if (!data) return <AdminShell view={view}><ListState loading={loading} onRetry={reload} /></AdminShell>;
 
   const { shops, payments, feedback, billing } = data;
   const act = async (url, body) => {
@@ -113,16 +116,22 @@ export default function AdminPage() {
   const open = shops.find((s) => s.id === openId);
 
   return (
-    <Layout title="All shops" subtitle="Only you see this page">
+    <AdminShell view={view} counts={{ payments: payments.length, messages: feedback.length }}>
       {error && <div className="bz-error-box" role="alert" style={{ marginBottom: 14 }}>{error}</div>}
-      {payments.length + feedback.length > 0 && (
-        <div className="bz-stack" style={{ marginBottom: 20 }}>
+      {view === 'payments' && (
+        <div className="bz-stack">
+          {payments.length === 0 && <div className="bz-card"><Empty title="No payments are waiting" /></div>}
           {payments.map((p) => (
             <Todo key={p.id} title={`${p.shop} says it has paid ${money(p.amount, 'ETB')}`} detail={`${plural(p.months, 'month')}. Payment: ${p.reference}`}>
               <button type="button" className="bz-btn bz-btn--primary bz-btn--sm" disabled={busy} onClick={() => act(`/admin/payments/${p.id}`, { confirmed: true })}>It is there</button>
               <button type="button" className="bz-btn bz-btn--ghost bz-btn--sm" disabled={busy} onClick={() => window.confirm('Tell the shop that the payment was not found?') && act(`/admin/payments/${p.id}`, { confirmed: false })}>Not found</button>
             </Todo>
           ))}
+        </div>
+      )}
+      {view === 'messages' && (
+        <div className="bz-stack">
+          {feedback.length === 0 && <div className="bz-card"><Empty title="No messages are waiting" /></div>}
           {feedback.map((f) => (
             <Todo key={f.id} title={`${f.person || 'Someone'} from ${f.shop}, ${shortTime(f.created_at)}`} detail={f.text}>
               {f.email && <a className="bz-btn bz-btn--secondary bz-btn--sm" href={`mailto:${f.email}`}>Answer</a>}
@@ -131,6 +140,7 @@ export default function AdminPage() {
           ))}
         </div>
       )}
+      {view === 'shops' && (<>
       <div className="bz-toolbar">
         <Chips options={filters.map(([id, label, test]) => [id, `${label} · ${shops.filter(test).length}`])} value={show} onChange={setShow} label="Show" />
         <SearchBox value={search} onChange={setSearch} placeholder="Search shops" />
@@ -158,12 +168,13 @@ export default function AdminPage() {
           </table>
         </div>
       )}
+      </>)}
       {open && (
         <Shop
           key={open.id} shop={open} defaultLimit={data.ai_daily_limit_usd} hasBilling={!!billing} onClose={() => setOpenId(null)}
           onSave={async (body) => { await api.put(`/admin/shops/${open.id}`, body); await reload(); setOpenId(null); }}
         />
       )}
-    </Layout>
+    </AdminShell>
   );
 }

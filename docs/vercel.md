@@ -18,7 +18,7 @@ These go into Vercel under Settings, Environment Variables, **only for Productio
 | `SMTP_URL`, `MAIL_FROM`, `ALERT_EMAIL`, `CONTACT_EMAIL` | optional: email, problem alerts and the privacy page |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TELEGRAM_LOGIN_CLIENT_ID`, `TELEGRAM_LOGIN_CLIENT_SECRET` | optional: sign-in; `.env.example` says how |
 
-| `ADMIN_EMAILS` | your own Google address. Who signs in with it sees **All shops**, where shops are paused and payments checked |
+| `ADMIN_EMAILS` | your own Google address. Who signs in with it can open `/admin`, where shops are paused, payments checked and messages read |
 | `PLAN_PRICE_BIRR`, `PLAN_PAYMENT_INFO`, `TRIAL_DAYS` | only when sellers have to pay: the price of a month, where to send it, and the free days first. Without them everybody uses Sellumi.ai for free |
 | `CRON_SECRET` | optional: a secret, so that only Vercel can start the daily jobs |
 

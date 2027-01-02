@@ -99,6 +99,9 @@ test('Helpers, photos and plans in a browser', async (t) => {
     await owner.click('I have paid');
     await owner.waitForText('We are checking your payment');
     await owner.goto(`${app.url}/admin`);
+    await owner.waitForText('Sellumi Admin');
+    assert.ok(!await owner.hasText('AI Co-Pilot'), 'the admin has its own menu');
+    await owner.click('Payments');
     await owner.waitForText('says it has paid 500 Birr');
     await owner.click('It is there');
     await owner.waitFor('!document.body.innerText.includes("says it has paid")', 'the payment to go');
@@ -114,7 +117,7 @@ test('Helpers, photos and plans in a browser', async (t) => {
     await helper.waitForText('We have your message');
     await helper.goto(`${app.url}/admin`);
     await helper.waitForText('There is no such page');
-    await owner.goto(`${app.url}/admin`);
+    await owner.goto(`${app.url}/admin?view=messages`);
     await owner.waitForText('How do I print orders?');
   });
 });

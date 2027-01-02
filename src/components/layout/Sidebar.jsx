@@ -5,7 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useNewOrders, useWaiting } from '@/lib/useWaiting';
 import { Avatar } from '../ui/parts';
 import {
-  BriefcaseIcon, CartIcon, HelpIcon, HomeIcon, SparklesIcon, MessagesIcon, CalendarIcon, SettingsIcon, PackageIcon,
+  CartIcon, HelpIcon, HomeIcon, SparklesIcon, MessagesIcon, CalendarIcon, SettingsIcon, PackageIcon,
   UsersIcon, ZapIcon, LogOutIcon, ArrowRightIcon, ChevronsUpDownIcon,
 } from '../icons/Icons';
 
@@ -23,7 +23,6 @@ const SECTIONS = [
     { to: '/integrations', icon: ZapIcon, label: 'Integrations', only: 'owner' },
     { to: '/settings', icon: SettingsIcon, label: 'Settings' },
     { to: '/help', icon: HelpIcon, label: 'Help' },
-    { to: '/admin', icon: BriefcaseIcon, label: 'All shops', only: 'admin' },
   ]],
 ];
 
@@ -56,6 +55,7 @@ function Account({ onNavigate }) {
       {open && (
         <div className="bz-account-menu">
           <Link href="/settings" className="bz-nav-item" onClick={() => { setOpen(false); onNavigate?.(); }}><SettingsIcon size={16} /> {user?.role === 'helper' ? 'My account' : 'Business profile'}</Link>
+          {user?.is_admin && <Link href="/admin" className="bz-nav-item"><ZapIcon size={16} /> Admin</Link>}
           <button type="button" className="bz-nav-item" onClick={logout}><LogOutIcon size={16} /> Log out</button>
         </div>
       )}
@@ -67,7 +67,7 @@ export default function Sidebar({ open = false, onNavigate }) {
   const counts = { '/conversations': useWaiting(), '/orders': useNewOrders() };
   const pathname = usePathname();
   const { user } = useAuth();
-  const may = { owner: user?.role !== 'helper', admin: !!user?.is_admin };
+  const may = { owner: user?.role !== 'helper' };
 
   return (
     <aside id="bz-sidebar" className={`bz-sidebar${open ? ' open' : ''}`}>
