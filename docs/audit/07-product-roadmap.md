@@ -38,59 +38,64 @@ Complexity: **S** is a contained change, **M** touches several modules, **L** is
 
 ## Roadmap
 
-### Stage 1: Foundation
-**Exit:** isolation tests pass, three core journeys pass in a browser, one deployed environment.
+Status as of 2026-12-31, checked against the code and project notes. It includes work not yet committed. Built does not mean the stage's exit goal is met.
 
-| Feature | Priority | Customer Value | Engineering Complexity | Dependencies | Stage |
-|---|---|---|---|---|---|
-| Root `.gitignore`, then first commit | P0 | Protects secrets | S | None | 1 |
-| Fix cross-tenant holes (C1, C2) with regression tests | P0 | Trust | M | None | 1 |
-| Close or verify webhooks (C3) | P0 | Trust | S | None | 1 |
-| Fix login, lead capture and booking | P0 | Product works | S | None | 1 |
-| Supported model, timeout, visible failures | P0 | Answers work | S | None | 1 |
-| Remove fallback bot and fake grounding inspector | P0 | Honest answers | S | None | 1 |
-| Fix conversation memory order | P0 | Coherent chat | S | None | 1 |
-| Login limits, input caps, tenant spend cap | P0 | Safety and cost | S | None | 1 |
-| Versioned migrations and constraints | P1 | Reliability | M | None | 1 |
-| CI, container, staging, backups, error tracking | P1 | Reliability | M | Migrations | 1 |
-| Delete legacy frontend and unused packages; correct README | P1 | Clarity | S | None | 1 |
+### Stage 1: Foundation
+**Exit:** isolation tests pass, three core journeys pass in a browser, one deployed environment.  
+**Now:** met, going by the last recorded CI run.
+
+| Feature | Priority | Customer Value | Engineering Complexity | Dependencies | Stage | Status |
+|---|---|---|---|---|---|---|
+| Root `.gitignore`, then first commit | P0 | Protects secrets | S | None | 1 | Done |
+| Fix cross-tenant holes (C1, C2) with regression tests | P0 | Trust | M | None | 1 | Done |
+| Close or verify webhooks (C3) | P0 | Trust | S | None | 1 | Done |
+| Fix login, lead capture and booking | P0 | Product works | S | None | 1 | Done |
+| Supported model, timeout, visible failures | P0 | Answers work | S | None | 1 | Done |
+| Remove fallback bot and fake grounding inspector | P0 | Honest answers | S | None | 1 | Done |
+| Fix conversation memory order | P0 | Coherent chat | S | None | 1 | Done |
+| Login limits, input caps, tenant spend cap | P0 | Safety and cost | S | None | 1 | Done |
+| Versioned migrations and constraints | P1 | Reliability | M | None | 1 | Done |
+| CI, container, staging, backups, error tracking | P1 | Reliability | M | Migrations | 1 | Partly: CI, container and error emails are built; no staging site; the live database can only go back 6 hours; email is not set up on the live site |
+| Delete legacy frontend and unused packages; correct README | P1 | Clarity | S | None | 1 | Done |
 
 ### Stage 2: MVP
-**Exit:** five sellers use it weekly, three have paid, evaluation bars met.
+**Exit:** five sellers use it weekly, three have paid, evaluation bars met.  
+**Now:** not met.
 
-| Feature | Priority | Customer Value | Engineering Complexity | Dependencies | Stage |
-|---|---|---|---|---|---|
-| 15 seller interviews | P0 | Validates the plan | S | None | 2 |
-| Legal advice on data location and consent | P0 | Permission to operate | S | None | 2 |
-| One conversation engine with queue | P0 | Consistent replies | M | Stage 1 | 2 |
-| Telegram connection, including Business accounts | P0 | Works where buyers are | M | Engine | 2 |
-| Inbox with takeover and AI pause | P0 | Owner stays in control | M | Engine | 2 |
-| Tools: product lookup, lead capture, handoff | P0 | Real assistance | M | Engine | 2 |
-| Amharic evaluation set in CI | P0 | Trustworthy answers | M | Consented chats | 2 |
-| Draft mode by default, automatic mode by choice | P1 | Reduces fear | S | Inbox | 2 |
+| Feature | Priority | Customer Value | Engineering Complexity | Dependencies | Stage | Status |
+|---|---|---|---|---|---|---|
+| 15 seller interviews | P0 | Validates the plan | S | None | 2 | Not started: none recorded |
+| Legal advice on data location and consent | P0 | Permission to operate | S | None | 2 | Not started: blocks real customers |
+| One conversation engine with queue | P0 | Consistent replies | M | Stage 1 | 2 | Partly: one engine; waiting messages are held in memory, so a restart can leave one unanswered |
+| Telegram connection, including Business accounts | P0 | Works where buyers are | M | Engine | 2 | Done; the shared bot is not yet committed or live |
+| Inbox with takeover and AI pause | P0 | Owner stays in control | M | Engine | 2 | Done |
+| Tools: product lookup, lead capture, handoff | P0 | Real assistance | M | Engine | 2 | Done |
+| Amharic evaluation set in CI | P0 | Trustworthy answers | M | Consented chats | 2 | Partly: run by hand with made-up questions; the last full run missed 2 of 5 targets |
+| Draft mode by default, automatic mode by choice | P1 | Reduces fear | S | Inbox | 2 | Done for the seller's own account; other channels answer automatically by default |
 
 ### Stage 3: Differentiation
-**Exit:** assistant-won orders are measurable for each seller.
+**Exit:** assistant-won orders are measurable for each seller.  
+**Now:** not met.
 
-| Feature | Priority | Customer Value | Engineering Complexity | Dependencies | Stage |
-|---|---|---|---|---|---|
-| Order drafts with approval | P0 | Sales | L | Tools | 3 |
-| Product import from channel posts | P1 | Fast setup | M | Telegram | 3 |
-| Telebirr receipt matching | P1 | Fewer losses | L | Orders, API access | 3 |
-| Consent-aware follow-up for unfinished orders | P1 | Recovered sales | M | Queue, orders | 3 |
-| Hybrid retrieval | P2 | Large catalogs | M | Evals show need | 3 |
+| Feature | Priority | Customer Value | Engineering Complexity | Dependencies | Stage | Status |
+|---|---|---|---|---|---|---|
+| Order drafts with approval | P0 | Sales | L | Tools | 3 | Not started |
+| Product import from channel posts | P1 | Fast setup | M | Telegram | 3 | Done: from pasted posts |
+| Telebirr receipt matching | P1 | Fewer losses | L | Orders, API access | 3 | Not started |
+| Consent-aware follow-up for unfinished orders | P1 | Recovered sales | M | Queue, orders | 3 | Not started |
+| Hybrid retrieval | P2 | Large catalogs | M | Evals show need | 3 | Not started |
 
 ### Stage 4: Growth
 
-| Feature | Priority | Customer Value | Engineering Complexity | Dependencies | Stage |
-|---|---|---|---|---|---|
-| Birr billing by telebirr or Chapa | P1 | Easy payment | M | Paying pilots | 4 |
-| "Orders won" weekly report | P1 | Proves value | S | Orders | 4 |
-| Self-service onboarding | P2 | Scale | M | Stable setup | 4 |
-| Delivery partner link | P2 | Complete sale | M | Orders | 4 |
-| Afaan Oromo | P2 | Wider reach | M | Evals | 4 |
-| Team roles | P3 | Larger shops | M | Demand | 4 |
-| WhatsApp or Instagram | P3 | Reach | L | Customers asking | 4 |
+| Feature | Priority | Customer Value | Engineering Complexity | Dependencies | Stage | Status |
+|---|---|---|---|---|---|---|
+| Birr billing by telebirr or Chapa | P1 | Easy payment | M | Paying pilots | 4 | Not started |
+| "Orders won" weekly report | P1 | Proves value | S | Orders | 4 | Not started |
+| Self-service onboarding | P2 | Scale | M | Stable setup | 4 | Partly: sign-up and setup pages exist |
+| Delivery partner link | P2 | Complete sale | M | Orders | 4 | Not started |
+| Afaan Oromo | P2 | Wider reach | M | Evals | 4 | Not started |
+| Team roles | P3 | Larger shops | M | Demand | 4 | Not started |
+| WhatsApp or Instagram | P3 | Reach | L | Customers asking | 4 | Partly: WhatsApp is built, tested only against a stand-in; no Instagram |
 
 ## Deliberately not on the roadmap
 
