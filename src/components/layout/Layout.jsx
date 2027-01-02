@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import ShopNotice from './ShopNotice';
 import Sidebar from './Sidebar';
+import Tour from './Tour';
+import { useAuth } from '@/contexts/AuthContext';
 import { plural } from '@/lib/format';
 import { useWaiting, useWaitingPolling } from '@/lib/useWaiting';
 import { BellIcon } from '../icons/Icons';
@@ -9,6 +11,7 @@ import { BellIcon } from '../icons/Icons';
 export default function Layout({ children, title, subtitle, actions }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const waiting = useWaiting();
+  const { user } = useAuth();
   useWaitingPolling();
 
   useEffect(() => {
@@ -53,6 +56,7 @@ export default function Layout({ children, title, subtitle, actions }) {
           {children}
         </div>
       </main>
+      {user?.tour_seen === false && <Tour />}
     </div>
   );
 }

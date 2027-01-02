@@ -44,6 +44,8 @@ test('Helpers, photos and plans in a browser', async (t) => {
     await helper.clickSelector('button.au-submit');
     await helper.waitForPath('/dashboard');
     await helper.waitForText('Conversations');
+    await helper.clickSelector('.bz-tour .bz-btn--ghost'); // a new person is shown around
+    await helper.waitFor('!document.querySelector(".bz-tour")', 'the tour to close');
     assert.ok(!await helper.evaluate('!!document.querySelector("nav a[href=\'/integrations\'], nav a[href=\'/admin\']")'));
   });
 

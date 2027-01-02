@@ -124,7 +124,7 @@ async function startTestApp({ env = {}, realServer = REAL_SERVER } = {}) {
       const email = `${label}-${crypto.randomBytes(3).toString('hex')}@example.com`;
       const password = 'Password123!';
       // Cheap hash for fixtures only; registration itself is covered by the journey tests.
-      await db('users').insert({ name: `${label} owner`, email, password_hash: await bcrypt.hash(password, 4) });
+      await db('users').insert({ name: `${label} owner`, email, password_hash: await bcrypt.hash(password, 4), tour_seen_at: new Date() }); // the tour has its own test
       const login = await request('POST', '/api/auth/login', { body: { email, password } });
       const { token } = login.body.data;
       const biz = await request('POST', '/api/business', { token, body: { name: `${label} shop` } });

@@ -66,6 +66,17 @@ test('Core journeys in a browser', async (t) => {
     assert.ok(await app.db('businesses').where({ slug: 'abeba' }).first());
     await page.click('Go to dashboard');
     await page.waitForPath('/dashboard');
+
+    // A new owner is shown around, once
+    await page.waitForText('A quick look around');
+    await page.clickSelector('.bz-tour .bz-btn--primary');
+    await page.waitForText('1 of 10');
+    await page.screenshot('tour');
+    await page.clickSelector('.bz-tour .bz-btn--ghost');
+    await page.waitFor('!document.querySelector(".bz-tour")', 'the tour to close');
+    await page.reload();
+    await page.waitForText('Main menu');
+    assert.strictEqual(await page.evaluate('!!document.querySelector(".bz-tour")'), false);
     await page.waitForText('Abeba Salon');
   });
 

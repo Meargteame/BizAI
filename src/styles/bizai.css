@@ -803,3 +803,15 @@ h1, h2, h3, h4, h5 { font-family: var(--font-heading); font-weight: 600; line-he
 .bz-look-preview { position: sticky; top: 16px; display: grid; gap: 12px; }
 .bz-look-preview iframe { width: 100%; height: min(680px, 70vh); border: 1px solid var(--border-hover); border-radius: 24px; background: #fff; }
 @media (max-width: 1250px) { .bz-looks { grid-template-columns: minmax(0, 1fr); } .bz-look-preview { position: static; } }
+
+/* First-time tour. The dialog covers the window; the light on the menu entry darkens the rest. */
+.bz-tour { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; color: var(--text-primary); }
+.bz-tour::backdrop { background: transparent; }
+.bz-tour--middle { background: rgba(0, 0, 0, 0.65); }
+.bz-tour-spot { position: fixed; border-radius: 10px; box-shadow: 0 0 0 2px var(--accent), 0 0 0 9999px rgba(0, 0, 0, 0.65); pointer-events: none; }
+.bz-tour-card { position: fixed; width: min(320px, calc(100% - 24px)); padding: 18px; background: var(--bg-card); border: 1px solid var(--border-hover); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+.bz-tour--middle .bz-tour-card { top: 50%; left: 50%; transform: translate(-50%, -50%); }
+.bz-tour-card h2 { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+.bz-tour-card p { font-size: 14px; line-height: 1.5; color: var(--text-secondary); }
+.bz-tour-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.bz-tour-foot small { margin-right: auto; color: var(--text-secondary); }

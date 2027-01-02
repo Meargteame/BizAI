@@ -55,12 +55,14 @@ function Feedback() {
 }
 
 export default function HelpPage() {
+  const { setUser } = useAuth();
   return (
     <Layout title="Help">
       <div className="bz-stack" style={{ maxWidth: 680 }}>
         <div className="bz-card bz-help">
           {ANSWERS.map(([question, answer]) => <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}
         </div>
+        <button type="button" className="bz-btn bz-btn--secondary" style={{ alignSelf: 'flex-start' }} onClick={() => setUser((u) => ({ ...u, tour_seen: false }))}>Show the tour</button>
         <Feedback />
       </div>
     </Layout>

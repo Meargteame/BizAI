@@ -39,5 +39,5 @@ export const POST = route(check.fields({
 
   const token = createToken(user.id);
 
-  return ok({ user: { id: user.id, name: user.name, email: user.email, created_at: user.created_at }, token }, 201);
+  return ok({ user: { id: user.id, name: user.name, email: user.email, created_at: user.created_at, tour_seen: false }, token }, 201);
 }, 'Something went wrong. Please try again.');
