@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { connection } from 'next/server';
 import config from '#server/config.js';
 
-export const metadata = { title: 'Privacy — Sellumi.ai', description: 'What Sellumi.ai saves, who can see it and how to have it deleted.' };
+export const metadata = { title: 'Privacy — Sellumi.ai', description: 'What Sellumi.ai saves, who can see it and how to have it deleted.', alternates: { canonical: '/privacy' } };
 
 /** Describes what the code does. Change it together with the code. */
 export default async function PrivacyPage() {

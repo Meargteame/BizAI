@@ -30,6 +30,25 @@ test('The production server', async (t) => {
     assert.match(text, /Frequently Asked/);
   });
 
+  await t.test('search engines and shared links get what they need', async () => {
+    const slug = owner.business.slug;
+    await app.db('products').insert({ business_id: owner.business.id, name: 'Shoe', price: 100 });
+    assert.match((await request('GET', '/robots.txt')).text, /Sitemap: .+\/sitemap\.xml/);
+    assert.match((await request('GET', '/sitemap.xml')).text, new RegExp(`/shop/${slug}</loc>`));
+    for (const file of ['/favicon.ico', '/icon-192.png', '/manifest.webmanifest', '/opengraph-image.png']) {
+      assert.strictEqual((await request('GET', file)).status, 200, file);
+    }
+    const home = (await request('GET', '/')).text;
+    assert.match(home, /rel="canonical"/);
+    assert.match(home, /property="og:image"/);
+    assert.match(home, /application\/ld\+json/);
+    const shop = (await request('GET', `/shop/${slug}`)).text;
+    assert.match(shop, /property="og:image" content="[^"]+\/opengraph-image\.png"/);
+    assert.match(shop, /"@type":"Store"/);
+    assert.strictEqual((await request('GET', '/dashboard')).headers.get('x-robots-tag'), 'noindex');
+    assert.strictEqual(home.includes('noindex'), false);
+  });
+
   await t.test('the privacy page shows the address from the settings', async () => {
     const { status, text } = await request('GET', '/privacy');
     assert.strictEqual(status, 200);

@@ -3,7 +3,7 @@ import { connection } from 'next/server';
 import config from '#server/config.js';
 import { billing } from '#server/services/shopStatus.js';
 
-export const metadata = { title: 'Terms of Service — Sellumi.ai', description: 'The rules for using Sellumi.ai, for shops and for their customers.' };
+export const metadata = { title: 'Terms of Service — Sellumi.ai', description: 'The rules for using Sellumi.ai, for shops and for their customers.', alternates: { canonical: '/terms' } };
 
 /** Describes what the code does. Change it together with the code. */
 export default async function TermsPage() {

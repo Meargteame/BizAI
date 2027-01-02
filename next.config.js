@@ -24,6 +24,8 @@ const securityHeaders = async () => [
     { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
     { key: 'Strict-Transport-Security', value: 'max-age=31536000' }, // browsers ignore it without https
   ] },
+  // Pages for signed-in people, and one-time links, stay out of search results.
+  { source: '/:page(dashboard|ai|appointments|conversations|help|integrations|leads|orders|products|settings|admin|onboarding|signing-in|join|forgot-password|reset-password)/:rest*', headers: [{ key: 'X-Robots-Tag', value: 'noindex' }] },
   // widget.js shows the customer chat inside the shop's own website.
   { source: '/c/:path*', headers: [{ key: 'Content-Security-Policy', value: contentPolicy('*') }] },
   // The shop inside Telegram, which shows it in a frame on the web
